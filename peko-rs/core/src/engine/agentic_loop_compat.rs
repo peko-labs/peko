@@ -4670,14 +4670,13 @@ mod tests {
     }
 
     /// A conversation's agent runs on the model it was handed and carries
-    /// no resolver. It still goes by that model's own window, and never by
-    /// more than what is assumed for a model that names none.
+    /// no resolver. It still goes by that model's own window.
     #[tokio::test(flavor = "multi_thread")]
     #[serial_test::serial(core)]
     async fn a_conversation_goes_by_its_models_window() {
         for (window, used) in [
             (Some(100_000), 100_000),
-            (Some(1_000_000), 300_000),
+            (Some(1_000_000), 1_000_000),
             (None, 300_000),
         ] {
             let model = ChattyModel::with_window(false, window);

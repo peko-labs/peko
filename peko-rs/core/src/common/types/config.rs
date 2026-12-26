@@ -417,6 +417,7 @@ mod tests {
         let config = CompactionConfig::default();
         assert!(config.enabled);
         assert_eq!(config.auto_threshold_percent, 85);
+        assert_eq!(config.auto_threshold_tokens, 400_000);
         assert_eq!(config.reserve_tokens, 16_384);
         assert_eq!(config.keep_recent_tokens, 20_000);
         assert_eq!(config.cooldown_seconds, 60);

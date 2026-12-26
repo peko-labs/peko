@@ -85,6 +85,10 @@ pub struct CompactionConfig {
     /// Auto-compaction trigger threshold as percent of context window (0-100)
     #[serde(default = "default_auto_threshold_percent")]
     pub auto_threshold_percent: u8,
+    /// The most tokens a conversation holds before it is summarized, however
+    /// large the window. Every message sends all of it again.
+    #[serde(default = "default_auto_threshold_tokens")]
+    pub auto_threshold_tokens: usize,
     /// Tokens to reserve for LLM response headroom
     #[serde(default = "default_reserve_tokens")]
     pub reserve_tokens: usize,
@@ -104,6 +108,10 @@ fn default_auto_threshold_percent() -> u8 {
     85
 }
 
+fn default_auto_threshold_tokens() -> usize {
+    400_000
+}
+
 fn default_reserve_tokens() -> usize {
     16_384
 }
@@ -121,6 +129,7 @@ impl Default for CompactionConfig {
         Self {
             enabled: default_enabled(),
             auto_threshold_percent: default_auto_threshold_percent(),
+            auto_threshold_tokens: default_auto_threshold_tokens(),
             reserve_tokens: default_reserve_tokens(),
             keep_recent_tokens: default_keep_recent_tokens(),
             cooldown_seconds: default_cooldown_seconds(),

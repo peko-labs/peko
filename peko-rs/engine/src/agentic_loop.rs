@@ -977,16 +977,9 @@ impl AgenticLoop {
         // smaller window is trimmed when the endpoint refuses it
         // (`stream_with_eviction`).
         // The driver pins the value once at run start.
-        let mut context_window = provider
+        let context_window = provider
             .context_window()
             .map_or(FALLBACK_CONTEXT_WINDOW_TOKENS, |n| n as usize);
-        // Conversations and other child runs are handed their model and
-        // carry no resolver. On a larger window they are still summarized
-        // at the assumed size: every turn sends the whole conversation, and
-        // letting it grow further would cost the owner more per message.
-        if !self.agent.has_llm_resolver() {
-            context_window = context_window.min(FALLBACK_CONTEXT_WINDOW_TOKENS);
-        }
         // A fresh compactor for this run, charged to the loop's meter.
         let compactor_backend = self.compactor_factory.build(Arc::clone(&self.quota_meter));
         // Compaction config comes from the loop's

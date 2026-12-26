@@ -59,6 +59,28 @@ const PRESERVED_USER_MESSAGES_TOKEN_BUDGET: usize = 20_000;
 /// so a single pathological user message can't eat the whole block.
 const PRESERVED_USER_MESSAGE_MAX_CHARS: usize = 2_000;
 
+/// How much the summarizer is shown, in bytes, of what someone wrote, of a
+/// tool's result and of what a tool was called with. Longer ones lose their
+/// middle ([`clip`]).
+const SHOWN_TEXT: usize = 100_000;
+const SHOWN_RESULT: usize = 4_000;
+const SHOWN_ARGUMENTS: usize = 1_000;
+
+/// `text` without its middle when it is longer than `max` bytes.
+fn clip(text: &str, max: usize) -> String {
+    if text.len() <= max {
+        return text.to_string();
+    }
+    let head = text.floor_char_boundary(max / 2);
+    let tail = text.ceil_char_boundary(text.len() - max / 2);
+    format!(
+        "{}\n[... {} bytes left out ...]\n{}",
+        &text[..head],
+        tail - head,
+        &text[tail..]
+    )
+}
+
 /// Prompt for initial summarization (when no previous summary exists)
 const INITIAL_SUMMARIZATION_PROMPT: &str = "The messages above are a conversation to summarize. Create a structured context checkpoint summary that another AI will use to continue the work.
 
@@ -91,7 +113,9 @@ Use this EXACT format:
 - [Any data, examples, or references needed to continue]
 - [Or \"(none)\" if not applicable]
 
-Keep each section concise. Preserve exact file paths, function names, and error messages.";
+The other AI will not see these messages again, so never refer to them. Under Critical Context, write out the names, numbers, codes and other facts it will need, and every one the user wants kept, however many there are.
+
+Keep the other sections concise. Preserve exact file paths, function names, and error messages.";
 
 /// Prompt for updating an existing summary
 const UPDATE_SUMMARIZATION_PROMPT: &str = "The messages above are NEW conversation messages to incorporate into the existing summary provided in <previous-summary> tags.
@@ -131,7 +155,9 @@ Use this EXACT format:
 ## Critical Context
 - [Preserve important context, add new if needed]
 
-Keep each section concise. Preserve exact file paths, function names, and error messages.";
+The other AI will not see these messages again, so never refer to them. Under Critical Context, write out the names, numbers, codes and other facts it will need, and every one the user wants kept, however many there are.
+
+Keep the other sections concise. Preserve exact file paths, function names, and error messages.";
 
 // Phase 9b.N.4: the data structs (`CompactionConfig`, `CompactionEntry`,
 // `CompactionState`, `ContextUsageEstimate`, `CompactionResult`) live in
@@ -452,7 +478,26 @@ impl Compactor {
                         (!text.is_empty()).then(|| text.to_string())
                     }
                     ContentBlock::Text { text } => Some(text.clone()),
-                    ContentBlock::ToolCall { name, .. } => Some(format!("[Tool: {name}]")),
+                    ContentBlock::ToolCall {
+                        name, arguments, ..
+                    } => Some(format!(
+                        "[Tool: {name} {}]",
+                        clip(&arguments.to_string(), SHOWN_ARGUMENTS)
+                    )),
+                    ContentBlock::ToolResult {
+                        content, is_error, ..
+                    } => {
+                        let text = content
+                            .iter()
+                            .filter_map(|b| match b {
+                                ContentBlock::Text { text } => Some(text.as_str()),
+                                _ => None,
+                            })
+                            .collect::<Vec<_>>()
+                            .join("\n");
+                        let failed = if *is_error { "[failed] " } else { "" };
+                        Some(format!("{failed}{}", clip(&text, SHOWN_RESULT)))
+                    }
                     ContentBlock::Image { source, mime_type } => {
                         // Surface image attachments to the summarizer
                         // so the compacted summary preserves the fact
@@ -478,16 +523,7 @@ impl Compactor {
                 continue;
             }
 
-            // Truncate very long messages for the summary prompt
-            let display = if content.len() > 500 {
-                format!(
-                    "{}... [truncated]",
-                    &content[..content.floor_char_boundary(500)]
-                )
-            } else {
-                content
-            };
-
+            let display = clip(&content, SHOWN_TEXT);
             formatted.push_str(&format!("{role_label}: {display}\n\n"));
         }
 
@@ -1123,15 +1159,44 @@ mod tests {
         assert!(kept[0].ends_with("... [truncated]"));
     }
 
-    /// A long message whose 500th byte is inside a character is cut
-    /// before that character.
+    /// The summary is all that is left of these messages, so it is made
+    /// from whole replies, what tools were called with and what came back.
     #[test]
-    fn test_format_history_cuts_long_text_at_a_character() {
-        let text = format!("a{}", "你".repeat(200));
-        assert!(!text.is_char_boundary(500));
-        let formatted = Compactor::new().format_history_for_summary(&[LlmMessage::user(text)]);
-        let kept = format!("a{}... [truncated]", "你".repeat(166));
-        assert!(formatted.contains(&kept), "got: {formatted}");
+    fn the_summarizer_is_shown_what_was_said_and_done() {
+        let reply = format!("{} The port is 4417.", "Checked. ".repeat(300));
+        let mut call = LlmMessage::assistant(reply.clone());
+        call.content.push(ContentBlock::ToolCall {
+            id: "c1".into(),
+            name: "Read".into(),
+            arguments: serde_json::json!({"file_path": "src/ports.rs"}),
+        });
+        let formatted = Compactor::new().format_history_for_summary(&[
+            call,
+            LlmMessage::tool_result("c1", "Read", "const PORT: u16 = 4417;", false),
+            LlmMessage::tool_result("c2", "Bash", "exit code 1", true),
+        ]);
+        for shown in [
+            reply.as_str(),
+            r#"[Tool: Read {"file_path":"src/ports.rs"}]"#,
+            "Tool: const PORT: u16 = 4417;",
+            "Tool: [failed] exit code 1",
+        ] {
+            assert!(formatted.contains(shown), "no {shown:?} in {formatted}");
+        }
+    }
+
+    /// What is too long loses its middle, never part of a character.
+    #[test]
+    fn a_long_text_loses_its_middle() {
+        assert_eq!(clip("short", 10), "short");
+        let text = format!("a{}z", "你".repeat(100));
+        assert!(!text.is_char_boundary(50));
+        let clipped = clip(&text, 100);
+        let (head, tail) = clipped
+            .split_once("\n[... 204 bytes left out ...]\n")
+            .unwrap();
+        assert_eq!(head, format!("a{}", "你".repeat(16)));
+        assert_eq!(tail, format!("{}z", "你".repeat(16)));
     }
 
     /// PR1: image content blocks must surface in the summarizer

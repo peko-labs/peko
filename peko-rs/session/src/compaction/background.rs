@@ -19,9 +19,10 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tokio::sync::{mpsc, oneshot, Mutex};
 use tracing::{debug, error, info, warn};
 
-/// Returns true if compaction should trigger based on dual-threshold logic.
+/// Returns true if a conversation is large enough to be summarized.
 ///
-/// Triggers when **either** condition is met:
+/// Triggers when **any** condition is met:
+/// - Size-based: `estimated_tokens >= auto_threshold_tokens`
 /// - Ratio-based: `estimated_tokens >= (context_window * auto_threshold_percent / 100)`
 /// - Reserved-based: `estimated_tokens >= (context_window - reserve_tokens)`,
 ///   the reserve being at most half the window
@@ -42,7 +43,9 @@ fn auto_compact_limit(context_window: usize, config: &CompactionConfig) -> usize
     // At most half the window: a reserve as large as a small window would
     // have every turn summarized.
     let reserve = config.reserve_tokens.min(context_window / 2);
-    ratio_threshold.min(context_window - reserve)
+    ratio_threshold
+        .min(context_window - reserve)
+        .min(config.auto_threshold_tokens)
 }
 
 /// How many tokens `messages` may take for the conversation to be under
@@ -1165,10 +1168,27 @@ mod tests {
             keep_recent_tokens: 20_000,
             ..CompactionConfig::default()
         };
-        // Large model: 1M context, 860K tokens → 86% → ratio threshold fires.
-        assert!(should_auto_compact(860_000, 1_000_000, &config));
-        // Well under ratio.
-        assert!(!should_auto_compact(500_000, 1_000_000, &config));
+        // 300K context: 85% is 255K.
+        assert!(should_auto_compact(255_000, 300_000, &config));
+        assert!(!should_auto_compact(254_999, 300_000, &config));
+    }
+
+    /// A larger window does not let a conversation grow past the size
+    /// limit, and a smaller one is still summarized before it is full.
+    #[test]
+    fn a_large_window_is_summarized_at_400k() {
+        let config = CompactionConfig::default();
+        for window in [500_000, 1_050_000] {
+            assert!(!should_auto_compact(399_999, window, &config));
+            assert!(should_auto_compact(400_000, window, &config));
+        }
+        assert!(should_auto_compact(170_000, 200_000, &config));
+        let raised = CompactionConfig {
+            auto_threshold_tokens: 800_000,
+            ..config
+        };
+        assert!(!should_auto_compact(799_999, 1_050_000, &raised));
+        assert!(should_auto_compact(800_000, 1_050_000, &raised));
     }
 
     #[test]

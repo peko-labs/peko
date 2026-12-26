@@ -2587,10 +2587,13 @@ Compaction is the process of summarizing old conversation history to stay within
 
 #### 5.7.1 Trigger Conditions
 
-Compaction triggers when **either** condition is met:
+Compaction triggers when **any** condition is met:
 
 1. **Ratio threshold**: `estimated_tokens >= (context_window * auto_threshold_percent / 100)`
 2. **Reserved headroom**: `estimated_tokens >= (context_window - reserve_tokens)`, where the reserve counts as at most half the window
+3. **Size**: `estimated_tokens >= auto_threshold_tokens`
+
+So by default a conversation is summarized at 400,000 tokens on a model with a window of about 471,000 or more, and at 85% of the window on a smaller one.
 
 Settings, with their defaults, in the `[compaction]` table of `config.toml` in the config folder (`~/.peko/config.toml`):
 
@@ -2598,6 +2601,7 @@ Settings, with their defaults, in the `[compaction]` table of `config.toml` in t
 [compaction]
 enabled = true
 auto_threshold_percent = 85
+auto_threshold_tokens = 400000
 reserve_tokens = 16384
 keep_recent_tokens = 20000
 cooldown_seconds = 60
@@ -2607,7 +2611,7 @@ There is no limit on how many times a conversation is compacted. After 5 compact
 
 `keep_recent_tokens` counts as at most a third of what the prompt and the tools leave of that limit, so that a conversation on a model with a small window is under it once it is summarized. When they leave less than 4,000 tokens of it, or a tenth of the window if that is less, no summary is made; a request the model then refuses as too long is sent again without its oldest messages. The system prompt and an earlier summary stay.
 
-The summary is made beside the reply. When the reply is ready first, the turn waits for the summary, at most 30 seconds, and records it for the next turn. A turn that fails or is stopped does not wait. A summary that takes longer is dropped. It counts as a failed attempt for the back-off and as one of the 5 that did not help.
+The summary is made beside the reply. When the reply is ready first, the turn waits for the summary, at most 2 minutes, and records it for the next turn. A turn that fails or is stopped does not wait. A summary that takes longer is dropped. It counts as a failed attempt for the back-off and as one of the 5 that did not help.
 
 #### 5.7.2 Context Building with Compaction
 
@@ -2693,6 +2697,8 @@ Keep the summary under 200 words
 </message>
 </user-messages>
 ```
+
+The summarizer is sent each message up to 100,000 bytes, each tool call with up to 1,000 bytes of its arguments, and each tool result up to 4,000 bytes. A longer one loses its middle.
 
 File operations are tracked across compactions by scanning tool calls in the messages being summarized.
 
