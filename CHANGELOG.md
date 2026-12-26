@@ -179,6 +179,10 @@ All notable changes to Peko.
   summary was often thrown away and paid for again on the next message. The
   turn that makes a summary now waits for it, 30 seconds at most, before its
   answer is posted.
+- **A session's token totals are right.** What your peko sees when it looks at its
+  sessions could be many times too high, because earlier replies were counted
+  again with every new message. A total saved wrong is corrected when that
+  conversation is next used. Budgets and limits were counted correctly.
 - When a conversation is too long for the model after all, its oldest messages
   are left out of the request. Before, the peko's own instructions were cut
   first.
