@@ -948,7 +948,7 @@ registered to, while the computer is on their device list; the answer is
   `Read`/`Write`/`Edit`/`Glob`/`Grep`/`Task`/`ChannelRead`/`ChannelSend` and
   `contacts/{conversation}/`. A contact section replaces `[visitors]`. No
   file is the seeded default, which lists no `Workflow` (files seeded before
-  0.20.1 do). At first seeding, MCP servers whose definition
+  0.21.0 do). At first seeding, MCP servers whose definition
   carried `untrusted_ok: true` are listed under `[visitors].mcp`.
 - **`ACCESS.toml` version 2: the access matrix (ADR-134).** A file starting
   `version = 2` holds:

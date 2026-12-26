@@ -4,6 +4,8 @@ All notable changes to Peko.
 
 ## [Unreleased]
 
+## [0.21.0] - 2026-12-27
+
 ### Added
 
 - **Your peko can cross-check a large question.** Ask for "several agents" or
@@ -197,7 +199,7 @@ All notable changes to Peko.
 - **A session's token totals are right.** What your peko sees when it looks at its
   sessions could be many times too high, because earlier replies were counted
   again with every new message. A total saved wrong is corrected when that
-  conversation is next used. Budgets and limits were counted correctly.
+  conversation is next used. Budgets and limits did not use these totals.
 - When a conversation is too long for the model after all, its oldest messages
   are left out of the request. Before, the peko's own instructions were cut
   first.
