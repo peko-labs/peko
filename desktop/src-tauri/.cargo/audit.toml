@@ -1,0 +1,11 @@
+# cargo-audit exceptions. Each entry says why it is safe to wait and when to
+# look again.
+[advisories]
+ignore = [
+    # zbus 5: one odd message can cut a program off from D-Bus. Linux only,
+    # through Tauri's notification, opener and single-instance plugins. Only
+    # programs of the same desktop session can send it, and the app would lose
+    # those three until it restarts. Fixed in zbus 6.9.0, which the newest
+    # plugins (27 December 2026) do not take yet: drop this line once they do.
+    "RUSTSEC-2026-0724",
+]
