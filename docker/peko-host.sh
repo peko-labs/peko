@@ -30,16 +30,19 @@ MEMORY_MB="${PEKO_MEMORY_MB:-1536}"
 CPUS="${PEKO_CPUS:-1}"
 SWAP_MB="${PEKO_SWAP_MB:-4096}"
 
-# The model a new peko starts with. Without PEKO_MODEL the key decides: see
-# choose_model. The price is in US$ per million tokens, and the engine needs
-# it to count a peko's spend.
-MODEL="${PEKO_MODEL:-}"
-PRICE="${PEKO_MODEL_PRICE:-}"
+# The model a new peko starts with, from one of `peko model providers`. The
+# engine needs its price, in US$ per million tokens, to count a peko's spend.
+# This one costs five times as much in prompts of over 100,000 tokens; the
+# engine summarizes a conversation before it fills WINDOW.
+PROVIDER="${PEKO_PROVIDER:-anthropic}"
+MODEL="${PEKO_MODEL:-claude-haiku-5-5}"
+HAIKU_PRICE='{"input_per_million":0.10,"output_per_million":0.50,"cache_read_per_million":0.01,"cache_write_per_million":0.125}'
+PRICE="${PEKO_MODEL_PRICE:-$HAIKU_PRICE}"
+WINDOW="${PEKO_MODEL_WINDOW:-100000}"
 # The peko stops itself here and says so. The key's own limit, a little
 # higher, is the one a shell command cannot get around.
 BUDGET_USD="${PEKO_BUDGET_USD:-4.50}"
 HELLO="${PEKO_HELLO:-Hello!}"
-MAX_KEY_USD="${PEKO_MAX_KEY_USD:-20}"
 
 # Who runs this server and the day the pekos on it stop: a person reads both
 # in the app before they join. They have KEEP_DAYS after that to ask for a
@@ -50,8 +53,6 @@ KEEP_DAYS="${PEKO_KEEP_DAYS:-30}"
 CODE_DAYS="${PEKO_CODE_DAYS:-14}"
 HUB="${PEKO_HUB_URL:-https://api.pekohub.ai}"
 
-OPENROUTER="${PEKO_OPENROUTER_URL:-https://openrouter.ai/api/v1}"
-ANTHROPIC="${PEKO_ANTHROPIC_URL:-https://api.anthropic.com}"
 NETWORK=peko-host
 BRIDGE=br-peko
 PEKO_UID=10001
@@ -315,88 +316,16 @@ wait_for_engine() {
     die "the engine of '$1' did not start"
 }
 
-# Whose key it is, and the model and price that go with it. Sets PROVIDER,
-# MODEL, PRICE, WINDOW and IMAGES.
-choose_model() {
-    local small='{"input_per_million":0.10,"output_per_million":0.50,"cache_read_per_million":0.01,"cache_write_per_million":0.125}'
-    PROVIDER=openrouter
-    WINDOW=
-    IMAGES=true
-    if [[ "$1" == sk-ant-* ]]; then PROVIDER=anthropic; fi
-    if [ -z "$MODEL" ]; then
-        PRICE="${PRICE:-$small}"
-        if [ "$PROVIDER" = anthropic ]; then
-            MODEL=claude-haiku-5-5
-            # It costs five times as much in a prompt of over 100,000 tokens.
-            # The engine summarizes a conversation before it fills this.
-            WINDOW=100000
-        else
-            MODEL=openai/gpt-6-luna
-        fi
-    elif is_free; then
-        PRICE='{"input_per_million":0,"output_per_million":0}'
-        IMAGES=false # most of them read only text
-    fi
-    [ -n "$PRICE" ] || die "say what $MODEL costs: PEKO_MODEL_PRICE in /etc/peko-host.env"
-}
-# OpenRouter's free models, for trying things out.
-is_free() { [ "$PROVIDER" = openrouter ] && [[ "$MODEL" == *:free ]]; }
-
-# A peko's shell can read its own key, so the limit its provider keeps is
-# the real cap, and a key without one is refused.
-check_key() {
-    if [ "$PROVIDER" = anthropic ]; then
-        # Anthropic keeps the limit on the key's workspace and does not tell
-        # a key about it, so ask whoever is here.
-        local typed
-        echo "Anthropic limits spending per workspace, and this script cannot see the limit."
-        echo "The key should be alone in a workspace with a monthly limit of \$$MAX_KEY_USD or less"
-        echo "(platform.claude.com/spending/spend-limits)."
-        read -rp "Is it? Type yes to go on: " typed
-        [ "$typed" = yes ] || die "set the limit first, then try again"
-        return 0
-    fi
-    # A key for a free model may have a limit that never starts over.
-    local answer reset=monthly
-    if is_free; then reset=; fi
-    answer="$(printf 'header = "Authorization: Bearer %s"\n' "$1" \
-        | curl -fsS -m 20 --config - "$OPENROUTER/key")" || die "OpenRouter does not accept that key"
-    jq -e --argjson max "$MAX_KEY_USD" --arg reset "$reset" \
-        '.data | .limit != null and .limit > 0 and .limit <= $max and ($reset == "" or .limit_reset == $reset)' \
-        >/dev/null <<<"$answer" \
-        || die "give the key a monthly limit of \$$MAX_KEY_USD or less on openrouter.ai, then try again"
-}
-
-# One short answer, so that a person does not find out that the key has no
-# credit or may not use the model.
-check_model() {
-    local ask
-    ask="$(jq -nc --arg model "$MODEL" '{model:$model,max_tokens:16,messages:[{role:"user",content:"Say hi"}]}')"
-    if [ "$PROVIDER" = anthropic ]; then
-        printf 'header = "x-api-key: %s"\n' "$1" \
-            | curl -fsS -m 60 --config - -H 'Content-Type: application/json' \
-                -H 'anthropic-version: 2023-06-01' --data "$ask" "$ANTHROPIC/v1/messages" \
-            | jq -e '.type == "message"' >/dev/null \
-            || die "$MODEL does not answer with that key; check its credit and its workspace on platform.claude.com"
-        return 0
-    fi
-    printf 'header = "Authorization: Bearer %s"\n' "$1" \
-        | curl -fsS -m 60 --config - -H 'Content-Type: application/json' \
-            --data "$ask" "$OPENROUTER/chat/completions" | jq -e '.choices | length > 0' >/dev/null \
-        || die "$MODEL does not answer with that key; check its credit and privacy settings on openrouter.ai"
-}
-
 # A container with an engine and a model in it, that belongs to nobody yet.
 prepare() {
     local name="${1:-}" key="${MODEL_KEY:-}"
     if [ -z "$key" ]; then
-        read -rsp "Anthropic or OpenRouter key for $name (it is not shown): " key
+        # A peko's shell can read its own key.
+        echo "Give the key a monthly spending limit at $PROVIDER: only that one always holds."
+        read -rsp "Key for $MODEL at $PROVIDER, for $name (it is not shown): " key
         echo
     fi
     [[ "$key" =~ ^[A-Za-z0-9_-]+$ ]] || die "that does not look like a key"
-    choose_model "$key"
-    check_key "$key"
-    check_model "$key"
 
     say "Making a ${DISK_MB} MB disk and a container for $name"
     [ ! -e "$ROOT/disks/$name.img" ] || die "$ROOT/disks/$name.img is left from before; look at it first"
@@ -409,12 +338,11 @@ prepare() {
     # Through the environment, so the key is in no process list here.
     # shellcheck disable=SC2016 # expanded in the container
     PEKO_KEY="$key" docker exec -e PEKO_KEY "peko-$name" sh -c \
-        'provider="$1" model="$2" spec="$3"; shift 3
-         exec peko model add --id main --provider "$provider" --model "$model" --spec "$spec" --key "$PEKO_KEY" "$@"' \
-        sh "$PROVIDER" "$MODEL" "$(jq -nc --argjson p "$PRICE" --argjson images "$IMAGES" \
-            '{image_input:$images,tool_support:"function_calling",streaming:true,thinking:"optional",json_mode:true,pricing:$p}')" \
-        ${WINDOW:+--context-window "$WINDOW"} \
-        || die "the model was not added. Clean up with: peko-host remove $name"
+        'peko model add --id main --provider "$1" --model "$2" --context-window "$3" --spec "$4" --key "$PEKO_KEY" \
+         && peko model test main' \
+        sh "$PROVIDER" "$MODEL" "$WINDOW" "$(jq -nc --argjson p "$PRICE" \
+            '{image_input:true,tool_support:"function_calling",streaming:true,thinking:"optional",json_mode:true,pricing:$p}')" \
+        || die "the model does not work with that key. Clean up with: peko-host remove $name"
 }
 
 add() {
@@ -708,7 +636,7 @@ remove() {
     rm -f "$ROOT/disks/$name.img" "$ROOT/secrets/$name"
     cat <<DONE
 $name is gone from this server. Still to do:
-  - delete their key where you made it (openrouter.ai or platform.claude.com)
+  - delete their key where you made it
   - they remove this server from their devices in the Peko app
 Backups keep their data for up to four weeks.
 DONE

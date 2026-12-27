@@ -6,8 +6,8 @@ All notable changes to Peko.
 
 ### Added
 
-- **`peko-host` takes an Anthropic key** as well as an OpenRouter one, and
-  OpenRouter's free models for trying it out.
+- **`peko-host` works with any provider Peko knows**, not only OpenRouter. New
+  pekos start on Claude Haiku 5.5 unless you set another model.
 
 ### Changed
 
