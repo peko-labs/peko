@@ -1,6 +1,6 @@
 //! Unified `Session` tool — single storage entry point that dispatches
-//! by `action` over 10 operations (`status` / `list` / `history` /
-//! `find` / `copy` / `move` / `remove` / `list_pages` / `read_page` /
+//! by `action` over 12 operations (`status` / `list` / `history` /
+//! `find` / `copy` / `move` / `archive` / `unarchive` / `remove` / `list_pages` / `read_page` /
 //! `search_pages`).
 //!
 //! Replaces the legacy `session_status`, `sessions_list`,
@@ -12,9 +12,9 @@
 //! (delete the session, optionally recursive).
 //!
 //! Sprint 7 Commit F (2026-08-21): trimmed from 10 → 7 actions.
-//! `archive` / `unarchive` removed (sessions are monotonically visible
-//! until `remove`; the `archived` flag and the `include_archived`
-//! filter were removed entirely on 2026-09-26). `rename` removed — its semantics folded into `move`
+//! `archive` / `unarchive` removed; they came back on 2026-12-27, now
+//! that `list` can show what is archived and a run in an archived session
+//! brings it back. `rename` removed — its semantics folded into `move`
 //! (slug without reparent = rename in place via `target`). `branch`
 //! renamed to `copy`, `search` to `find`, `delete` to `remove`.
 //!
@@ -59,21 +59,23 @@ pub struct SessionTool {
 
 impl SessionTool {
     pub(crate) fn tool_description() -> String {
-        r#"Inspect and manage your principal's stored sessions with 10 actions. No model runs here; to run work in a session use Agent.
+        r#"Inspect and manage your principal's stored sessions with 12 actions. No model runs here; to run work in a session use Agent.
 
 `path` and `target` are absolute slug paths such as `sess:/user-bob/writer-1` (the `path` field from `list`); raw ids and relative slugs are refused. `sess:/` is your trunk: readable and usable as a list or find scope, never moved or removed. Actions on one session default to your current one.
 - status: one session's metadata and token usage, and (`this_run`) whom this run acts for and what it may reach: files, tools, MCP servers, whether requests go to the owner.
-- list: sessions, optionally under `path` and filtered by `peer`, `agent_name`, or `active_minutes`.
+- list: sessions, optionally under `path` and filtered by `peer`, `agent_name`, or `active_minutes`. `last_run` is how a session's last run ended (`finished`, `failed`, `stopped`), which does not say whether its work is done. `archived` counts the archived ones left out; `archived: true` lists those instead.
 - history: a session's own record since its last compaction, tool calls and results included (`include_tools: false` gives only what was said): the newest `limit` messages, oldest first; `omitted_older` counts the rest. What people wrote in a conversation is read with ChannelRead.
 - find: case-insensitive search for `query`: sessions whose title or slug contains it come first (`matched: "name"`), then messages that do (`matched: "text"`).
 - copy: duplicate `path` to `target` (`<parent path>/<new slug>`, like `cp`). The copy is not running; to work on it use Agent `branch` with `source` set to it.
 - move: reparent or rename with `target` (like `mv`; children move along), set the `title`, or set `page_limit`.
+- archive: put away a session you are done with, and those below it. It keeps its path and history, `find` and the reads still reach it, and new work in it (Agent) brings it back.
+- unarchive: bring it back without running it.
 - remove: delete a session; `recursive: true` deletes its descendants too.
 - list_pages: a session's compaction pages. Each archives the transcript before it; page numbers never shift.
 - read_page: one page as text (`offset` and `limit` window it; a cut response names the offset that continues it).
 - search_pages: case-insensitive search of every page including the live one; read_page from a hit's `page_number` and `line` (as `offset`) shows it in place.
 
-move and remove refuse your trunk, the session you run in, and any session with an active run; a move into the session's own subtree is refused. There is no archive: move a session into `sess:/trash` and remove it later. New principals start with `sess:/tmp` for throwaway work and `sess:/trash`; nothing empties them, and nothing recreates them once removed."#
+archive, move and remove refuse your trunk, the session you run in, and any session with an active run; a move into the session's own subtree is refused. New principals start with `sess:/tmp` for throwaway work and `sess:/trash` for sessions to remove later; nothing empties them, and nothing recreates them once removed."#
             .to_string()
     }
 
@@ -83,12 +85,12 @@ move and remove refuse your trunk, the session you run in, and any session with 
             "properties": {
                 "action": {
                     "type": "string",
-                    "enum": ["status", "list", "history", "find", "copy", "move", "remove", "list_pages", "read_page", "search_pages"],
-                    "description": "status/list/history read sessions; find searches session names and transcripts; copy/move/remove manage storage; list_pages/read_page/search_pages read compaction pages"
+                    "enum": ["status", "list", "history", "find", "copy", "move", "archive", "unarchive", "remove", "list_pages", "read_page", "search_pages"],
+                    "description": "status/list/history read sessions; find searches session names and transcripts; copy/move/archive/unarchive/remove manage storage; list_pages/read_page/search_pages read compaction pages"
                 },
                 "path": {
                     "type": "string",
-                    "description": "Absolute slug path ('sess:/a/b', from list). Required for copy/move/remove; defaults to your session for reads; a subtree scope for list/find"
+                    "description": "Absolute slug path ('sess:/a/b', from list). Required for copy/move/archive/unarchive/remove; defaults to your session for reads; a subtree scope for list/find"
                 },
                 "target": {
                     "type": "string",
@@ -142,6 +144,11 @@ move and remove refuse your trunk, the session you run in, and any session with 
                     "minimum": 0,
                     "description": "Only sessions active in the last N minutes"
                 },
+                "archived": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "List the archived sessions instead"
+                },
                 "include_tools": {
                     "type": "boolean",
                     "default": true,
@@ -157,7 +164,14 @@ move and remove refuse your trunk, the session you run in, and any session with 
             ("status", &["path", "timezone"][..], &[][..]),
             (
                 "list",
-                &["path", "peer", "agent_name", "active_minutes", "limit"][..],
+                &[
+                    "path",
+                    "peer",
+                    "agent_name",
+                    "active_minutes",
+                    "archived",
+                    "limit",
+                ][..],
                 &[][..],
             ),
             (
@@ -180,6 +194,8 @@ move and remove refuse your trunk, the session you run in, and any session with 
                 &["path", "target", "title", "page_limit"][..],
                 &["path"][..],
             ),
+            ("archive", &["path"][..], &["path"][..]),
+            ("unarchive", &["path"][..], &["path"][..]),
             ("remove", &["path", "recursive"][..], &["path"][..]),
             ("list_pages", &["path"][..], &[][..]),
             (
@@ -358,7 +374,7 @@ move and remove refuse your trunk, the session you run in, and any session with 
 
 /// Actions supported by the `Session` tool.
 ///
-/// Sprint 7 Commit F (2026-08-21): 7 actions, bash-aligned.
+/// Bash-aligned where they overlap.
 /// `new` / `resume` / `compact` stay off this tool — they drive the
 /// LLM and live on the Agent tool.
 ///
@@ -373,6 +389,8 @@ enum SessionAction {
     Find,
     Copy,
     Move,
+    Archive,
+    Unarchive,
     Remove,
     ListPages,
     ReadPage,
@@ -449,7 +467,12 @@ impl Tool for SessionTool {
                 let active_minutes = params.get("active_minutes").and_then(|v| v.as_u64());
                 let subtree = Self::optional_subtree(&params)?;
 
-                let mut sessions = self
+                let archived = params
+                    .get("archived")
+                    .and_then(|v| v.as_bool())
+                    .unwrap_or(false);
+
+                let mut found = self
                     .runtime
                     .list_sessions(
                         peer.as_ref(),
@@ -457,10 +480,15 @@ impl Tool for SessionTool {
                         limit.saturating_add(1),
                         active_minutes,
                         subtree.as_deref(),
+                        archived,
                     )
                     .await?;
-                let more = Self::cut(&mut sessions, limit);
-                Ok(json!({ "sessions": sessions, "more": more }))
+                let more = Self::cut(&mut found.sessions, limit);
+                let mut response = json!({ "sessions": found.sessions, "more": more });
+                if found.archived > 0 {
+                    response["archived"] = json!(found.archived);
+                }
+                Ok(response)
             }
             SessionAction::History => {
                 let session_key = params
@@ -601,6 +629,13 @@ impl Tool for SessionTool {
                 }
                 Ok(response)
             }
+            SessionAction::Archive | SessionAction::Unarchive => {
+                let archive = action == SessionAction::Archive;
+                let name = if archive { "archive" } else { "unarchive" };
+                let path = Self::require_path(&params, name)?;
+                let modified = self.runtime.set_archived(path, archive).await?;
+                Ok(json!({ "path": path, "modified": modified }))
+            }
             SessionAction::Remove => {
                 let session_key = Self::require_path(&params, "remove")?;
                 let recursive = params
@@ -700,9 +735,9 @@ mod tests {
 
     /// F5 (2026-08-11 field test) through ADR-051: the model anchored on
     /// a few legacy actions and refused the rest, so the description must
-    /// name all 10, lead with the count, and not bullet retired verbs.
+    /// name all 12, lead with the count, and not bullet retired verbs.
     #[tokio::test]
-    async fn description_names_all_10_actions() {
+    async fn description_names_all_12_actions() {
         let desc = tool_over(&Harness::new().await).await.description();
         for action in [
             "status",
@@ -711,6 +746,8 @@ mod tests {
             "find",
             "copy",
             "move",
+            "archive",
+            "unarchive",
             "remove",
             "list_pages",
             "read_page",
@@ -719,10 +756,10 @@ mod tests {
             assert!(desc.contains(action), "description must name `{action}`");
         }
         assert!(
-            desc.contains("10 operations") || desc.contains("10 actions") || desc.contains("10 op"),
+            desc.contains("12 actions"),
             "description must lead with the action count"
         );
-        for retired in ["rename", "delete", "branch", "archive", "unarchive"] {
+        for retired in ["rename", "delete", "branch"] {
             assert!(
                 !desc.contains(&format!("- {retired}:")),
                 "`{retired}` must not be a per-action bullet"
@@ -1056,15 +1093,7 @@ mod tests {
         let h = Harness::new().await;
         let tool = tool_over(&h).await;
         for demoted in [
-            "new",
-            "resume",
-            "compact",
-            "search",
-            "rename",
-            "delete",
-            "branch",
-            "archive",
-            "unarchive",
+            "new", "resume", "compact", "search", "rename", "delete", "branch",
         ] {
             let err = tool.execute(json!({"action": demoted})).await.unwrap_err();
             assert!(
@@ -1072,6 +1101,90 @@ mod tests {
                 "{demoted}: {err}"
             );
         }
+    }
+
+    /// Archived, a session leaves the plain list with those below it, keeps
+    /// its path and history, and comes back by `unarchive`.
+    #[tokio::test]
+    async fn an_archived_session_leaves_the_list_and_comes_back() {
+        let h = tree_harness("root:user:alice").await;
+        h.add_user_message("child1", "a frambulator").await;
+        let tool = tool_over(&h).await;
+        let run = |params: Value| {
+            let tool = &tool;
+            async move { tool.execute(params).await.unwrap() }
+        };
+
+        let done = run(json!({"action": "archive", "path": "sess:/a"})).await;
+        assert_eq!(done, json!({"path": "sess:/a", "modified": true}));
+        let again = run(json!({"action": "archive", "path": "sess:/a"})).await;
+        assert_eq!(again["modified"], false);
+
+        let list = run(json!({"action": "list"})).await;
+        let mut paths = ids(&list, "sessions", "path");
+        paths.sort();
+        assert_eq!(paths, ["sess:/", "sess:/c"], "{list}");
+        assert_eq!(list["archived"], 2);
+
+        let away = run(json!({"action": "list", "archived": true})).await;
+        let mut paths = ids(&away, "sessions", "path");
+        paths.sort();
+        assert_eq!(paths, ["sess:/a", "sess:/a/b"], "{away}");
+        assert_eq!(away["sessions"][0]["archived"], true);
+
+        let found = run(json!({"action": "find", "query": "frambulator"})).await;
+        assert_eq!(found["hits"][0]["path"], "sess:/a/b");
+        let history = run(json!({"action": "history", "path": "sess:/a/b"})).await;
+        assert_eq!(history["messages"].as_array().unwrap().len(), 1);
+
+        // The one above it comes back with it, or it would stay hidden.
+        run(json!({"action": "unarchive", "path": "sess:/a/b"})).await;
+        let list = run(json!({"action": "list"})).await;
+        assert_eq!(ids(&list, "sessions", "path").len(), 4, "{list}");
+        assert!(list.get("archived").is_none(), "{list}");
+    }
+
+    #[tokio::test]
+    async fn archive_refuses_the_callers_own_line_and_a_running_session() {
+        let h = tree_harness("child1").await;
+        let tool = tool_over(&h).await;
+        for path in ["sess:/a", "sess:/a/b"] {
+            let err = tool
+                .execute(json!({"action": "archive", "path": path}))
+                .await
+                .unwrap_err();
+            assert!(err.to_string().contains("cannot be archived"), "{err}");
+        }
+        h.set_current("root:user:alice").await;
+        let _run = h.registry.try_acquire_run(&sid("child1")).await.unwrap();
+        let err = tool
+            .execute(json!({"action": "archive", "path": "sess:/a"}))
+            .await
+            .unwrap_err();
+        assert!(err.to_string().contains("active run"), "{err}");
+    }
+
+    #[tokio::test]
+    async fn list_says_how_the_last_run_ended() {
+        use crate::session::last_runs::{RunRecord, RunState};
+        let h = tree_harness("root:user:alice").await;
+        let dir = h.manager.read().await.sessions_dir().cloned().unwrap();
+        RunRecord::begin(Some(&dir), &sid("spawn1"), "r1").end(RunState::Failed);
+        RunRecord::begin(Some(&dir), &sid("spawn2"), "r2").end(RunState::Finished);
+        let tool = tool_over(&h).await;
+        let list = tool.execute(json!({"action": "list"})).await.unwrap();
+        let of = |path: &str| {
+            list["sessions"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|s| s["path"] == path)
+                .unwrap()["last_run"]
+                .clone()
+        };
+        assert_eq!(of("sess:/a"), "failed");
+        assert_eq!(of("sess:/c"), "finished");
+        assert_eq!(of("sess:/a/b"), Value::Null);
     }
 
     #[tokio::test]

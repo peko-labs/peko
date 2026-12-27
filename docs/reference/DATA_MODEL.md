@@ -2520,6 +2520,7 @@ Two files beside the transcripts describe the sessions of the peko.
 | `last_compaction_at`, `consecutive_compaction_failures` | The cooldown and back-off between compactions, kept across runs |
 | `consecutive_useless_compactions` | Compactions in a row that did not help: the conversation was still over its limit or less than a tenth smaller, or the summary came too late (§5.7.1) |
 | `compartment` | `{"kind": "internal"}` or `{"kind": "conversation", "channel"}` (ADR-078), set at creation and kept when the session moves |
+| `archived_at` | When the session was archived, in epoch milliseconds; absent while it is in use. It and the sessions below it are left out of a plain `Session` `list`; a run in one of them clears it |
 
 Optional fields are left out when unset. `archived`, `standing`, `privileged` and `consecutive_auto_compactions` in older files are ignored.
 

@@ -1428,6 +1428,47 @@ impl SessionManager {
         controller.update_metadata(meta).await
     }
 
+    /// Archive a session: it keeps its address and transcript and is left
+    /// out of a plain listing. Metadata write only; the guards live in the
+    /// caller. Errors when the session does not exist.
+    pub async fn archive_session(&self, session_id: &str) -> Result<()> {
+        let mut controller = self.metadata_controller.write().await;
+        let mut meta = controller
+            .get_metadata(session_id, false)
+            .await?
+            .ok_or_else(|| anyhow::anyhow!("Session {session_id} not found"))?;
+        // Archived again, it keeps the time it was first put away.
+        if meta.archived_at.is_none() {
+            meta.archived_at = Some(chrono::Utc::now().timestamp_millis() as u64);
+            controller.update_metadata(meta).await?;
+        }
+        Ok(())
+    }
+
+    /// Bring a session back from the archive, with the archived sessions
+    /// above it: below one of those it would stay out of sight. Returns
+    /// whether anything was archived.
+    pub async fn unarchive_session(&self, session_id: &str) -> Result<bool> {
+        let mut controller = self.metadata_controller.write().await;
+        let metas = controller.list_metadata(false).await?;
+        let mut next = Some(SessionId::from(session_id));
+        let mut seen = std::collections::HashSet::new();
+        let mut changed = false;
+        while let Some(id) = next.filter(|id| seen.insert(*id)) {
+            let Some(meta) = metas.iter().find(|m| m.session_id == id) else {
+                break;
+            };
+            next = meta.parent_session_id;
+            if meta.archived_at.is_some() {
+                let mut meta = meta.clone();
+                meta.archived_at = None;
+                controller.update_metadata(meta).await?;
+                changed = true;
+            }
+        }
+        Ok(changed)
+    }
+
     /// Enforce the session's page_limit now: rotate out the oldest
     /// closed compaction pages (permanently deleting their events)
     /// until within the cap, advancing `pruned_pages` so page numbers

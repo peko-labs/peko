@@ -7491,6 +7491,26 @@ pub(crate) mod tests {
         for told in ["Conversations", "Groups", "/report", "prices.md"] {
             assert!(!again.contains(told), "{told}: {again}");
         }
+        // The worker that finished is only counted now, until it is archived.
+        assert!(
+            again.contains("1 session finished earlier, not archived"),
+            "{again}"
+        );
+        peko_session::SessionManager::new()
+            .with_sessions_dir_internal(&sessions_dir)
+            .archive_session(&id("worker-fine"))
+            .await
+            .unwrap();
+        let archived = look(
+            Some(&port),
+            &principal,
+            &[],
+            &crate::principal::routers::root::trunk_session_id(),
+            Utc::now(),
+        )
+        .await
+        .section;
+        assert!(!archived.unwrap_or_default().contains("not archived"));
     }
 
     /// A round runs after someone wrote, in a session of its own and with

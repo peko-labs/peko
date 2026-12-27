@@ -32,9 +32,7 @@
 //! verbs (`copy`, `remove`, in-place `move`).
 //! The tool layer is the only place that bridges between the two —
 //! see `tool.rs::SessionTool::execute` for the dispatch.
-//! `set_archived` + `request_compaction` were retired in B3 cleanup
-//! (no production caller); the `archived` flag itself was removed
-//! entirely on 2026-09-26 alongside the real-overwrite branch path.
+//! `request_compaction` was retired in B3 cleanup (no production caller).
 //!
 //! Sprint 7 Commit H (2026-08-22): `copy_session` now takes an
 //! explicit `target_parent` + `target_slug` (mirrors bash
@@ -92,6 +90,21 @@ pub struct SessionInfo {
     /// only; ids stay canonical.
     #[serde(default)]
     pub path: String,
+    /// How the last run ended: `finished`, `failed` or `stopped`. Absent
+    /// while one is going, and where none was recorded.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_run: Option<crate::session::last_runs::RunState>,
+    /// `true` for an archived session, or one below it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub archived: Option<bool>,
+}
+
+/// What [`SessionRuntime::list_sessions`] found.
+#[derive(Debug, Clone)]
+pub struct SessionList {
+    pub sessions: Vec<SessionInfo>,
+    /// Archived sessions that match as well and were left out.
+    pub archived: usize,
 }
 
 /// Message in session history
@@ -410,6 +423,8 @@ pub trait SessionRuntime: Send + Sync {
     ///   a query filter, not a privilege boundary). Unknown paths fail
     ///   closed via `resolve_reference`. `None` spans the whole store.
     ///
+    /// - `archived`: list the archived sessions instead of those in use.
+    ///
     /// To find subagent sessions, the caller filters on
     /// `parent_session_id is not None` in its own reasoning.
     /// There is no closed-enum `kinds` filter — those were dropped
@@ -422,7 +437,8 @@ pub trait SessionRuntime: Send + Sync {
         limit: usize,
         active_minutes: Option<u64>,
         subtree: Option<&str>,
-    ) -> anyhow::Result<Vec<SessionInfo>>;
+        archived: bool,
+    ) -> anyhow::Result<SessionList>;
 
     /// The newest `limit` messages of a session, after skipping the
     /// newest `offset`.
@@ -543,6 +559,13 @@ pub trait SessionRuntime: Send + Sync {
         new_slug: Option<String>,
     ) -> anyhow::Result<()>;
 
+    /// Archive a session with those below it, or bring it back (with the
+    /// archived ones above it). It keeps its address and transcript; a run
+    /// in it brings it back too. Archiving is refused for the trunk, the
+    /// caller's own session and its ancestors, and while it or a session
+    /// below it runs. Returns whether anything changed.
+    async fn set_archived(&self, session_key: &str, archived: bool) -> anyhow::Result<bool>;
+
     /// Delete a session. When the session has descendants (via
     /// `parent_session_id`), the delete refuses unless `recursive` —
     /// which deletes the whole subtree, children first.
@@ -578,6 +601,8 @@ mod tests {
             run_active: false,
             slug: None,
             path: String::new(),
+            last_run: None,
+            archived: None,
         };
         let json = serde_json::to_value(&info).unwrap();
         assert_eq!(json["session_id"], "alice-1");
@@ -609,6 +634,8 @@ mod tests {
             run_active: false,
             slug: Some("task-b".into()),
             path: "sess:/memory/task-b".into(),
+            last_run: None,
+            archived: None,
         };
         let json = serde_json::to_value(&info).unwrap();
         assert_eq!(json["slug"], "task-b");
@@ -707,6 +734,8 @@ mod tests {
             run_active: false,
             slug: None,
             path: String::new(),
+            last_run: None,
+            archived: None,
         };
         let json = serde_json::to_value(&info).unwrap();
         let obj = json.as_object().unwrap();
