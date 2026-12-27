@@ -1494,7 +1494,10 @@ mod tests {
             phases: Arc<Mutex<Vec<CompactionPhase>>>,
         }
         impl BackgroundCompactorFactory for Factory {
-            fn build(&self, _meter: Arc<peko_quota::QuotaMeter>) -> Box<dyn CompactorBackend> {
+            fn build(
+                &self,
+                _: peko_session::compaction::MeterProvider<'_>,
+            ) -> Box<dyn CompactorBackend> {
                 Box::new(Backend {
                     phase: self.phase,
                     gate_calls: AtomicUsize::new(0),
@@ -4563,6 +4566,61 @@ mod tests {
             .run_with_resume(&said("user", turn), vec![], |_| {}, session, Some(history))
             .await
             .unwrap()
+    }
+
+    /// A summary's call goes to the usage record, the quota and the
+    /// visitor's budget, like a reply's.
+    #[tokio::test]
+    #[serial_test::serial(core)]
+    async fn a_summary_is_counted_like_a_reply() {
+        #[derive(Default)]
+        struct Calls {
+            inputs: Mutex<Vec<u64>>,
+            admitted: std::sync::atomic::AtomicUsize,
+        }
+        impl peko_quota::UsageSink for Calls {
+            fn record(&self, call: peko_quota::UsageCall<'_>) {
+                self.inputs.lock().unwrap().push(call.usage.input);
+            }
+        }
+        impl peko_quota::UsageGate for Calls {
+            fn admit(&self) -> Result<(), peko_quota::usage::BudgetSpent> {
+                self.admitted
+                    .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                Ok(())
+            }
+        }
+
+        let model = ChattyModel::new(false);
+        let home = TempDir::new().unwrap();
+        let calls = Arc::new(Calls::default());
+        let meter = Arc::new(peko_quota::QuotaMeter::new(
+            peko_quota::QuotaConfig::default(),
+            None,
+            chrono::Utc::now(),
+        ));
+        meter.set_usage_sink(calls.clone());
+        let loop_ = chatty_loop(&model, home.path())
+            .await
+            .with_quota_meter(Arc::clone(&meter));
+        let session = test_session("chatty", home.path()).await;
+        for turn in 1..=8 {
+            peko_quota::usage::with_gate(Some(calls.clone()), chat_turn(&loop_, &session, turn))
+                .await;
+        }
+
+        let summaries = model.summary_prompts.lock().unwrap().len();
+        let all = summaries + model.chats.lock().unwrap().len();
+        assert!(summaries > 0, "nothing was summarized");
+        let inputs = calls.inputs.lock().unwrap();
+        let recorded = inputs.iter().filter(|n| **n == SUMMARY_USAGE).count();
+        assert_eq!((recorded, inputs.len()), (summaries, all), "usage record");
+        assert_eq!(meter.snapshot().request_count, all as u64, "quota");
+        assert_eq!(
+            calls.admitted.load(std::sync::atomic::Ordering::SeqCst),
+            all,
+            "the visitor's budget is asked first"
+        );
     }
 
     /// The summary a request carries, by its number.

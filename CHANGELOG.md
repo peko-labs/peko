@@ -189,6 +189,11 @@ All notable changes to Peko.
   summary was often thrown away and paid for again on the next message. The
   turn that makes a summary now waits for it, 2 minutes at most, before its
   answer is posted.
+- **Writing a summary counts as use.** The model calls that summarize a long
+  conversation were missing from the usage log, and from quotas and visitors'
+  budgets. They are now counted like any other call.
+- **A workflow's parallel calls no longer fail on a busy Mac.** With several at
+  once, one could end in "No buffer space available"; it now waits its turn.
 - **A session's token totals are right.** What your peko sees when it looks at its
   sessions could be many times too high, because earlier replies were counted
   again with every new message. A total saved wrong is corrected when that

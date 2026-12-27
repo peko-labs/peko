@@ -1,24 +1,24 @@
 //! `BackgroundCompactorFactory` — how the agentic loop gets its compactor.
 //!
 //! The loop builds a fresh compactor for every run and swaps in that run's
-//! quota meter, so it takes a factory rather than a ready
+//! quota meters, so it takes a factory rather than a ready
 //! `Box<dyn CompactorBackend>`. [`BackgroundCompactorFactoryAdapter`]
 //! builds the real [`BackgroundCompactor`]; tests may supply a fake.
 
 use super::background::BackgroundCompactor;
 use crate::compaction::CompactorBackend;
 use peko_providers::ProviderView;
-use peko_quota::QuotaMeter;
 use std::sync::Arc;
 
+/// Wraps the compactor's provider so its calls are counted like the run's
+/// own: the engine's metered wrapper, which this crate cannot name.
+pub type MeterProvider<'a> = &'a dyn Fn(Arc<dyn ProviderView>) -> Arc<dyn ProviderView>;
+
 /// Builds the loop's compactor, once per run.
-///
-/// `meter` is the principal's quota meter: the compactor's summarization
-/// calls are charged to it.
 pub trait BackgroundCompactorFactory: Send + Sync + 'static {
-    /// Build a fresh `CompactorBackend` configured with the supplied
-    /// meter.
-    fn build(&self, meter: Arc<QuotaMeter>) -> Box<dyn CompactorBackend>;
+    /// Build a fresh `CompactorBackend` whose model calls go through
+    /// `meter`.
+    fn build(&self, meter: MeterProvider<'_>) -> Box<dyn CompactorBackend>;
 }
 
 /// Builds a [`BackgroundCompactor`] over one provider on every `build`.
@@ -35,7 +35,7 @@ impl BackgroundCompactorFactoryAdapter {
 }
 
 impl BackgroundCompactorFactory for BackgroundCompactorFactoryAdapter {
-    fn build(&self, meter: Arc<QuotaMeter>) -> Box<dyn CompactorBackend> {
-        Box::new(BackgroundCompactor::new(Arc::clone(&self.provider), meter))
+    fn build(&self, meter: MeterProvider<'_>) -> Box<dyn CompactorBackend> {
+        Box::new(BackgroundCompactor::new(meter(Arc::clone(&self.provider))))
     }
 }

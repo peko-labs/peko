@@ -980,8 +980,11 @@ impl AgenticLoop {
         let context_window = provider
             .context_window()
             .map_or(FALLBACK_CONTEXT_WINDOW_TOKENS, |n| n as usize);
-        // A fresh compactor for this run, charged to the loop's meter.
-        let compactor_backend = self.compactor_factory.build(Arc::clone(&self.quota_meter));
+        // A fresh compactor for this run. Its calls are counted like the
+        // run's own: same meters, acting-for record and visitor's budget.
+        let compactor_backend = self
+            .compactor_factory
+            .build(&|inner| Arc::new(StackedMeteredProvider::from_current_scope(inner)));
         // Compaction config comes from the loop's
         // stored field (loaded by root at construction time and passed
         // in via the `compaction_config` parameter). The loop no

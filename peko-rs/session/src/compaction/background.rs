@@ -13,7 +13,6 @@ use crate::compaction::{CompactionConfig, Compactor};
 use anyhow::Result;
 use peko_message::LlmMessage;
 use peko_providers::ProviderView;
-use peko_quota::{QuotaMeter, QuotaScope, UsageAttribution};
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tokio::sync::{mpsc, oneshot, Mutex};
@@ -161,19 +160,9 @@ fn failure_backoff_seconds(cooldown_seconds: u64, consecutive_failures: u32) -> 
 impl BackgroundCompactor {
     /// Create a new background compactor with the given provider.
     ///
-    /// F19: `meter` is the principal's quota meter. The spawned
-    /// worker task opens a [`QuotaScope::with`] around every LLM
-    /// call so the summarization call goes through a
-    /// [`StackedMeteredProvider`](peko_engine::StackedMeteredProvider)
-    /// and auto-charges. Pass [`QuotaMeter::unlimited()`] for
-    /// unquota'd sessions (CLI / tests / legacy one-shots).
-    ///
-    /// B5 (2026-08-22): the F20 `peer_meter` parameter was removed
-    /// — peer attribution was broken for agents serving many peers
-    /// simultaneously. Per-agent attribution (the `agent_meter` on
-    /// `SubagentExecutor`) replaces it; compactor LLM calls now only
-    /// charge the principal meter.
-    pub fn new(provider: Arc<dyn ProviderView>, meter: Arc<QuotaMeter>) -> Self {
+    /// The worker outlives the task-locals of the run that builds it, so
+    /// `provider` must already count its calls (see [`super::factory`]).
+    pub fn new(provider: Arc<dyn ProviderView>) -> Self {
         let (request_tx, mut request_rx) = mpsc::channel::<CompactionRequest>(4);
         let state = Arc::new(Mutex::new(WorkerState {
             last_compaction: None,
@@ -184,39 +173,21 @@ impl BackgroundCompactor {
         }));
 
         let state_clone = state.clone();
-        let meter_clone = Arc::clone(&meter);
-        // ADR-141 D1: compaction writes the record of the run it
-        // compacts; the run built this compactor inside its scope.
-        let acting_for = UsageAttribution::current();
 
-        // Spawn background worker task. We wrap the loop body in
-        // `QuotaScope::with` because `tokio::spawn` does NOT inherit
-        // the parent task's task-local — see `quota::scope` docstring.
         tokio::spawn(async move {
-            let worker_body = async move {
-                debug!("Background compaction worker started");
+            debug!("Background compaction worker started");
 
-                while let Some(request) = request_rx.recv().await {
-                    let provider = provider.clone();
-                    let state = state_clone.clone();
+            while let Some(request) = request_rx.recv().await {
+                let result =
+                    process_compaction_request(request, provider.clone(), state_clone.clone())
+                        .await;
 
-                    // Process compaction request — the inner
-                    // `Compactor::compact` builds a
-                    // `StackedMeteredProvider` via
-                    // `StackedMeteredProvider::from_current_scope`
-                    // so the summarization LLM call auto-charges
-                    // the principal meter in the active
-                    // task-local.
-                    let result = process_compaction_request(request, provider, state).await;
-
-                    if let Err(e) = result {
-                        error!("Background compaction error: {}", e);
-                    }
+                if let Err(e) = result {
+                    error!("Background compaction error: {}", e);
                 }
+            }
 
-                debug!("Background compaction worker stopped");
-            };
-            UsageAttribution::with(acting_for, QuotaScope::with(meter_clone, worker_body)).await;
+            debug!("Background compaction worker stopped");
         });
 
         Self { request_tx, state }
@@ -389,11 +360,6 @@ async fn process_compaction_request_with_config(
         return Ok(());
     }
 
-    // Perform compaction. The worker task is already inside a
-    // `QuotaScope::with` (see `BackgroundCompactor::new`),
-    // so `Compactor::compact` builds its own `StackedMeteredProvider`
-    // from the active task-local inside `generate_summary_with_llm`.
-    // The summarization LLM call then auto-charges.
     let mut compactor = Compactor::with_config(config, request.previous_summary.clone());
 
     match compactor
@@ -641,8 +607,7 @@ mod tests {
     #[tokio::test]
     async fn should_request_blocks_during_failure_cooldown() {
         let mock = MockAdapter::new();
-        let compactor =
-            BackgroundCompactor::new(mock_provider(&mock), Arc::new(QuotaMeter::unlimited()));
+        let compactor = BackgroundCompactor::new(mock_provider(&mock));
         {
             let mut s = compactor.state.lock().await;
             s.last_compaction = Some(SystemTime::now());
@@ -668,8 +633,7 @@ mod tests {
     #[tokio::test]
     async fn hydrate_limits_state_restores_session_quota() {
         let mock = MockAdapter::new();
-        let compactor =
-            BackgroundCompactor::new(mock_provider(&mock), Arc::new(QuotaMeter::unlimited()));
+        let compactor = BackgroundCompactor::new(mock_provider(&mock));
         let config = CompactionConfig::default();
 
         // Fresh compactor, over threshold: the gate is open.
@@ -751,8 +715,7 @@ mod tests {
         // --- Run 1 ---
         let mock1 = MockAdapter::new();
         mock1.queue_text("Summary of the conversation so far.");
-        let compactor1 =
-            BackgroundCompactor::new(mock_provider(&mock1), Arc::new(QuotaMeter::unlimited()));
+        let compactor1 = BackgroundCompactor::new(mock_provider(&mock1));
         compactor1
             .hydrate_limits_state(controller.get_compaction_state(&session_id).await.unwrap())
             .await;
@@ -793,8 +756,7 @@ mod tests {
         assert!(persisted.last_compaction_at_ms.is_some());
 
         let mock2 = MockAdapter::new();
-        let compactor2 =
-            BackgroundCompactor::new(mock_provider(&mock2), Arc::new(QuotaMeter::unlimited()));
+        let compactor2 = BackgroundCompactor::new(mock_provider(&mock2));
         compactor2.hydrate_limits_state(persisted).await;
 
         // The 60s cooldown from run 1 still applies — the gate must
@@ -843,8 +805,7 @@ mod tests {
     async fn failure_state_survives_across_runs() {
         let mock1 = MockAdapter::new();
         mock1.queue_error("provider down");
-        let compactor1 =
-            BackgroundCompactor::new(mock_provider(&mock1), Arc::new(QuotaMeter::unlimited()));
+        let compactor1 = BackgroundCompactor::new(mock_provider(&mock1));
 
         let rx = compactor1
             .request_compaction(
@@ -866,8 +827,7 @@ mod tests {
         // Run 2: a fresh compactor hydrated from the failure state is
         // inside the escalated failure cooldown (2 × base).
         let mock2 = MockAdapter::new();
-        let compactor2 =
-            BackgroundCompactor::new(mock_provider(&mock2), Arc::new(QuotaMeter::unlimited()));
+        let compactor2 = BackgroundCompactor::new(mock_provider(&mock2));
         compactor2.hydrate_limits_state(persisted).await;
         let config = CompactionConfig::default();
         assert!(
@@ -921,7 +881,7 @@ mod tests {
     }
 
     fn compactor(mock: &MockAdapter) -> BackgroundCompactor {
-        BackgroundCompactor::new(mock_provider(mock), Arc::new(QuotaMeter::unlimited()))
+        BackgroundCompactor::new(mock_provider(mock))
     }
 
     /// Far more than the recent part a summary keeps, so it shrinks.

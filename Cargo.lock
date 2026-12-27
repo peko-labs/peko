@@ -3194,7 +3194,6 @@ dependencies = [
  "peko-fs-persistence",
  "peko-message",
  "peko-providers",
- "peko-quota",
  "peko-subject",
  "peko-tools-core",
  "scopeguard",
