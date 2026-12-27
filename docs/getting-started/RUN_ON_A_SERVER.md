@@ -653,8 +653,18 @@ sudo peko-host stop mina          # stops the peko and keeps the data (start: ag
 sudo peko-host remove mina        # deletes everything, or switches off an unused code
 ```
 
-The model key comes from OpenRouter and must have a monthly limit there:
-a peko can read its own key, so that limit is the one that holds.
+A new peko starts on `claude-haiku-5-5` with the Anthropic key you give it. It
+can read its own key, so make one key per person and set a monthly spending
+limit where it comes from: Anthropic limits a
+[workspace](https://platform.claude.com/spending/spend-limits), OpenRouter a
+key. For another model, set these in `/etc/peko-host.env`:
+
+```sh
+PEKO_PROVIDER=openrouter          # one of `peko model providers`
+PEKO_MODEL=openai/gpt-6-luna
+PEKO_MODEL_PRICE='{"input_per_million":0.10,"output_per_million":0.50}'
+PEKO_MODEL_WINDOW=200000          # tokens
+```
 
 `invite` prepares the container and prints a code of 16 characters and an
 invite link. On a computer the link opens the place to type the code in Peko

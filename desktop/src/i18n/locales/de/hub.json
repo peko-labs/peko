@@ -94,7 +94,7 @@
     "have": "Ich habe einen Beta-Code",
     "codeLabel": "Beta-Code",
     "next": "Weiter",
-    "whose": "Dieser Peko läuft auf einem Server, den {{host}} betreibt. {{host}} kann lesen, was darauf liegt: deine Chats mit diesem Peko, seine Dateien und sein Gedächtnis.",
+    "whose": "Dieser Peko läuft auf einem Server, den {{host}} betreibt. {{host}} kann lesen, was darauf liegt: deine Chats mit diesem Peko, seine Dateien und sein Gedächtnis. Was du ihm schreibst, geht auch an das Unternehmen, dessen KI-Modell er nutzt.",
     "until": "Er läuft bis {{date}}. Danach kannst du {{host}} {{days}} Tage lang um eine Kopie deiner Daten bitten.",
     "nameLabel": "Gib deinem Peko einen Namen",
     "agree": "Zustimmen und erstellen",

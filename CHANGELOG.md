@@ -4,6 +4,16 @@ All notable changes to Peko.
 
 ## [Unreleased]
 
+### Added
+
+- **`peko-host` works with any provider Peko knows**, not only OpenRouter. New
+  pekos start on Claude Haiku 5.5 unless you set another model.
+
+### Changed
+
+- **The beta code screen says where messages go**: also to the company whose
+  AI model the peko uses.
+
 ## [0.22.0] - 2026-12-27
 
 ### Added

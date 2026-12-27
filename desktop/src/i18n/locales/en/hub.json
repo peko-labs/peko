@@ -94,7 +94,7 @@
     "have": "I have a beta code",
     "codeLabel": "Beta code",
     "next": "Continue",
-    "whose": "This peko will run on a server that {{host}} runs. {{host}} can read what is on it: your chats with this peko, its files and its memory.",
+    "whose": "This peko will run on a server that {{host}} runs. {{host}} can read what is on it: your chats with this peko, its files and its memory. What you write to it also goes to the company whose AI model it uses.",
     "until": "It runs until {{date}}. For {{days}} days after that you can ask {{host}} for a copy of your data.",
     "nameLabel": "Name your peko",
     "agree": "Agree and create",
