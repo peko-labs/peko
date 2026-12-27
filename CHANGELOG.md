@@ -4,6 +4,14 @@ All notable changes to Peko.
 
 ## [Unreleased]
 
+### Added
+
+- **Your peko can archive sessions it is done with.** An archived session leaves
+  its list of sessions but keeps its address and whole history, and new work in
+  it brings it back. The list also says how each session's last run ended, and
+  the main session is told how many finished ones are still lying around.
+  Nothing is archived or deleted on a timer.
+
 ## [0.21.0] - 2026-12-27
 
 ### Added
@@ -53,11 +61,6 @@ All notable changes to Peko.
   edits a file is told when another one changed it, or something else in the same
   git checkout, in the last hour, and whether that one is still running. The list
   of background tasks names the session or folder each one works in.
-- **Your peko can archive sessions it is done with.** An archived session leaves
-  its list of sessions but keeps its address and whole history, and new work in
-  it brings it back. The list also says how each session's last run ended, and
-  the main session is told how many finished ones are still lying around.
-  Nothing is archived or deleted on a timer.
 
 ### Changed
 
