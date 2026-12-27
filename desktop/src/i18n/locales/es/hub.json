@@ -94,7 +94,7 @@
     "have": "Tengo un código beta",
     "codeLabel": "Código beta",
     "next": "Continuar",
-    "whose": "Este peko funcionará en un servidor que administra {{host}}. {{host}} puede leer lo que hay en él: tus chats con este peko, sus archivos y su memoria.",
+    "whose": "Este peko funcionará en un servidor que administra {{host}}. {{host}} puede leer lo que hay en él: tus chats con este peko, sus archivos y su memoria. Lo que le escribas también se envía a la empresa cuyo modelo de IA utiliza.",
     "until": "Funciona hasta el {{date}}. Durante los {{days}} días siguientes puedes pedirle a {{host}} una copia de tus datos.",
     "nameLabel": "Ponle nombre a tu peko",
     "agree": "Aceptar y crear",

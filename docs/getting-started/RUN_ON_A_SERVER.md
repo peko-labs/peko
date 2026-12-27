@@ -653,8 +653,19 @@ sudo peko-host stop mina          # stops the peko and keeps the data (start: ag
 sudo peko-host remove mina        # deletes everything, or switches off an unused code
 ```
 
-The model key comes from OpenRouter and must have a monthly limit there:
-a peko can read its own key, so that limit is the one that holds.
+The model key comes from Anthropic or OpenRouter, and the peko starts on a
+small model of theirs. A peko can read its own key, so a spending limit there
+is the one that holds:
+
+- **Anthropic** limits spending per workspace. For each person, make a
+  workspace, give it a monthly limit under
+  [Spend limits](https://platform.claude.com/spending/spend-limits), and make
+  the key in that workspace. The script cannot see the limit, so it asks you.
+- **OpenRouter** limits each key: give it a monthly one.
+
+`PEKO_MODEL` in `/etc/peko-host.env` picks another model, and
+`PEKO_MODEL_PRICE` says what it costs. To try things out at no cost, give an
+OpenRouter key and a model whose name ends in `:free`.
 
 `invite` prepares the container and prints a code of 16 characters and an
 invite link. On a computer the link opens the place to type the code in Peko

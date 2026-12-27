@@ -94,7 +94,7 @@
     "have": "J'ai un code bêta",
     "codeLabel": "Code bêta",
     "next": "Continuer",
-    "whose": "Ce peko fonctionnera sur un serveur géré par {{host}}. {{host}} peut lire ce qui s'y trouve : vos discussions avec ce peko, ses fichiers et sa mémoire.",
+    "whose": "Ce peko fonctionnera sur un serveur géré par {{host}}. {{host}} peut lire ce qui s'y trouve : vos discussions avec ce peko, ses fichiers et sa mémoire. Ce que vous lui écrivez est aussi envoyé à l'entreprise dont il utilise le modèle d'IA.",
     "until": "Il fonctionne jusqu'au {{date}}. Pendant les {{days}} jours suivants, vous pouvez demander à {{host}} une copie de vos données.",
     "nameLabel": "Donnez un nom à votre peko",
     "agree": "Accepter et créer",

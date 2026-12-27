@@ -4,6 +4,16 @@ All notable changes to Peko.
 
 ## [Unreleased]
 
+### Added
+
+- **`peko-host` takes an Anthropic key** as well as an OpenRouter one, and
+  OpenRouter's free models for trying it out.
+
+### Changed
+
+- **The beta code screen says where messages go**: also to the company whose
+  AI model the peko uses.
+
 ## [0.22.0] - 2026-12-27
 
 ### Added
