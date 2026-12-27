@@ -338,6 +338,66 @@ impl StackedMeteredProvider {
     }
 }
 
+/// So the compactor, which takes any provider, can be handed a metered one.
+#[async_trait::async_trait]
+impl ProviderView for StackedMeteredProvider {
+    fn name(&self) -> &str {
+        Self::name(self)
+    }
+
+    fn model_id(&self) -> String {
+        Self::model_id(self)
+    }
+
+    fn catalog_id(&self) -> Option<String> {
+        self.inner.catalog_id()
+    }
+
+    fn context_window(&self) -> Option<u32> {
+        Self::context_window(self)
+    }
+
+    fn thinking_effort(&self) -> peko_provider_api::ThinkingEffort {
+        Self::thinking_effort(self)
+    }
+
+    fn max_output_tokens(&self) -> Option<u32> {
+        Self::max_output_tokens(self)
+    }
+
+    fn supports_native_tools(&self) -> bool {
+        Self::supports_native_tools(self)
+    }
+
+    fn supports_prompt_cache_control(&self) -> bool {
+        Self::supports_prompt_cache_control(self)
+    }
+
+    fn spec(&self) -> Option<peko_providers::spec::ModelSpec> {
+        Self::spec(self)
+    }
+
+    async fn chat_with_tools(
+        &self,
+        model_id: &str,
+        messages: &[LlmMessage],
+        tools: &[ToolDefinition],
+        options: &ChatOptions,
+    ) -> Result<ChatResponse> {
+        Self::chat_with_tools(self, model_id, messages, tools, options).await
+    }
+
+    async fn stream_with_tools(
+        &self,
+        model_id: &str,
+        messages: &[LlmMessage],
+        tools: &[ToolDefinition],
+        options: &ChatOptions,
+    ) -> Result<Pin<Box<dyn Stream<Item = Result<StreamEvent>> + Send>>> {
+        Self::stream_with_tools(self, model_id, messages, tools, options).await
+    }
+}
+
 /// A call's charge crossed a limit: the call stands, the next is refused.
 fn note_crossed(err: &peko_quota::QuotaError) {
     tracing::info!("this call crossed a limit ({err}); the next call is refused until it resets");

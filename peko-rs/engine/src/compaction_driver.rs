@@ -28,8 +28,9 @@ use tracing::{debug, info, warn};
 const LEAST_ROOM: usize = 4_000;
 
 /// The longest a run waits for a summary: in the middle of a turn, and
-/// after its final answer.
-const SUMMARY_WAIT: Duration = Duration::from_secs(30);
+/// after its final answer. A summary of 400,000 tokens takes about 40
+/// seconds, and one that is dropped has to be paid for again.
+const SUMMARY_WAIT: Duration = Duration::from_secs(120);
 
 /// Drives one compaction cycle within the agentic loop.
 ///
@@ -341,9 +342,7 @@ impl CompactionDriver {
         // engine can't proceed without knowing whether the summary
         // has been spliced. We poll until the result lands, with
         // the same 100ms timeout as `check_and_compact`'s implicit
-        // poll, but loop here until the receiver resolves. A
-        // realistic summarization LLM call takes 1–3s; a few
-        // hundred 100ms polls is fine.
+        // poll, but loop here until the receiver resolves.
         let deadline = std::time::Instant::now() + SUMMARY_WAIT;
         loop {
             self.poll_background_compaction(messages, session).await;
@@ -351,7 +350,9 @@ impl CompactionDriver {
                 break;
             }
             if std::time::Instant::now() >= deadline {
-                warn!("Mid-turn compaction deadline (30s) exceeded; leaving messages unchanged");
+                warn!(
+                    "Mid-turn summary not ready after {SUMMARY_WAIT:?}; leaving messages unchanged"
+                );
                 return Ok(false);
             }
             tokio::time::sleep(std::time::Duration::from_millis(50)).await;
@@ -1421,7 +1422,7 @@ mod tests {
         f.driver
             .finish_pending(&mut messages, &f.session, std::future::pending())
             .await;
-        assert_eq!(started.elapsed().as_secs(), 30);
+        assert_eq!(started.elapsed().as_secs(), SUMMARY_WAIT.as_secs());
         assert!(f.session.recorded.lock().unwrap().is_empty());
         let stored = f.session.stored_states.lock().unwrap();
         assert_eq!(stored.len(), 1);

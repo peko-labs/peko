@@ -31,6 +31,7 @@ async fn test_dual_threshold_ratio_fires() {
     let config = CompactionConfig {
         enabled: true,
         auto_threshold_percent: 85,
+        auto_threshold_tokens: 400_000,
         reserve_tokens: 16_384,
         keep_recent_tokens: 20_000,
         cooldown_seconds: 60,

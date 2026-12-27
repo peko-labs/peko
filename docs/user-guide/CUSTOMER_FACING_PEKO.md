@@ -126,7 +126,7 @@ peko access desk set visitors Workflow:bills allow
 ```
 
 `allow` runs the calls without the `POLICY.md` reviewer; `review` keeps it.
-A peko made before 0.20.1 has all its workflows open to visitors, unless you
+A peko made before 0.21.0 has all its workflows open to visitors, unless you
 changed that. Tell it "visitors may not use workflows, except bills".
 
 ### MCP servers: a reserved parameter

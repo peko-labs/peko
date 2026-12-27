@@ -45,7 +45,7 @@ pub use backend::CompactorBackend;
 pub use background::{room_for_messages, should_auto_compact, BackgroundCompactor};
 pub use compaction_top::{load_compaction_config, Compactor};
 pub use eviction::drop_oldest_respecting_pairs;
-pub use factory::{BackgroundCompactorFactory, BackgroundCompactorFactoryAdapter};
+pub use factory::{BackgroundCompactorFactory, BackgroundCompactorFactoryAdapter, MeterProvider};
 pub use output_rewrite::{rewrite_oversized_tool_results, RewriteStats};
 pub use summary_format::{
     compute_cumulative_details, extract_file_ops_from_messages, format_summary_with_file_ops,

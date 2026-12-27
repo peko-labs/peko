@@ -63,6 +63,10 @@ pub struct Session {
     pub total_input_tokens: usize,
     /// Cumulative output tokens across all assistant messages
     pub total_output_tokens: usize,
+    /// The part of the two totals the index already has. It adds what it
+    /// is given, so only the rest goes there.
+    indexed_input_tokens: usize,
+    indexed_output_tokens: usize,
     /// The model's maximum context window size, in tokens, if known.
     /// `None` until the engine pins it from the registry. Mirrors
     /// `SessionMetadata::model_context_limit`.
@@ -134,6 +138,8 @@ impl Session {
             last_total_tokens: 0,
             total_input_tokens: 0,
             total_output_tokens: 0,
+            indexed_input_tokens: 0,
+            indexed_output_tokens: 0,
             model_context_limit: None,
             current_provider: None,
             current_model: None,
@@ -238,6 +244,8 @@ impl Session {
             last_total_tokens: 0,
             total_input_tokens: 0,
             total_output_tokens: 0,
+            indexed_input_tokens: 0,
+            indexed_output_tokens: 0,
             model_context_limit: None,
             current_provider: None,
             current_model: None,
@@ -261,11 +269,13 @@ impl Session {
                     &self.id,
                     self.message_count,
                     self.last_total_tokens,
-                    self.total_input_tokens,
-                    self.total_output_tokens,
+                    self.total_input_tokens - self.indexed_input_tokens,
+                    self.total_output_tokens - self.indexed_output_tokens,
                     user_turn,
                 )
                 .await?;
+            self.indexed_input_tokens = self.total_input_tokens;
+            self.indexed_output_tokens = self.total_output_tokens;
         }
         Ok(())
     }

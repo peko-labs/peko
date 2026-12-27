@@ -2611,6 +2611,57 @@ mod tests {
         assert_eq!(history.len(), 2); // user + assistant
     }
 
+    /// The index adds what it is given, so each message must hand it only its
+    /// own tokens, and opening a session corrects a total saved wrong.
+    #[tokio::test]
+    async fn a_sessions_token_totals_count_each_reply_once() {
+        let temp = tempfile::TempDir::new().unwrap();
+        let mut manager = SessionManager::new().with_sessions_dir_internal(temp.path());
+        let peer = ActorRef::User("alice".into());
+        let usage = |input, output| {
+            Some(peko_message::TokenUsage {
+                input,
+                output,
+                total: input + output,
+                ..Default::default()
+            })
+        };
+        let totals = |m: SessionMetadata| (m.total_input_tokens, m.total_output_tokens);
+
+        let handle = manager
+            .create_session("test_agent", &peer, SessionCreateOptions::new())
+            .await
+            .unwrap();
+        for (input, output) in [(100, 10), (200, 20)] {
+            handle.add_user("question").await.unwrap();
+            handle
+                .add_assistant("answer", None, usage(input, output))
+                .await
+                .unwrap();
+        }
+        handle.add_user("one more").await.unwrap();
+        assert_eq!(totals(handle.get_metadata().await.unwrap()), (300, 30));
+
+        manager
+            .metadata_controller
+            .write()
+            .await
+            .update_message_counts(handle.session_id(), 5, 220, 9_000, 900, false)
+            .await
+            .unwrap();
+        let handle = manager
+            .open_session(handle.session_id())
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(totals(handle.get_metadata().await.unwrap()), (300, 30));
+        handle
+            .add_assistant("answer", None, usage(400, 40))
+            .await
+            .unwrap();
+        assert_eq!(totals(handle.get_metadata().await.unwrap()), (700, 70));
+    }
+
     // ====================================================================================
     // Phase 2 Tests: Cache Consistency and Shared MetadataController
     // ====================================================================================

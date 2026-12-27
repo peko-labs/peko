@@ -1,6 +1,6 @@
 [package]
 name = "peko-session"
-version = "0.20.0"
+version = "0.21.0"
 edition = "2021"
 authors = ["Peko <peko@peko.ai>"]
 description = "Session JSONL persistence, ownership, inbox contracts, and compaction storage"
@@ -12,7 +12,6 @@ repository = "https://github.com/peko-labs/peko"
 
 peko-message = { path = "../message" }
 peko-subject = { path = "../subject" }
-peko-quota = { path = "../quota" }
 peko-tools-core = { path = "../tools-core" }
 peko-providers = { path = "../providers" }
 peko-fs-persistence = { path = "../fs-persistence" }

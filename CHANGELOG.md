@@ -4,6 +4,8 @@ All notable changes to Peko.
 
 ## [Unreleased]
 
+## [0.21.0] - 2026-12-27
+
 ### Added
 
 - **Your peko can cross-check a large question.** Ask for "several agents" or
@@ -54,6 +56,11 @@ All notable changes to Peko.
 
 ### Changed
 
+- **A long conversation is summarized at 400,000 tokens** on models that take
+  that much. It was 255,000 in conversations, and up to 85% of the model's
+  window in a peko's main session. A smaller model still starts at 85% of its
+  window, and one whose window Peko does not know at 255,000. Set
+  `auto_threshold_tokens` in `config.toml` to change it.
 - **A visitor's budget holds in groups too.** Someone over their budget was
   still answered there, and in turns their finished background work started. The
   group is told once, and everyone else is still answered.
@@ -172,13 +179,27 @@ All notable changes to Peko.
 - **Conversations go by their model's real context window.** They assumed
   300,000 tokens whatever the model, so on a smaller one, such as a
   200,000-token model, a long conversation was not summarized before it
-  overflowed, and its oldest messages were cut instead. On larger models a
-  conversation is still summarized at the size it was before.
+  overflowed, and its oldest messages were cut instead.
+- **A summary is made from what was really said and done.** It saw only the
+  first 500 characters of each message, tools by name alone, and nothing of
+  their results, so facts, file names and errors further on were forgotten once
+  a long conversation was summarized. It now gets whole messages up to 100,000
+  characters, what each tool was called with, and the start and end of each
+  result.
 - **A summary no longer loses messages or goes to waste.** The recent messages
   a summary leaves out were missing from the next turn, and in a plain chat the
   summary was often thrown away and paid for again on the next message. The
-  turn that makes a summary now waits for it, 30 seconds at most, before its
+  turn that makes a summary now waits for it, 2 minutes at most, before its
   answer is posted.
+- **Writing a summary counts as use.** The model calls that summarize a long
+  conversation were missing from the usage log, and from quotas and visitors'
+  budgets. They are now counted like any other call.
+- **A workflow's parallel calls no longer fail on a busy Mac.** With several at
+  once, one could end in "No buffer space available"; it now waits its turn.
+- **A session's token totals are right.** What your peko sees when it looks at its
+  sessions could be many times too high, because earlier replies were counted
+  again with every new message. A total saved wrong is corrected when that
+  conversation is next used. Budgets and limits did not use these totals.
 - When a conversation is too long for the model after all, its oldest messages
   are left out of the request. Before, the peko's own instructions were cut
   first.

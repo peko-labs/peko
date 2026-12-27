@@ -40,7 +40,7 @@ peko's file lists the everyday tools, the `public/` folder and
 
 A workflow is a script that runs on your computer as you, so it can read
 files the path rules keep back. `Workflow:<name>` opens one. A file that
-lists `Workflow`, as those made before 0.20.1 do, opens all of them until
+lists `Workflow`, as those made before 0.21.0 do, opens all of them until
 you take it out.
 
 Whatever the file says, a visitor's conversation:
