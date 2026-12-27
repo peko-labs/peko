@@ -792,7 +792,7 @@ impl DeviceSync {
     /// # Errors
     ///
     /// This computer is not registered, or not on its account's list.
-    pub async fn show_code(&self) -> Result<ShownCode, String> {
+    pub async fn show_code(&self, given: Option<&str>) -> Result<ShownCode, String> {
         let own = self
             .own()
             .await
@@ -806,7 +806,10 @@ impl DeviceSync {
             .unwrap()
             .clone()
             .ok_or("[offline] Not connected to PekoHub")?;
-        let code = JoinCode::generate();
+        let code = match given {
+            Some(given) => JoinCode::parse(given).map_err(|e| format!("[bad_code] {e}"))?,
+            None => JoinCode::generate(),
+        };
         let expires_at =
             (chrono::Utc::now() + chrono::Duration::seconds(CODE_LIFETIME_SECS)).to_rfc3339();
         let shown = ShownCode {
@@ -816,12 +819,20 @@ impl DeviceSync {
         };
         let mut state = self.state.lock().unwrap();
         let now = Instant::now();
+        let expires = now + Duration::from_secs(CODE_LIFETIME_SECS.unsigned_abs());
         state.offers.retain(|_, o| o.expires > now);
+        // Shown again, a given code stays longer; a join under way goes on.
+        if let Some(held) = state.offers.get_mut(code.nameplate()) {
+            if held.code == code {
+                held.expires = expires;
+                return Ok(shown);
+            }
+        }
         state.offers.insert(
             code.nameplate().to_string(),
             Offer {
                 code,
-                expires: now + Duration::from_secs(CODE_LIFETIME_SECS.unsigned_abs()),
+                expires,
                 strikes: 0,
                 peer: None,
                 key: None,

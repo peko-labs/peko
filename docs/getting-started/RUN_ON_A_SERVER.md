@@ -647,14 +647,36 @@ earlier do not answer commands under gVisor.
 
 ```sh
 sudo ./peko-host.sh setup         # once; installs itself as peko-host
-sudo peko-host add mina           # asks for a model key, then prints a phone code
-sudo peko-host list
+sudo peko-host invite mina        # asks for a model key, then prints a beta code
+sudo peko-host list               # who is here, and which codes were used
+sudo peko-host stop mina          # stops the peko and keeps the data (start: again)
+sudo peko-host remove mina        # deletes everything, or switches off an unused code
 ```
 
 The model key comes from OpenRouter and must have a monthly limit there:
-a peko can read its own key, so that limit is the one that holds. Mina
-signs in to PekoHub on their phone, approves the link `add` shows, and types
-the code under **Use a code instead**.
+a peko can read its own key, so that limit is the one that holds.
+
+`invite` prepares the container and prints a code of 16 characters. Mina
+signs in to the Peko app, types it under **I have a beta code** and names the
+peko, which is ready a moment later. A code works once, for 14 days
+(`PEKO_CODE_DAYS`); run `invite` again to give it 14 more. Before the first
+one:
+
+- In `/etc/peko-host.env`, set `PEKO_HOSTED_BY` (who runs the server) and
+  `PEKO_ENDS_ON` (the day the pekos stop, `YYYY-MM-DD`). The app shows
+  both before someone joins, and that they have 30 days after it
+  (`PEKO_KEEP_DAYS`) to ask for a copy of their data. Stopping the pekos on that
+  day is up to you.
+- In `/srv/peko-host/hub-token` (`chmod 600`), put the token PekoHub's operator
+  gave you.
+
+PekoHub is told only the first six characters of a code. With the other ten the
+app and the server prove themselves to each other, so PekoHub cannot add a
+device to anyone's account.
+
+Without a beta code, `sudo peko-host add mina` does the same by hand: Mina
+approves the link it shows on their phone, signed in to PekoHub, and types the
+code it prints under **Use a code instead**.
 
 An idle peko takes about 80 MB of memory. On a small server, set a lower
 limit for each container before `setup`, for example `PEKO_MEMORY_MB=768`

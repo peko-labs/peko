@@ -2325,14 +2325,17 @@ impl IpcClient {
     }
 
     /// Show a code that adds a device to this account (runtime ADR-111
-    /// D3). Answered with `device_code_shown`.
-    pub async fn device_add(&self) -> Result<serde_json::Value> {
+    /// D3): `code`, or a new one. Answered with `device_code_shown`.
+    pub async fn device_add(&self, code: Option<&str>) -> Result<serde_json::Value> {
         ensure_daemon().await?;
-        let req = serde_json::json!({
+        let mut req = serde_json::json!({
             "type": "device_add",
             "protocol_version": PROTOCOL_VERSION,
             "request_id": 1u64,
         });
+        if let Some(code) = code {
+            req["code"] = code.into();
+        }
         self.request_response(req).await
     }
 

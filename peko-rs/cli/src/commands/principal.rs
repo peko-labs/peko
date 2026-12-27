@@ -48,6 +48,10 @@ pub enum PrincipalCommands {
         #[arg(long, value_name = "MODEL_ID")]
         model: Option<String>,
 
+        /// The name people see, in any language (its handle otherwise)
+        #[arg(long, value_name = "NAME")]
+        display_name: Option<String>,
+
         /// Path to a seed: a `peko.toml` with the peko's definition —
         /// `[identity]`, `[intent]`, `preferred_model_id`,
         /// `[[permissions]]`, `exposure`, `quota`, and an optional
@@ -500,6 +504,7 @@ pub async fn handle_principal(
         PrincipalCommands::Create {
             name,
             model,
+            display_name,
             seed,
             force,
             yes,
@@ -509,6 +514,7 @@ pub async fn handle_principal(
             create_principal(
                 &name,
                 model.as_deref(),
+                display_name,
                 seed.as_deref(),
                 force,
                 yes,
@@ -964,6 +970,7 @@ async fn watch_setup(
 async fn create_principal(
     name: &str,
     model_id: Option<&str>,
+    display_name: Option<String>,
     seed_path: Option<&str>,
     force: bool,
     yes: bool,
@@ -1017,6 +1024,23 @@ async fn create_principal(
             anyhow::bail!("could not create peko '{name}': {message}")
         }
         other => anyhow::bail!("unexpected engine response to create: {other:?}"),
+    }
+    if display_name.is_some() {
+        let named = client
+            .request_response(peko_core::ipc::RequestPacket::PrincipalUpdate {
+                request_id: 0,
+                name: name.to_string(),
+                description: None,
+                status: None,
+                exposure: None,
+                preferred_model_id: None,
+                avatar: None,
+                display_name,
+            })
+            .await?;
+        if let peko_core::ipc::ResponsePacket::Error { message, .. } = named {
+            anyhow::bail!("created '{name}', but its display name was not set: {message}");
+        }
     }
     wait_for_first_turn(name, paths, detach, wait_timeout).await
 }
@@ -3166,6 +3190,7 @@ mod tests {
                 seed,
                 detach,
                 wait_timeout,
+                display_name: _,
             }) => {
                 assert_eq!(name, "alice");
                 assert_eq!(model.as_deref(), Some("anthropic-haiku"));

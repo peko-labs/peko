@@ -24,8 +24,8 @@ use peko_auth::caller::CallerContext;
 /// Narrow port the `device` handler uses to reach daemon state.
 #[async_trait]
 pub(crate) trait DeviceHost: Send + Sync {
-    /// Show a code that adds a device.
-    async fn show_code(&self) -> Result<ShownCode, String>;
+    /// Show a code that adds a device: `code`, or a new one.
+    async fn show_code(&self, code: Option<&str>) -> Result<ShownCode, String>;
 
     /// Join this computer to its account's devices with a code.
     async fn join(&self, code: &str) -> Result<(), String>;
@@ -171,15 +171,17 @@ impl RequestHandler for DeviceHandler {
             .await;
         }
         let response = match request {
-            RequestPacket::DeviceAdd { .. } => match self.host.show_code().await {
-                Ok(shown) => ResponsePacket::DeviceCodeShown {
-                    request_id,
-                    code: shown.code,
-                    qr: shown.qr,
-                    expires_at: shown.expires_at,
-                },
-                Err(message) => error(message),
-            },
+            RequestPacket::DeviceAdd { code, .. } => {
+                match self.host.show_code(code.as_deref()).await {
+                    Ok(shown) => ResponsePacket::DeviceCodeShown {
+                        request_id,
+                        code: shown.code,
+                        qr: shown.qr,
+                        expires_at: shown.expires_at,
+                    },
+                    Err(message) => error(message),
+                }
+            }
             RequestPacket::DeviceJoin { code, .. } => match self.host.join(&code).await {
                 Ok(()) => ResponsePacket::Done {
                     request_id,

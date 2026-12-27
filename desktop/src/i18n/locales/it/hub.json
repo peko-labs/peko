@@ -89,5 +89,28 @@
     "mismatch": "Quel numero non corrisponde a quello su {{name}}, quindi non è stato aggiunto. Se non eri tu, qualcuno potrebbe avere la tua password di PekoHub.",
     "paused": "Oggi qui sono stati inseriti tre volte numeri sbagliati. Le richieste riappariranno tra un'ora.",
     "gone": "Quella richiesta è finita. Chiedi di nuovo dal nuovo dispositivo."
+  },
+  "beta": {
+    "have": "Ho un codice beta",
+    "codeLabel": "Codice beta",
+    "next": "Continua",
+    "whose": "Questo peko funzionerà su un server gestito da {{host}}. {{host}} può leggere ciò che contiene: le tue chat con questo peko, i suoi file e la sua memoria.",
+    "until": "Funziona fino al {{date}}. Nei {{days}} giorni successivi puoi chiedere a {{host}} una copia dei tuoi dati.",
+    "nameLabel": "Dai un nome al tuo peko",
+    "agree": "Accetta e crea",
+    "preparing": "Preparo {{name}}…",
+    "preparingBody": "Ci vuole qualche secondo. Tieni aperta questa finestra.",
+    "ready": "{{name}} è pronto",
+    "readyBody": "È nelle tue chat, su questo computer e sul tuo telefono, e funziona anche quando sono entrambi spenti.",
+    "why": {
+      "unknown_code": "Questo codice non è corretto. Controllalo e riprova.",
+      "used": "Questo codice è già stato usato.",
+      "already_hosted": "Il tuo account ha già un peko ospitato.",
+      "expired": "Questo codice è scaduto. Chiedine uno nuovo.",
+      "too_many_tries": "Troppi tentativi. Riprova tra un'ora.",
+      "bad_name": "Dai al tuo peko un nome di al massimo 40 caratteri.",
+      "not_signed_in": "Prima accedi a PekoHub, poi torna qui.",
+      "failed": "Il server non ha completato la preparazione. Riprova; se non funziona ancora, avvisa {{host}}."
+    }
   }
 }

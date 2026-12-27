@@ -6,6 +6,7 @@ pub mod community_live;
 pub mod device;
 pub mod engine;
 pub mod export;
+pub mod hosting;
 pub mod hub_community;
 pub mod hub_http;
 pub mod hub_links;
@@ -198,6 +199,9 @@ pub fn register_commands() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + 
         community_live::community_live,
         community_live::community_live_send,
         hub_community::community_hosting,
+        hosting::beta_code_check,
+        hosting::beta_code_use,
+        hosting::hosted_place,
         hub_http::hub_get,
         hub_http::hub_seed,
         hub_http::hub_oauth_revoke,

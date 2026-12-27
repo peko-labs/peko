@@ -2412,9 +2412,9 @@ impl AppState {
 
 #[async_trait::async_trait]
 impl crate::ipc::handlers::device::DeviceHost for AppState {
-    async fn show_code(&self) -> Result<ShownCode, String> {
+    async fn show_code(&self, code: Option<&str>) -> Result<ShownCode, String> {
         self.start_device_pump();
-        self.device_sync().show_code().await
+        self.device_sync().show_code(code).await
     }
 
     async fn join(&self, code: &str) -> Result<(), String> {
@@ -4708,7 +4708,10 @@ mod tests {
             }
         };
         for request in [
-            RequestPacket::DeviceAdd { request_id: 1 },
+            RequestPacket::DeviceAdd {
+                request_id: 1,
+                code: None,
+            },
             RequestPacket::DeviceList { request_id: 1 },
             RequestPacket::IdentityCode {
                 request_id: 1,
@@ -4728,7 +4731,10 @@ mod tests {
             }
         }
         match ask(
-            RequestPacket::DeviceAdd { request_id: 1 },
+            RequestPacket::DeviceAdd {
+                request_id: 1,
+                code: None,
+            },
             CallerContext::local(),
         )
         .await

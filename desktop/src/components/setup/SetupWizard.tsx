@@ -46,6 +46,7 @@ import {
   type LanguageChoice,
 } from "../../i18n";
 import SignInSteps from "../SignInSteps";
+import BetaCode from "../peko/BetaCode";
 
 const STEPS = ["welcome", "folder", "privacy", "ready", "account", "model", "peko", "hello"] as const;
 type Step = (typeof STEPS)[number];
@@ -93,6 +94,8 @@ export default function SetupWizard({
   const [modelId, setModelId] = useState<string | null>(null);
   const [pekoName, setPekoName] = useState<string | null>(null);
   const [signedIn, setSignedIn] = useState(false);
+  // A beta code gives a peko on someone else's server, which needs no model here.
+  const [withCode, setWithCode] = useState(false);
   const navigate = useNavigate();
   const index = STEPS.indexOf(step);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -173,17 +176,33 @@ export default function SetupWizard({
             {step === "model" && (
               <OnboardingFrame
                 headingRef={heading}
-                title={t("firstRun.steps.1")}
+                title={t(withCode ? "hub.beta.codeLabel" : "firstRun.steps.1")}
                 onSkip={skip}
                 skipHint={signedIn ? t("setup.skipHintSignedIn") : undefined}
               >
-                <ModelStep
-                  onNext={(id) => {
-                    setModelId(id);
-                    track("onboarding_step", { step: "model" });
-                    go("peko");
-                  }}
-                />
+                {withCode ? (
+                  <BetaCode onDone={() => finish("done", null, null)} onCancel={() => setWithCode(false)} />
+                ) : (
+                  <>
+                    <ModelStep
+                      onNext={(id) => {
+                        setModelId(id);
+                        track("onboarding_step", { step: "model" });
+                        go("peko");
+                      }}
+                    />
+                    {signedIn && (
+                      <button
+                        type="button"
+                        onClick={() => setWithCode(true)}
+                        className="mt-4 text-xs font-medium text-brand-text hover:underline"
+                        data-testid="have-beta-code"
+                      >
+                        {t("hub.beta.have")}
+                      </button>
+                    )}
+                  </>
+                )}
               </OnboardingFrame>
             )}
             {step === "peko" && modelId && (

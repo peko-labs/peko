@@ -1,7 +1,9 @@
+import { useState } from "react";
 import { X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { usePrincipals } from "../../hooks/usePrincipals";
+import BetaCode from "../peko/BetaCode";
 import NewPekoForm from "../peko/NewPekoForm";
 
 /**
@@ -21,7 +23,13 @@ export default function CreatePrincipalModal({
 }) {
   const { t } = useTranslation();
   const { data: principals } = usePrincipals();
+  // Someone with a beta code gets a peko on another person's server instead.
+  const [withCode, setWithCode] = useState(false);
   if (!open) return null;
+  const close = () => {
+    setWithCode(false);
+    onClose();
+  };
 
   return (
     <div className="modal-backdrop">
@@ -32,11 +40,11 @@ export default function CreatePrincipalModal({
       >
         <div className="modal-header justify-between">
           <h2 id="new-peko-title" className="modal-title">
-            {t("peko.new.title")}
+            {t(withCode ? "hub.beta.codeLabel" : "peko.new.title")}
           </h2>
           <button
             type="button"
-            onClick={onClose}
+            onClick={close}
             aria-label={t("common.close")}
             className="btn-icon -mr-1.5"
             title={t("common.close")}
@@ -45,22 +53,36 @@ export default function CreatePrincipalModal({
           </button>
         </div>
         <div className="p-5">
-          <NewPekoForm
-            takenNames={(principals ?? []).map((p) => p.name)}
-            onCreated={(name) => {
-              onCreated?.(name);
-              onClose();
-            }}
-            secondary={
+          {withCode ? (
+            <BetaCode onDone={close} onCancel={() => setWithCode(false)} />
+          ) : (
+            <>
+              <NewPekoForm
+                takenNames={(principals ?? []).map((p) => p.name)}
+                onCreated={(name) => {
+                  onCreated?.(name);
+                  close();
+                }}
+                secondary={
+                  <button
+                    type="button"
+                    onClick={close}
+                    className="btn-secondary"
+                  >
+                    {t("common.cancel")}
+                  </button>
+                }
+              />
               <button
                 type="button"
-                onClick={onClose}
-                className="btn-secondary"
+                onClick={() => setWithCode(true)}
+                className="mt-4 text-xs font-medium text-brand-text hover:underline"
+                data-testid="have-beta-code"
               >
-                {t("common.cancel")}
+                {t("hub.beta.have")}
               </button>
-            }
-          />
+            </>
+          )}
         </div>
       </div>
     </div>

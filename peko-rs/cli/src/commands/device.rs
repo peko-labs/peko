@@ -26,7 +26,12 @@ pub enum DeviceCommands {
     ///
     /// The code works once and for ten minutes. On a phone, open Peko and
     /// scan it; on another computer, run `peko device join <code>`.
-    Add,
+    Add {
+        /// Hold this code instead of making one: a beta code that a server
+        /// joining your account was given
+        #[arg(long)]
+        code: Option<String>,
+    },
 
     /// Join this computer to your account with a code from another device
     ///
@@ -187,7 +192,7 @@ pub async fn handle_device(
             let ask = pick_ask(&client, request).await?;
             answer_ask(&client, &ask.request, None, json).await
         }
-        DeviceCommands::Add => match client.device_add().await? {
+        DeviceCommands::Add { code } => match client.device_add(code).await? {
             ResponsePacket::DeviceCodeShown {
                 code,
                 qr,

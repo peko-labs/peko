@@ -11830,10 +11830,10 @@ mod tests {
             1,
             "the list PekoHub shows, for reference"
         );
-        assert!(laptop_sync.show_code().await.is_err());
+        assert!(laptop_sync.show_code(None).await.is_err());
 
         // A wrong code: refused, and the right one still works after.
-        let shown = desk_sync.show_code().await.unwrap();
+        let shown = desk_sync.show_code(None).await.unwrap();
         assert!(shown.qr.starts_with("peko://join?"));
         let wrong = {
             let sync = Arc::clone(&laptop_sync);
@@ -11856,6 +11856,11 @@ mod tests {
         }
         let refused = wrong.await.unwrap().unwrap_err();
         assert!(refused.contains("does not match"), "{refused}");
+
+        // A code made elsewhere (a beta code's) is held the same way.
+        assert!(desk_sync.show_code(Some("K7R4-TW9X")).await.is_err());
+        let shown = desk_sync.show_code(Some("k7r4tw9xqh2m")).await.unwrap();
+        assert_eq!(shown.code, "K7R4-TW9X-QH2M");
 
         // The right code: the laptop joins.
         let joining = {
