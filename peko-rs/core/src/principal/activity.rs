@@ -235,12 +235,17 @@ pub(crate) async fn look(
         && sessions.is_empty()
         && files.is_empty()
         && talk.owner.is_empty());
-    if news || !lines.is_empty() {
+    let tell = news || !lines.is_empty();
+    if tell {
         lines.extend(block("Your owner", talk.owner));
     }
     lines.extend(block("Conversations", talk.people));
     lines.extend(block("Groups", talk.groups));
     lines.extend(block("Sessions", sessions));
+    // Told beside other news, never on its own.
+    if let Some(left) = tell.then(|| scene.finished_earlier()).flatten() {
+        lines.push(left);
+    }
     lines.extend(block("Files in your workspace", files));
     Look {
         section: section(lines, since, now),
@@ -685,6 +690,35 @@ impl Scene<'_> {
         }
         found.sort();
         found.into_iter().map(|(_, line)| line).collect()
+    }
+
+    /// How many sessions finished before root last looked, hold no
+    /// conversation and were not archived.
+    fn finished_earlier(&self) -> Option<String> {
+        let round = crate::principal::routers::root::round_session_id();
+        let trunk = crate::principal::routers::root::trunk_session_id();
+        let archived = crate::session::ownership::archived_in(self.metas);
+        let left = self
+            .metas
+            .iter()
+            .filter(|m| m.channel_id.is_none() && !archived.contains(&m.session_id))
+            .filter(|m| {
+                let id = m.session_id.as_str();
+                id != self.reader
+                    && id != round
+                    && id != trunk
+                    && last_runs::of_session(self.sessions_dir, &id).is_some_and(|run| {
+                        run.state_now() == RunState::Finished
+                            && run.ended_at.is_some_and(|at| at <= self.since)
+                    })
+            })
+            .count();
+        (left > 0).then(|| {
+            format!(
+                "{} finished earlier, not archived",
+                count(left, "session", "sessions")
+            )
+        })
     }
 
     /// Workspace files that changed: by which session where a turn recorded

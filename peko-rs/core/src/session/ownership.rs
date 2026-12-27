@@ -147,6 +147,32 @@ pub fn subagent_depth_of(target: &str, metas: &[SessionMetadata]) -> u32 {
     depth
 }
 
+/// The sessions that are archived, themselves or by one above them.
+#[must_use]
+pub fn archived_in(
+    metas: &[SessionMetadata],
+) -> std::collections::HashSet<peko_session::SessionId> {
+    let by_id: std::collections::HashMap<_, _> = metas.iter().map(|m| (m.session_id, m)).collect();
+    metas
+        .iter()
+        .map(|m| m.session_id)
+        .filter(|id| {
+            let mut next = Some(*id);
+            let mut seen = std::collections::HashSet::new();
+            while let Some(meta) = next
+                .filter(|id| seen.insert(*id))
+                .and_then(|id| by_id.get(&id))
+            {
+                if meta.archived_at.is_some() {
+                    return true;
+                }
+                next = meta.parent_session_id;
+            }
+            false
+        })
+        .collect()
+}
+
 /// All sessions whose ancestor chain contains `target` (the target's
 /// descendants, in no particular order).
 ///
@@ -215,6 +241,13 @@ pub fn err_delete_ancestor(path: &str) -> anyhow::Error {
     anyhow::anyhow!("'{path}' is above the session you are running in; it cannot be removed.")
 }
 
+/// Archiving the session the caller runs in, or one above it.
+pub fn err_archive_own_run(path: &str) -> anyhow::Error {
+    anyhow::anyhow!(
+        "'{path}' is the session you are running in or one above it; it cannot be archived."
+    )
+}
+
 /// Moving an ancestor of the caller's current session.
 pub fn err_move_ancestor(path: &str) -> anyhow::Error {
     anyhow::anyhow!("'{path}' is above the session you are running in; it cannot be moved.")
@@ -229,9 +262,9 @@ pub fn err_move_cycle(path: &str, new_parent: &str) -> anyhow::Error {
     )
 }
 
-/// Moving or removing the principal's trunk session.
+/// Archiving, moving or removing the principal's trunk session.
 pub fn err_live_base_managed(path: &str) -> anyhow::Error {
-    anyhow::anyhow!("'{path}' is your root session; it cannot be moved or removed.")
+    anyhow::anyhow!("'{path}' is your root session; it cannot be archived, moved or removed.")
 }
 
 /// A structural operation while a run is in flight for the session.

@@ -3953,6 +3953,7 @@ mod tests {
             consecutive_useless_compactions: 0,
             consecutive_compaction_failures: 0,
             compartment: None,
+            archived_at: None,
         }
     }
 

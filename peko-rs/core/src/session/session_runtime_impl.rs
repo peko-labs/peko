@@ -34,14 +34,15 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use serde_json::json;
 
+use crate::session::last_runs::{self, RunState};
 use crate::session::ownership::{
-    caller_context, descendants_of, err_dangling, err_delete_ancestor, err_descendants_exist,
-    err_live_base_managed, err_move_ancestor, err_move_cycle, err_run_active, err_self_mutation,
-    CallerContext,
+    archived_in, caller_context, descendants_of, err_archive_own_run, err_dangling,
+    err_delete_ancestor, err_descendants_exist, err_live_base_managed, err_move_ancestor,
+    err_move_cycle, err_run_active, err_self_mutation, CallerContext,
 };
 use crate::tools::builtin::session::{
     BranchOutcome, DeleteOutcome, HistoryMessage, PageCatalog, QuotaSnapshot, SessionHistory,
-    SessionInfo, SessionRuntime, SessionSearchHit, SessionStatusResult, ToolCallInfo,
+    SessionInfo, SessionList, SessionRuntime, SessionSearchHit, SessionStatusResult, ToolCallInfo,
     ToolResultInfo, UsageStats,
 };
 use anyhow::Context as _;
@@ -252,6 +253,28 @@ impl SessionManagerRuntime {
         Ok(())
     }
 
+    /// Refuse while `target` or one of its `descendants` has a run in
+    /// flight: a snapshot check. Without a registry (stateless CLI) only
+    /// subagent runs are seen.
+    async fn guard_no_run(
+        &self,
+        metas: &[SessionMetadata],
+        target: &str,
+        descendants: &[String],
+    ) -> anyhow::Result<()> {
+        for id in std::iter::once(target).chain(descendants.iter().map(String::as_str)) {
+            let held = match &self.inbox_registry {
+                Some(registry) => registry.peek_run_held(&self.inbox_key(id)).await,
+                None => false,
+            };
+            // Subagent runs register in the task registry instead.
+            if held || self.subagent_run_active(id).await {
+                return Err(self.refuse(err_run_active(&path_of(metas, id))));
+            }
+        }
+        Ok(())
+    }
+
     /// Resolve a tool-supplied session reference to a session id.
     ///
     /// Two accepted forms (see [`peko_session::path::resolve_reference`]):
@@ -437,7 +460,8 @@ impl SessionRuntime for SessionManagerRuntime {
         limit: usize,
         active_minutes: Option<u64>,
         subtree: Option<&str>,
-    ) -> anyhow::Result<Vec<SessionInfo>> {
+        archived: bool,
+    ) -> anyhow::Result<SessionList> {
         let mut manager = self.session_manager.write().await;
         let metadatas = self.visible(manager.list_all_sessions(false).await?);
 
@@ -476,7 +500,8 @@ impl SessionRuntime for SessionManagerRuntime {
         // Filesystem model: every caller sees the whole store.
         // level callers keep the full view.
 
-        let mut sessions: Vec<SessionInfo> = metadatas
+        let in_archive = archived_in(&metadatas);
+        let (put_away, in_use): (Vec<&SessionMetadata>, Vec<&SessionMetadata>) = metadatas
             .iter()
             .filter(|m| {
                 // Filesystem model (2026-09-12): whole-store reach
@@ -504,6 +529,16 @@ impl SessionRuntime for SessionManagerRuntime {
                     && subtree_match
                     && self.reachable(&metadatas, m.session_id)
             })
+            .partition(|m| in_archive.contains(&m.session_id));
+        let (shown, left_out) = if archived {
+            (put_away, 0)
+        } else {
+            (in_use, put_away.len())
+        };
+        let sessions_dir = manager.sessions_dir().cloned();
+
+        let mut sessions: Vec<SessionInfo> = shown
+            .into_iter()
             .take(limit)
             .map(|m| {
                 let id_str = m.session_id.to_string();
@@ -527,6 +562,12 @@ impl SessionRuntime for SessionManagerRuntime {
                     // ancestors skipped, slugless target falls back to its
                     // raw id). Ids stay the canonical key.
                     path,
+                    last_run: sessions_dir
+                        .as_deref()
+                        .and_then(|dir| last_runs::of_session(dir, &m.session_id.as_str()))
+                        .map(|run| run.state_now())
+                        .filter(|state| *state != RunState::Running),
+                    archived: archived.then_some(true),
                 }
             })
             .collect();
@@ -549,7 +590,10 @@ impl SessionRuntime for SessionManagerRuntime {
             info.run_active = run_held || self.subagent_run_active(&info.session_id).await;
         }
 
-        Ok(sessions)
+        Ok(SessionList {
+            sessions,
+            archived: left_out,
+        })
     }
 
     async fn get_history(
@@ -1002,6 +1046,29 @@ impl SessionRuntime for SessionManagerRuntime {
         Ok(())
     }
 
+    async fn set_archived(&self, session_key: &str, archived: bool) -> anyhow::Result<bool> {
+        let mut manager = self.session_manager.write().await;
+        let (caller, metas) = self.caller_and_metas(&mut manager).await?;
+        let id = self.resolve_ref(&caller, &metas, session_key)?;
+        self.guard_dangling(&caller)?;
+        if !archived {
+            return manager.unarchive_session(&id).await;
+        }
+        if id == crate::principal::routers::root::trunk_session_id() {
+            return Err(self.refuse(err_live_base_managed(&path_of(&metas, &id))));
+        }
+        if id == caller.current_session_id || caller.ancestors.contains(&id) {
+            return Err(self.refuse(err_archive_own_run(&path_of(&metas, &id))));
+        }
+        self.guard_no_run(&metas, &id, &descendants_of(&id, &metas))
+            .await?;
+        let before = metas
+            .iter()
+            .any(|m| m.session_id.as_str() == id && m.archived_at.is_some());
+        manager.archive_session(&id).await?;
+        Ok(!before)
+    }
+
     async fn delete_session(
         &self,
         session_key: &str,
@@ -1192,32 +1259,10 @@ impl SessionRuntime for SessionManagerRuntime {
             }
         }
 
-        // Live-run guard: REFUSE while the target or any descendant has
-        // a run in flight. Delete holds the InboxRegistry permits across
-        // its multi-step removal; a reparent is a single metadata write,
-        // so a refuse-and-retry snapshot check is enough. `None`
-        // registry (stateless CLI) degrades to metadata-only.
-        match &self.inbox_registry {
-            Some(registry) => {
-                for id in std::iter::once(&session_key.clone()).chain(descendants.iter()) {
-                    if registry.peek_run_held(&self.inbox_key(id)).await {
-                        return Err(self.refuse(err_run_active(&path_of(&metas, id))));
-                    }
-                }
-            }
-            None => {
-                tracing::debug!(
-                    "no inbox registry bound; moving {session_key} without run-permit check"
-                );
-            }
-        }
-        // Subagent runs never hold InboxRegistry permits (they register
-        // in the per-agent AsyncTaskRegistry) — same check as delete.
-        for id in std::iter::once(&session_key.clone()).chain(descendants.iter()) {
-            if self.subagent_run_active(id).await {
-                return Err(self.refuse(err_run_active(&path_of(&metas, id))));
-            }
-        }
+        // Delete holds the InboxRegistry permits across its multi-step
+        // removal; a reparent is a single metadata write, so a
+        // refuse-and-retry snapshot check is enough.
+        self.guard_no_run(&metas, session_key, &descendants).await?;
 
         manager
             .move_session(session_key, Some(peko_session::SessionId::from(new_parent)))
@@ -1663,9 +1708,10 @@ mod tests {
         // Full list view.
         let all = h
             .runtime
-            .list_sessions(None, None, 50, None, None)
+            .list_sessions(None, None, 50, None, None, false)
             .await
-            .unwrap();
+            .unwrap()
+            .sessions;
         assert_eq!(all.len(), 4);
         assert!(all.iter().all(|s| !s.run_active));
 
@@ -1749,9 +1795,10 @@ mod tests {
             owner_request: false,
         });
         let visible: std::collections::HashSet<String> = guest
-            .list_sessions(None, None, 50, None, None)
+            .list_sessions(None, None, 50, None, None, false)
             .await
             .unwrap()
+            .sessions
             .into_iter()
             .map(|s| s.session_id)
             .collect();
@@ -1841,9 +1888,10 @@ mod tests {
             .clone()
             .with_acting_for(ActingFor::runtime());
         assert!(owner
-            .list_sessions(None, None, 50, None, None)
+            .list_sessions(None, None, 50, None, None, false)
             .await
             .unwrap()
+            .sessions
             .iter()
             .any(|s| s.session_id == sid("owner-dm")));
     }
@@ -2055,9 +2103,10 @@ mod tests {
         // included); never spawn2 or the root.
         let scoped = h
             .runtime
-            .list_sessions(None, None, 50, None, Some("sess:/a"))
+            .list_sessions(None, None, 50, None, Some("sess:/a"), false)
             .await
-            .unwrap();
+            .unwrap()
+            .sessions;
         let ids: Vec<&str> = scoped.iter().map(|s| s.session_id.as_str()).collect();
         assert_eq!(ids.len(), 2);
         assert!(ids.contains(&sid("spawn1").as_str()));
@@ -2068,24 +2117,26 @@ mod tests {
         // Scoped to the leaf "b": child1 only.
         let leaf = h
             .runtime
-            .list_sessions(None, None, 50, None, Some("sess:/a/b"))
+            .list_sessions(None, None, 50, None, Some("sess:/a/b"), false)
             .await
-            .unwrap();
+            .unwrap()
+            .sessions;
         assert_eq!(leaf.len(), 1);
         assert_eq!(leaf[0].session_id, sid("child1"));
 
         // Legacy bare form (no `sess:` prefix) is the same address.
         let bare = h
             .runtime
-            .list_sessions(None, None, 50, None, Some("/a"))
+            .list_sessions(None, None, 50, None, Some("/a"), false)
             .await
-            .unwrap();
+            .unwrap()
+            .sessions;
         assert_eq!(bare.len(), 2);
 
         // Unknown subtree path fails closed with the resolver's hint.
         let err = h
             .runtime
-            .list_sessions(None, None, 50, None, Some("sess:/nope"))
+            .list_sessions(None, None, 50, None, Some("sess:/nope"), false)
             .await
             .unwrap_err();
         assert!(err.to_string().contains("no session 'nope'"), "{err}");
@@ -2193,9 +2244,10 @@ mod tests {
         let guard = h.registry.try_acquire_run(&sid("child1")).await.unwrap();
         let all = h
             .runtime
-            .list_sessions(None, None, 50, None, None)
+            .list_sessions(None, None, 50, None, None, false)
             .await
-            .unwrap();
+            .unwrap()
+            .sessions;
         let child = all.iter().find(|s| s.session_id == sid("child1")).unwrap();
         assert!(child.run_active);
         let other = all.iter().find(|s| s.session_id == sid("spawn2")).unwrap();
@@ -2252,9 +2304,10 @@ mod tests {
             ));
 
         let all = runtime
-            .list_sessions(None, None, 50, None, None)
+            .list_sessions(None, None, 50, None, None, false)
             .await
-            .unwrap();
+            .unwrap()
+            .sessions;
         let probe = all
             .iter()
             .find(|s| s.session_id == sid("subrun_probe"))
@@ -2267,9 +2320,10 @@ mod tests {
             .await
             .update_status(&task_id, AsyncTaskStatus::Cancelled);
         let all = runtime
-            .list_sessions(None, None, 50, None, None)
+            .list_sessions(None, None, 50, None, None, false)
             .await
-            .unwrap();
+            .unwrap()
+            .sessions;
         let probe = all
             .iter()
             .find(|s| s.session_id == sid("subrun_probe"))
@@ -2679,9 +2733,10 @@ mod tests {
 
         let all = h
             .runtime
-            .list_sessions(None, None, 50, None, None)
+            .list_sessions(None, None, 50, None, None, false)
             .await
-            .unwrap();
+            .unwrap()
+            .sessions;
         let by_id = |id: &str| {
             let id = peko_session::SessionId::from(id).to_string();
             all.iter().find(|s| s.session_id == id).unwrap()

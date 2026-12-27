@@ -1497,8 +1497,8 @@ impl SubagentExecutor {
         // directly, matching what cron fires could already do via the
         // trunk). The guards that remain are run-integrity guards:
         // spawn-trigger, no self/ancestor re-entry, no active run,
-        // admission, and the cost pre-flight. (The archived-session guard
-        // was removed with the archive flag itself, 2026-09-26.)
+        // admission, and the cost pre-flight. An archived session may be
+        // re-attached: its run brings it back (`register_subagent_run`).
         // Guard: refuse while a run is in flight for the target.
         // Mechanism: the unified AsyncTaskRegistry is the source of truth
         // for subagent runs, keyed by `child_session_key` /
@@ -2175,6 +2175,13 @@ impl SubagentExecutor {
             stream_events,
         } = spec;
         let mut config = config;
+
+        // New work brings an archived session back into sight.
+        self.session_manager
+            .read()
+            .await
+            .unarchive_session(&child_session_id)
+            .await?;
 
         // Peer-bound delivery (2026-09-07): when the target session is
         // a peer-bound child with a DM channel, runs from non-ingress

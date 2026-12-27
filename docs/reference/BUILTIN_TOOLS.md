@@ -319,7 +319,7 @@ Inspect and manage persisted sessions and compaction pages.
 
 | Parameter | Type | Required | Schema default / bounds |
 |---|---|---|---|
-| `action` | status \| list \| history \| find \| copy \| move \| remove \| list_pages \| read_page \| search_pages | yes | — |
+| `action` | status \| list \| history \| find \| copy \| move \| archive \| unarchive \| remove \| list_pages \| read_page \| search_pages | yes | — |
 | `path` | string | no | — |
 | `target` | string | no | — |
 | `query` | string | no | — |
@@ -332,6 +332,7 @@ Inspect and manage persisted sessions and compaction pages.
 | `agent_name` | string | no | — |
 | `limit` | integer | no | ≥ 0; per-action defaults |
 | `active_minutes` | integer | no | ≥ 0 |
+| `archived` | boolean | no | default false |
 | `include_tools` | boolean | no | default true; false gives only what was said, without tool calls, their results or the runtime's notes |
 | `timezone` | string | no | — |
 
@@ -340,11 +341,13 @@ action is required. Both Agent and Session reject unknown fields and fields outs
 | Action | Purpose | Required fields besides action | Optional fields / runtime defaults |
 |---|---|---|---|
 | status | Metadata and usage; `this_run` says whom the calling run acts for (`acting_for`, `name`, `trust`, `conversation`) and what it reaches (`everything` for the owner; for a visitor, its files, own folder, tools, MCP servers, the tools, servers and parts denied to it (`denied`), and whether requests go to the owner) | — | path, timezone |
-| list | List/filter sessions | — | path, peer, agent_name, active_minutes, limit=50 |
+| list | List/filter sessions; `last_run` is how a session's last run ended (`finished`, `failed`, `stopped`; absent while one is going or none was recorded), and `archived` beside the list counts the archived ones left out | — | path, peer, agent_name, active_minutes, archived=false (true lists the archived ones instead), limit=50 |
 | history | The newest messages, oldest first; `omitted_older` counts the ones before them and `offset` skips that many of the newest | — | path, limit=100, offset=0, include_tools=true |
 | find | Search session names, then transcripts | query | path, peer, limit=50 |
 | copy | Copy to a new address | path, target | title |
 | move | Reparent/rename/update retention | path and at least one of target/title/page_limit | page_limit=0 means unlimited; maximum 10000 |
+| archive | Leave a session, and those below it, out of `list`; its path and history stay | path | — |
+| unarchive | Bring it back, with the archived ones above it | path | — |
 | remove | Delete a session | path | recursive=false |
 | list_pages | Compaction page catalog | — | path |
 | read_page | Render one page from line `offset`; a page or line that does not exist is an error naming what there is | page | path, offset=0, limit=200 |
@@ -356,7 +359,7 @@ list, find and search_pages answer `more: true` when `limit` cut the results. A 
 
 A move with target plus title/page_limit applies subsequent updates at the destination and returns that effective path. Invalid arguments reject before any storage mutation.
 
-Session manages storage; Agent runs work. A move/remove refuses the trunk,
+Session manages storage; Agent runs work. `find` and the reads reach archived sessions, and any run in one brings it back. An archive/move/remove refuses the trunk,
 the current session, and actively running targets. Destructive operations remain
 subject to runtime ownership guards. Page retention prunes old pages permanently.
 

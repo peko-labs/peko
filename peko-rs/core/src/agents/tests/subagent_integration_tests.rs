@@ -1345,6 +1345,12 @@ async fn resume_happy_path_preserves_history() {
         let handle = manager.open_session("spawn-a").await.unwrap().unwrap();
         handle.add_user("earlier context").await.unwrap();
     }
+    session_manager
+        .read()
+        .await
+        .archive_session(&sid("spawn-a"))
+        .await
+        .unwrap();
 
     let executor = SubagentExecutor::with_registry(
         registry.clone(),
@@ -1389,6 +1395,9 @@ async fn resume_happy_path_preserves_history() {
             .any(|b| matches!(b, peko_message::ContentBlock::Text { text } if text.contains("earlier context")))),
         "resumed session must keep its prior history"
     );
+    // It was archived; work in it brought it back.
+    let metas = manager.list_all_sessions(false).await.unwrap();
+    assert!(metas.iter().all(|m| m.archived_at.is_none()));
 }
 
 // ---------------------------------------------------------------------------

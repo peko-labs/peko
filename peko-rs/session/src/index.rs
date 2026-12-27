@@ -175,6 +175,12 @@ pub struct SessionEntry {
     /// derived from their nearest channel-bound ancestor.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub compartment: Option<peko_tools_core::Compartment>,
+    /// When the session was archived, as epoch milliseconds; `None` while
+    /// it is in use. Archived sessions, and those below one, are left out
+    /// of a plain listing. Not the older `archived` flag, which files
+    /// written before 2026-09-26 may still carry and which is ignored.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub archived_at: Option<u64>,
 }
 
 impl SessionEntry {
@@ -217,6 +223,7 @@ impl SessionEntry {
             consecutive_useless_compactions: 0,
             consecutive_compaction_failures: 0,
             compartment: None,
+            archived_at: None,
         }
     }
 
@@ -1225,7 +1232,9 @@ mod tests {
             "peer_id": "alice",
             // Retired field from a pre-removal `sessions.json`: must be
             // ignored, not error (no `deny_unknown_fields` on the entry).
-            "compact_requested": true
+            "compact_requested": true,
+            // The retired archive flag hides nothing now.
+            "archived": true
         });
 
         let entry: SessionEntry = serde_json::from_value(legacy).unwrap();
@@ -1235,6 +1244,7 @@ mod tests {
             crate::compaction::CompactionLimitsState::default(),
             "old index entries must hydrate as never-compacted"
         );
+        assert_eq!(entry.archived_at, None);
 
         // And the quota counters round-trip through serialization.
         let mut entry = entry;

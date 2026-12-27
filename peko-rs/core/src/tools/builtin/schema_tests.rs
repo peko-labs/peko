@@ -206,6 +206,13 @@ fn schemas_accept_valid_calls_and_reject_incomplete_or_conflicting_calls() {
             json!({"action":"move", "path":"sess:/a", "page_limit":0}),
             true,
         ),
+        ("Session", json!({"action":"archive"}), false),
+        (
+            "Session",
+            json!({"action":"archive", "path":"sess:/a"}),
+            true,
+        ),
+        ("Session", json!({"action":"list", "archived":true}), true),
         ("Session", json!({"action":"remove"}), false),
         ("Session", json!({"action":"find"}), false),
         ("Session", json!({"action":"read_page", "page":1}), true),
