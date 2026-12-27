@@ -1900,9 +1900,14 @@ pub enum RequestPacket {
     /// ADR-111 D3: show a code that adds a device to this account (a
     /// phone scans it, another computer types it): single use, ten
     /// minutes. Local callers only; this computer must be on its account's
-    /// list. Answered with `DeviceCodeShown`.
+    /// list. Answered with `DeviceCodeShown`. `code` holds a code made
+    /// elsewhere (a beta code's) instead of making one.
     #[serde(rename = "device_add")]
-    DeviceAdd { request_id: u64 },
+    DeviceAdd {
+        request_id: u64,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        code: Option<String>,
+    },
 
     /// ADR-111 D3: join this computer to its account's devices with a code
     /// shown on a device already on them. Answers `done` once the device
@@ -2406,7 +2411,7 @@ impl RequestPacket {
             | Self::VisitorBlockList { request_id, .. }
             | Self::ChannelBoard { request_id, .. }
             | Self::ChannelUndelivered { request_id, .. }
-            | Self::DeviceAdd { request_id }
+            | Self::DeviceAdd { request_id, .. }
             | Self::DeviceJoinRequests { request_id }
             | Self::DeviceResetStop { request_id }
             | Self::DeviceJoinAnswer { request_id, .. }

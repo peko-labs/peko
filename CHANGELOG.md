@@ -11,6 +11,19 @@ All notable changes to Peko.
   it brings it back. The list also says how each session's last run ended, and
   the main session is told how many finished ones are still lying around.
   Nothing is archived or deleted on a timer.
+- **Beta codes for people you host.** `peko-host invite <name>` prepares a
+  peko on your server and prints a code; whoever types it in the app gets that
+  peko, with no terminal on their side. `peko-host stop` and `start` pause a person's
+  peko and keep its data, and `peko-host setup` can be run again from its
+  installed copy.
+- **Peko Chat takes a beta code** when you open the invite link that came with
+  it (`peko://beta`). Before you agree, it says who runs the server, that they
+  can read what is on it, and the day it stops.
+- **`peko device add --code <code>`** holds a code made elsewhere instead of
+  making one, so a server that was given a beta code can let the phone that
+  typed it join (`docker/peko-host.sh`).
+- **`peko create --display-name <name>`** gives a new peko the name people see,
+  in any language.
 
 ## [0.21.0] - 2026-12-27
 

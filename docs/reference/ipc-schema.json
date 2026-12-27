@@ -4974,8 +4974,14 @@
           "type": "object"
         },
         {
-          "description": "ADR-111 D3: show a code that adds a device to this account (a\nphone scans it, another computer types it): single use, ten\nminutes. Local callers only; this computer must be on its account's\nlist. Answered with `DeviceCodeShown`.",
+          "description": "ADR-111 D3: show a code that adds a device to this account (a\nphone scans it, another computer types it): single use, ten\nminutes. Local callers only; this computer must be on its account's\nlist. Answered with `DeviceCodeShown`. `code` holds a code made\nelsewhere (a beta code's) instead of making one.",
           "properties": {
+            "code": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
             "request_id": {
               "format": "uint64",
               "minimum": 0,
@@ -13548,8 +13554,14 @@
           "x-stability": "stable"
         },
         {
-          "description": "ADR-111 D3: show a code that adds a device to this account (a\nphone scans it, another computer types it): single use, ten\nminutes. Local callers only; this computer must be on its account's\nlist. Answered with `DeviceCodeShown`.",
+          "description": "ADR-111 D3: show a code that adds a device to this account (a\nphone scans it, another computer types it): single use, ten\nminutes. Local callers only; this computer must be on its account's\nlist. Answered with `DeviceCodeShown`. `code` holds a code made\nelsewhere (a beta code's) instead of making one.",
           "properties": {
+            "code": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
             "request_id": {
               "format": "uint64",
               "minimum": 0,

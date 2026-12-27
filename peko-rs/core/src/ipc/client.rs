@@ -325,10 +325,11 @@ impl DaemonClient {
         }
     }
 
-    /// Show a code that adds a device to this account (ADR-111 D3).
-    pub async fn device_add(&self) -> anyhow::Result<ResponsePacket> {
+    /// Show a code that adds a device to this account (ADR-111 D3): `code`,
+    /// or a new one.
+    pub async fn device_add(&self, code: Option<String>) -> anyhow::Result<ResponsePacket> {
         let request_id = self.next_id();
-        self.device_request(RequestPacket::DeviceAdd { request_id })
+        self.device_request(RequestPacket::DeviceAdd { request_id, code })
             .await
     }
 

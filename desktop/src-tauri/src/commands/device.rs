@@ -253,10 +253,21 @@ pub async fn account_devices() -> Result<AccountDevices, String> {
 pub async fn device_add() -> Result<JoinCodeShown, String> {
     let value = client()
         .await?
-        .device_add()
+        .device_add(None)
         .await
         .map_err(|e| format!("device_add failed: {e}"))?;
     code_from(&value)
+}
+
+/// Hold `code`, made elsewhere, so the device that was given it can join
+/// (a beta code's server, `commands::hosting`).
+pub(super) async fn hold(code: &str) -> Result<(), String> {
+    let value = client()
+        .await?
+        .device_add(Some(code))
+        .await
+        .map_err(|e| format!("device_add failed: {e}"))?;
+    code_from(&value).map(|_| ())
 }
 
 /// Remove a device from your account; returns the devices left.

@@ -134,4 +134,12 @@ describe("parseDeepLink", () => {
       expect(parseDeepLink(bad)).toBeNull();
     }
   });
+
+  it("opens a beta invite, which carries no code", () => {
+    expect(parseDeepLink("peko://beta")).toEqual({ kind: "beta" });
+    expect(parseDeepLink("peko://beta/")).toEqual({ kind: "beta" });
+    for (const bad of ["peko://beta?code=ZWTFQ6NR6VRQWCS8", "peko://beta/ZWTFQ6NR6VRQWCS8", "peko://beta#x"]) {
+      expect(parseDeepLink(bad)).toBeNull();
+    }
+  });
 });

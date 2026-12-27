@@ -89,5 +89,28 @@
     "mismatch": "That number doesn't match the one on {{name}}, so it wasn't added. If you weren't signing in, someone may have your PekoHub password.",
     "paused": "Numbers that didn't match were entered here three times today. Requests show again in an hour.",
     "gone": "That request is over. Ask again from the new device."
+  },
+  "beta": {
+    "have": "I have a beta code",
+    "codeLabel": "Beta code",
+    "next": "Continue",
+    "whose": "This peko will run on a server that {{host}} runs. {{host}} can read what is on it: your chats with this peko, its files and its memory.",
+    "until": "It runs until {{date}}. For {{days}} days after that you can ask {{host}} for a copy of your data.",
+    "nameLabel": "Name your peko",
+    "agree": "Agree and create",
+    "preparing": "Setting up {{name}}…",
+    "preparingBody": "This takes a few seconds. Keep this window open.",
+    "ready": "{{name}} is ready",
+    "readyBody": "It's in your chats, on this computer and on your phone, and runs when both are off.",
+    "why": {
+      "unknown_code": "That code isn't right. Check it and try again.",
+      "used": "That code has been used.",
+      "already_hosted": "Your account already has a hosted peko.",
+      "expired": "That code has expired. Ask for a new one.",
+      "too_many_tries": "Too many tries. Try again in an hour.",
+      "bad_name": "Give your peko a name of up to 40 characters.",
+      "not_signed_in": "Sign in to PekoHub first, then come back here.",
+      "failed": "The server didn't finish setting it up. Try again; if it fails again, tell {{host}}."
+    }
   }
 }

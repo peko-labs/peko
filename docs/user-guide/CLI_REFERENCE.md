@@ -101,6 +101,9 @@ Options:
       --model <MODEL_ID>
           Configured model id to pin this peko to (see `peko model list`). Optional only when the `--seed` carries `preferred_model_id`; exactly one of the two must provide it. There is no runtime default model, so an unpinned peko fails every send
 
+      --display-name <NAME>
+          The name people see, in any language (its handle otherwise)
+
   -s, --seed <SEED_TOML>
           Path to a seed: a `peko.toml` with the peko's definition — `[identity]`, `[intent]`, `preferred_model_id`, `[[permissions]]`, `exposure`, `quota`, and an optional inline `persona` (Markdown added to `kb/CONVENTIONS.md`, the house rules every role follows). Fields you leave out take defaults. The new peko always gets its own identity; `id`, `did`, and `boot_state` in the seed are ignored. TOML note: top-level keys (`preferred_model_id`, `persona`) must come BEFORE the first `[table]` header. A seed may carry files under `[files]` (`"roles/x.md" = "…"`), written into the new peko's `roles/`, `skills/`, `workflows/` or `mcp/`. A seed may list `setup` steps under `[intent]` (skills, MCP servers, command-line tools to get ready). The new peko carries them out after its first turn, running commands on this computer as you. Steps and files are shown and you are asked first; `--yes` accepts them
 
@@ -1604,6 +1607,9 @@ The code works once and for ten minutes. On a phone, open Peko and scan it; on a
 
 Usage: peko device add [OPTIONS]
 
+Options:
+      --code <CODE>
+          Hold this code instead of making one: a beta code that a server joining your account was given
 ```
 
 ### `peko device join`

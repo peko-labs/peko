@@ -818,6 +818,9 @@ function mockPublicPeko(owner: string, name: string) {
 const mockSignedIn =
   typeof location !== "undefined" && new URLSearchParams(location.search).get("hub") === "in";
 
+const mockOffer = { host: "Mira", endsOn: "2027-03-31", keepDays: 30 };
+let mockLooks = 0;
+
 function handle(cmd: string, args: Record<string, unknown> = {}): unknown {
   switch (cmd) {
     // A newer version on offer, so the title bar's download icon shows.
@@ -855,6 +858,17 @@ function handle(cmd: string, args: Record<string, unknown> = {}): unknown {
       return null;
     case "plugin:dialog|open":
       return PICKS[pickIndex++ % PICKS.length];
+    // Beta codes: any full code works but one of zeros; ready on the third look.
+    case "beta_code_check":
+      return String(args.code).startsWith("0000")
+        ? { status: 404, body: JSON.stringify({ error: "Not a beta code", code: "unknown_code" }) }
+        : { status: 200, body: JSON.stringify(mockOffer) };
+    case "beta_code_use":
+      mockLooks = 0;
+      return { status: 202, body: JSON.stringify({ ...mockOffer, state: "preparing" }) };
+    case "hosted_place":
+      mockLooks += 1;
+      return { status: 200, body: JSON.stringify({ ...mockOffer, state: mockLooks < 3 ? "preparing" : "ready" }) };
     case "lending_list":
       return lending;
     case "lending_set": {

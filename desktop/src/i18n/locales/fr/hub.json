@@ -89,5 +89,28 @@
     "mismatch": "Ce nombre ne correspond pas à celui de {{name}}, il n'a donc pas été ajouté. Si ce n'était pas vous, quelqu'un a peut-être votre mot de passe PekoHub.",
     "paused": "Des nombres erronés ont été saisis ici trois fois aujourd'hui. Les demandes réapparaîtront dans une heure.",
     "gone": "Cette demande est terminée. Redemandez depuis le nouvel appareil."
+  },
+  "beta": {
+    "have": "J'ai un code bêta",
+    "codeLabel": "Code bêta",
+    "next": "Continuer",
+    "whose": "Ce peko fonctionnera sur un serveur géré par {{host}}. {{host}} peut lire ce qui s'y trouve : vos discussions avec ce peko, ses fichiers et sa mémoire.",
+    "until": "Il fonctionne jusqu'au {{date}}. Pendant les {{days}} jours suivants, vous pouvez demander à {{host}} une copie de vos données.",
+    "nameLabel": "Donnez un nom à votre peko",
+    "agree": "Accepter et créer",
+    "preparing": "Préparation de {{name}}…",
+    "preparingBody": "Cela prend quelques secondes. Gardez cette fenêtre ouverte.",
+    "ready": "{{name}} est prêt",
+    "readyBody": "Il est dans vos discussions, sur cet ordinateur et sur votre téléphone, et fonctionne même quand les deux sont éteints.",
+    "why": {
+      "unknown_code": "Ce code n'est pas correct. Vérifiez-le et réessayez.",
+      "used": "Ce code a déjà été utilisé.",
+      "already_hosted": "Votre compte a déjà un peko hébergé.",
+      "expired": "Ce code a expiré. Demandez-en un nouveau.",
+      "too_many_tries": "Trop d'essais. Réessayez dans une heure.",
+      "bad_name": "Donnez à votre peko un nom de 40 caractères au plus.",
+      "not_signed_in": "Connectez-vous d'abord à PekoHub, puis revenez ici.",
+      "failed": "Le serveur n'a pas terminé la préparation. Réessayez ; si cela échoue encore, prévenez {{host}}."
+    }
   }
 }

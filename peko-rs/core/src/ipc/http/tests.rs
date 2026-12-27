@@ -57,7 +57,10 @@ impl AuthHost for FakeAuthHost {
 struct FakeDeviceHost;
 #[async_trait]
 impl DeviceHost for FakeDeviceHost {
-    async fn show_code(&self) -> Result<crate::tunnel::device_sync::ShownCode, String> {
+    async fn show_code(
+        &self,
+        _code: Option<&str>,
+    ) -> Result<crate::tunnel::device_sync::ShownCode, String> {
         Err("not in this test".into())
     }
     async fn join(&self, _code: &str) -> Result<(), String> {

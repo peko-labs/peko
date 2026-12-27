@@ -2989,6 +2989,53 @@ export async function deviceAdd(): Promise<JoinCodeShown> {
   return invoke<JoinCodeShown>("device_add");
 }
 
+/** What a beta code gives: a peko on a server someone else runs. */
+export interface BetaOffer {
+  /** Who runs the server, and so can read what is on it. */
+  host: string;
+  /** The day the peko stops, `YYYY-MM-DD`. */
+  endsOn: string;
+  /** Days after that to ask for a copy of what is on it. */
+  keepDays: number;
+}
+
+/** The account's hosted peko. */
+export interface HostedPlace extends BetaOffer {
+  state: "preparing" | "ready" | "failed";
+  name: string;
+}
+
+/** PekoHub turned a beta code down; `code` says why (`hub.beta.why.*`). */
+export class BetaCodeError extends Error {
+  constructor(
+    readonly code: string,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+async function betaAnswer<T>(call: Promise<HubAnswer>): Promise<T> {
+  const resp = await hubAnswer(call);
+  const body = (await resp.json().catch(() => ({}))) as { error?: string; code?: string };
+  if (!resp.ok) throw new BetaCodeError(body.code ?? "", body.error ?? t("errors.hubStatus", { status: resp.status }));
+  return body as T;
+}
+
+export function betaCodeCheck(hub: string, code: string): Promise<BetaOffer> {
+  return betaAnswer(invoke<HubAnswer>("beta_code_check", { hub, code }));
+}
+
+/** Use the code for a peko called `name`; the server prepares it next. */
+export function betaCodeUse(hub: string, code: string, name: string): Promise<HostedPlace> {
+  return betaAnswer(invoke<HubAnswer>("beta_code_use", { hub, code, name }));
+}
+
+/** Where the account's hosted peko stands. */
+export function hostedPlace(hub: string): Promise<HostedPlace> {
+  return betaAnswer(invoke<HubAnswer>("hosted_place", { hub }));
+}
+
 /** Remove a device from your account; returns the devices left. */
 export async function deviceRemove(deviceId: string): Promise<AccountDevices> {
   return invoke<AccountDevices>("device_remove", { deviceId });
