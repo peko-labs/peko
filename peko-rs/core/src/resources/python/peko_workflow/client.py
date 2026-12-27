@@ -21,6 +21,7 @@ expired / session-mismatched tokens are refused with an error packet).
 
 from __future__ import annotations
 
+import errno
 import itertools
 import json
 import os
@@ -253,8 +254,7 @@ class Client:
     def _send_and_wait(self, request_id: int, payload: bytes, timeout: float | None) -> dict:
         deadline = None if timeout is None else time.monotonic() + timeout
         engine = self._engine_mark()
-        self._sock.settimeout(_SEND_TIMEOUT_SECS if timeout is None else timeout)
-        self._sock.sendto(payload, self.socket_path)
+        self._send(payload, _SEND_TIMEOUT_SECS if timeout is None else timeout)
         unanswered = 0
         while True:
             wait = _QUIET_SECS
@@ -278,6 +278,22 @@ class Client:
             if response.get("type") == "error":
                 raise DaemonError(response.get("message", "unknown daemon error"))
             return response
+
+    def _send(self, payload: bytes, timeout: float) -> None:
+        """Send, waiting while the engine's inbox is full.
+
+        Linux waits by itself; macOS answers ENOBUFS at once.
+        """
+        give_up = time.monotonic() + timeout
+        self._sock.settimeout(timeout)
+        while True:
+            try:
+                self._sock.sendto(payload, self.socket_path)
+                return
+            except OSError as e:
+                if e.errno != errno.ENOBUFS or time.monotonic() >= give_up:
+                    raise
+            time.sleep(0.01)
 
     def _engine_mark(self) -> tuple | None:
         """Tells one run of the engine from the next: each makes its own socket file."""
