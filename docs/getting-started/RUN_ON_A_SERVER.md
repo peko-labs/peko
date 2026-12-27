@@ -18,17 +18,17 @@ each needs.
 Each release is published as `ghcr.io/peko-labs/peko`, for amd64 and arm64:
 
 ```bash
-docker pull ghcr.io/peko-labs/peko:0.21
+docker pull ghcr.io/peko-labs/peko:0.22
 ```
 
-Tags: the exact version (`0.21.0`), the version line (`0.21`, which follows
-its newest patch) and `latest`. `docker run --rm ghcr.io/peko-labs/peko:0.21
+Tags: the exact version (`0.22.0`), the version line (`0.22`, which follows
+its newest patch) and `latest`. `docker run --rm ghcr.io/peko-labs/peko:0.22
 version` prints the version.
 
 To build it yourself instead, from a checkout of this repository:
 
 ```bash
-docker build -t ghcr.io/peko-labs/peko:0.21 .
+docker build -t ghcr.io/peko-labs/peko:0.22 .
 ```
 
 The first build compiles the runtime and takes a while (about 15 minutes on
@@ -41,7 +41,7 @@ docker run -d --name peko \
   -v peko-data:/data \
   -e PEKO_MASTER_PASSPHRASE='choose-a-long-passphrase' \
   --restart unless-stopped \
-  ghcr.io/peko-labs/peko:0.21
+  ghcr.io/peko-labs/peko:0.22
 ```
 
 - **`/data`** holds everything: pekos, conversations, keys. Keep it on a
@@ -277,7 +277,7 @@ runtime's volume, with no passphrase and no network between the two:
 
 ```bash
 docker run --rm --volumes-from peko --entrypoint peko \
-  ghcr.io/peko-labs/peko:0.21 send desk --as 'visitor:+15550100' "Hello"
+  ghcr.io/peko-labs/peko:0.22 send desk --as 'visitor:+15550100' "Hello"
 ```
 
 Build it on this image (or copy `/opt/peko/bin/peko` into yours), mount
@@ -693,7 +693,7 @@ Pull the new image, then replace the container. The data stays in the
 volume.
 
 ```bash
-docker pull ghcr.io/peko-labs/peko:0.21
+docker pull ghcr.io/peko-labs/peko:0.22
 docker stop peko && docker rm peko
 # run the same `docker run` as in step 2
 ```

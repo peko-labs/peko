@@ -4,6 +4,8 @@ All notable changes to Peko.
 
 ## [Unreleased]
 
+## [0.22.0] - 2026-12-27
+
 ### Added
 
 - **Your peko can archive sessions it is done with.** An archived session leaves
