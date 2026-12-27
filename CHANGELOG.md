@@ -16,9 +16,9 @@ All notable changes to Peko.
   peko, with no terminal on their side. `peko-host stop` and `start` pause a person's
   peko and keep its data, and `peko-host setup` can be run again from its
   installed copy.
-- **Type a beta code in Peko Chat.** "I have a beta code" sits under *Create a
-  peko* and in the first-run setup. Before you agree, it says who runs the
-  server, that they can read what is on it, and the day it stops.
+- **Peko Chat takes a beta code** when you open the invite link that came with
+  it (`peko://beta`). Before you agree, it says who runs the server, that they
+  can read what is on it, and the day it stops.
 - **`peko device add --code <code>`** holds a code made elsewhere instead of
   making one, so a server that was given a beta code can let the phone that
   typed it join (`docker/peko-host.sh`).

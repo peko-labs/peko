@@ -6,7 +6,7 @@
 // here they are stand-ins.
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { act, render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 import type { AppSetupStatus, FolderCheck } from "../lib/api";
@@ -50,6 +50,25 @@ const api = vi.hoisted(() => ({
   principalList: vi.fn(),
 }));
 vi.mock("../lib/api", () => api);
+
+// The code's own steps are tested in BetaCode.test.tsx.
+vi.mock("../components/peko/BetaCode", () => ({
+  default: ({ onReady, onDone, onCancel }: { onReady: () => void; onDone: () => void; onCancel: () => void }) => (
+    <>
+      <button data-testid="stub-beta" onClick={() => (onReady(), onDone())} />
+      <button data-testid="stub-beta-cancel" onClick={onCancel} />
+    </>
+  ),
+}));
+const links = vi.hoisted(() => ({ live: null as ((e: { payload: string }) => void) | null, launch: [] as string[] }));
+vi.mock("@tauri-apps/api/event", () => ({
+  emit: vi.fn(),
+  listen: async (_: string, on: (e: { payload: string }) => void) => {
+    links.live = on;
+    return () => undefined;
+  },
+}));
+vi.mock("@tauri-apps/plugin-deep-link", () => ({ getCurrent: async () => links.launch }));
 
 import SetupGate from "../components/setup/SetupGate";
 
@@ -200,6 +219,29 @@ describe("SetupGate", () => {
     fireEvent.click(screen.getByTestId("setup-skip"));
     expect(await screen.findByText("the app")).toBeTruthy();
     expect(navigate).not.toHaveBeenCalled();
+  });
+
+  it("offers a beta code only to someone who opened an invite link", async () => {
+    api.appSetupStatus.mockResolvedValue(status());
+    hub.bundle = { access_token: "t" };
+    hub.handle = "maya";
+    renderGate();
+    await startWithDefaults();
+    fireEvent.click(await screen.findByTestId("setup-account-continue"));
+    // No link, no trace of a beta.
+    expect(await screen.findByTestId("stub-model")).toBeTruthy();
+    expect(screen.queryByTestId("have-beta-code")).toBeNull();
+
+    // Another kind of link is left for the app.
+    act(() => links.live?.({ payload: "peko://c/peko" }));
+    expect(screen.queryByTestId("stub-beta")).toBeNull();
+
+    act(() => links.live?.({ payload: "peko://beta" }));
+    fireEvent.click(await screen.findByTestId("stub-beta-cancel"));
+    fireEvent.click(await screen.findByTestId("have-beta-code"));
+    fireEvent.click(await screen.findByTestId("stub-beta"));
+    expect(await screen.findByText("the app")).toBeTruthy();
+    expect(localStorage.getItem("peko-beta-invited")).toBeNull();
   });
 
   it("goes straight to the app when the folder already has pekos", async () => {

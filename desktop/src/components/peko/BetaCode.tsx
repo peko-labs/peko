@@ -48,7 +48,16 @@ type Step = "code" | "name" | "preparing" | "ready";
  * (`docker/peko-host.sh`): type the code, see who runs the server and until
  * when, name the peko, and it joins this account's devices.
  */
-export default function BetaCode({ onDone, onCancel }: { onDone: () => void; onCancel: () => void }) {
+export default function BetaCode({
+  onReady,
+  onDone,
+  onCancel,
+}: {
+  /** The peko is ready; the person still reads so before `onDone`. */
+  onReady?: () => void;
+  onDone: () => void;
+  onCancel: () => void;
+}) {
   const { t, i18n } = useTranslation();
   const queryClient = useQueryClient();
   const { data: settings } = useSettings();
@@ -105,6 +114,7 @@ export default function BetaCode({ onDone, onCancel }: { onDone: () => void; onC
       void queryClient.invalidateQueries({ queryKey: ["account-devices"] });
       void queryClient.invalidateQueries({ queryKey: ["accessible-principals"] });
       setStep("ready");
+      onReady?.();
     } catch (err) {
       if (!alive.current) return;
       setProblem(explain(err));

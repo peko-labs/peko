@@ -647,7 +647,7 @@ earlier do not answer commands under gVisor.
 
 ```sh
 sudo ./peko-host.sh setup         # once; installs itself as peko-host
-sudo peko-host invite mina        # asks for a model key, then prints a beta code
+sudo peko-host invite mina        # asks for a model key, then prints a beta code and a link
 sudo peko-host list               # who is here, and which codes were used
 sudo peko-host stop mina          # stops the peko and keeps the data (start: again)
 sudo peko-host remove mina        # deletes everything, or switches off an unused code
@@ -656,8 +656,9 @@ sudo peko-host remove mina        # deletes everything, or switches off an unuse
 The model key comes from OpenRouter and must have a monthly limit there:
 a peko can read its own key, so that limit is the one that holds.
 
-`invite` prepares the container and prints a code of 16 characters. Mina
-signs in to the Peko app, types it under **I have a beta code** and names the
+`invite` prepares the container and prints a code of 16 characters and an
+invite link. On a computer the link opens the place to type the code in Peko
+Chat; on a phone Mina signs in and taps **I have a beta code**. They name the
 peko, which is ready a moment later. A code works once, for 14 days
 (`PEKO_CODE_DAYS`); run `invite` again to give it 14 more. Before the first
 one:

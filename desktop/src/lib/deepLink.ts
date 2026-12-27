@@ -1,6 +1,7 @@
 import { emit, listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { getCurrent as getCurrentDeepLinks } from "@tauri-apps/plugin-deep-link";
 
+import { openBetaInvite } from "./betaInvite";
 import { offerMod } from "./mods";
 import { remotePrincipalAdd } from "./api";
 import { t } from "../i18n";
@@ -45,6 +46,7 @@ import { parseShareUrl } from "../hooks/useRemotePrincipals";
  */
 export type DeepLinkIntent =
   | { kind: "install-mod"; manifest: string }
+  | { kind: "beta" }
   | { kind: "add-principal"; shareUrl: string }
   | { kind: "pekohub-share"; shareUrl: string }
   | { kind: "community"; slug: string; channel?: string; invite?: string };
@@ -71,6 +73,11 @@ export function parseDeepLink(raw: string): DeepLinkIntent | null {
       if (!manifest || manifest.length > 1024 || url.username || url.password || url.port ||
           url.hash || (url.pathname && url.pathname !== "/") || url.searchParams.size !== 1) return null;
       return { kind: "install-mod", manifest };
+    }
+    // `peko://beta` lets an invited person type their beta code. The code is
+    // never in the link: a link is easily passed on or kept in a history.
+    if (url.hostname === "beta") {
+      return /^peko:\/\/beta\/?$/.test(raw) ? { kind: "beta" } : null;
     }
     // `peko://c/<community>[/<channel>][?invite=<code>]` opens a community
     // (ADR-159 D2a); the website offers it beside channels and invite links.
@@ -107,6 +114,27 @@ export function parseDeepLink(raw: string): DeepLinkIntent | null {
 // The plugin retains its last URL. Never replay a launch across logins.
 // Rust forwards live URLs, so another plugin listener would handle them twice.
 let checkedLaunch = false;
+let takenInSetup = false;
+
+/**
+ * During the first-run setup only an invite link is taken; any other waits
+ * for the app. One taken here is not opened again once the app shows.
+ */
+export async function installSetupLinkHandler(): Promise<UnlistenFn> {
+  const take = (raw: string) => {
+    if (parseDeepLink(raw)?.kind !== "beta") return;
+    takenInSetup = true;
+    openBetaInvite();
+  };
+  const stop = await listen<string>("deep-link-received", (event) => take(event.payload));
+  try {
+    (await getCurrentDeepLinks())?.forEach(take);
+  } catch {
+    // No plugin in browser development.
+  }
+  return stop;
+}
+
 export async function installDeepLinkHandler(): Promise<UnlistenFn> {
   const stop = await listen<string>("deep-link-received", (event) => {
     void handleRawUrl(event.payload);
@@ -115,7 +143,10 @@ export async function installDeepLinkHandler(): Promise<UnlistenFn> {
     checkedLaunch = true;
     try {
       const initial = await getCurrentDeepLinks();
-      for (const url of initial ?? []) void handleRawUrl(url);
+      for (const url of initial ?? []) {
+        if (takenInSetup && parseDeepLink(url)?.kind === "beta") continue;
+        void handleRawUrl(url);
+      }
     } catch {
       // No plugin in browser development.
     }
@@ -130,6 +161,7 @@ async function handleRawUrl(raw: string): Promise<void> {
     return;
   }
   if (intent.kind === "install-mod") return offerMod(intent.manifest);
+  if (intent.kind === "beta") return openBetaInvite();
   if (intent.kind === "community") {
     await emit("deep-link-community", intent);
     return;

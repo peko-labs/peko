@@ -47,6 +47,8 @@ import {
 } from "../../i18n";
 import SignInSteps from "../SignInSteps";
 import BetaCode from "../peko/BetaCode";
+import { betaInviteUsed, closeBetaInvite, openBetaInvite, useBetaInvite } from "../../lib/betaInvite";
+import { installSetupLinkHandler } from "../../lib/deepLink";
 
 const STEPS = ["welcome", "folder", "privacy", "ready", "account", "model", "peko", "hello"] as const;
 type Step = (typeof STEPS)[number];
@@ -95,7 +97,20 @@ export default function SetupWizard({
   const [pekoName, setPekoName] = useState<string | null>(null);
   const [signedIn, setSignedIn] = useState(false);
   // A beta code gives a peko on someone else's server, which needs no model here.
-  const [withCode, setWithCode] = useState(false);
+  // Only someone who opened an invite link is offered it, once signed in.
+  const invite = useBetaInvite();
+  const withCode = signedIn && invite.open;
+  useEffect(() => {
+    let stop: (() => void) | undefined;
+    let gone = false;
+    void installSetupLinkHandler()
+      .then((unlisten) => (gone ? unlisten() : (stop = unlisten)))
+      .catch(() => undefined);
+    return () => {
+      gone = true;
+      stop?.();
+    };
+  }, []);
   const navigate = useNavigate();
   const index = STEPS.indexOf(step);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -115,6 +130,7 @@ export default function SetupWizard({
     } catch {
       // No storage: the overlay may offer the steps once more.
     }
+    closeBetaInvite();
     if (how !== "had pekos") track("onboarding_step", { step: how });
     onDone();
     if (name) {
@@ -181,7 +197,11 @@ export default function SetupWizard({
                 skipHint={signedIn ? t("setup.skipHintSignedIn") : undefined}
               >
                 {withCode ? (
-                  <BetaCode onDone={() => finish("done", null, null)} onCancel={() => setWithCode(false)} />
+                  <BetaCode
+                    onReady={betaInviteUsed}
+                    onDone={() => finish("done", null, null)}
+                    onCancel={closeBetaInvite}
+                  />
                 ) : (
                   <>
                     <ModelStep
@@ -191,10 +211,10 @@ export default function SetupWizard({
                         go("peko");
                       }}
                     />
-                    {signedIn && (
+                    {signedIn && invite.invited && (
                       <button
                         type="button"
-                        onClick={() => setWithCode(true)}
+                        onClick={openBetaInvite}
                         className="mt-4 text-xs font-medium text-brand-text hover:underline"
                         data-testid="have-beta-code"
                       >

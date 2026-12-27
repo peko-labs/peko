@@ -15,6 +15,7 @@ import SignedOutWatch from "./SignedOutWatch";
 import { useDropForeignSignIn } from "../hooks/useDropForeignSignIn";
 import FirstRunWalkthrough from "./FirstRunWalkthrough";
 import JoinRequestDialog from "./JoinRequestDialog";
+import BetaCodeModal from "./modals/BetaCodeModal";
 import CreatePrincipalModal from "./modals/CreatePrincipalModal";
 import AddRemotePrincipalModal from "./modals/AddRemotePrincipalModal";
 import ImportPekoModal from "./modals/ImportPekoModal";
@@ -292,6 +293,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
         onClose={() => setCreateOpen(false)}
         onCreated={(name) => navigate({ to: "/chat/$pekoName", params: { pekoName: name } })}
       />
+      <BetaCodeModal />
       <AddRemotePrincipalModal open={connectOpen} onClose={() => setConnectOpen(false)} />
       <ImportPekoModal open={importOpen} onClose={() => setImportOpen(false)} />
       <ChannelCreateModal

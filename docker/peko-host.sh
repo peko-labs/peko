@@ -443,6 +443,8 @@ hub() {
     printf 'header = "Authorization: Bearer %s"\n' "$(cat "$ROOT/hub-token")" \
         | curl -fsS -m 40 --config - -X "$method" ${body[@]+"${body[@]}"} "$HUB/v1/hosting$path"
 }
+# The website's page for invited people. The link never holds the code.
+invite_page() { echo "${HUB/:\/\/api./://}/beta"; }
 shown_code() { sed 's/..../&-/g; s/-$//' <<<"$1"; }
 code_of() { cat "$ROOT/invites/$1"; }
 # What the two sides prove themselves with (`peko device add --code`): the
@@ -481,8 +483,10 @@ invite() {
     cat <<DONE
 
 Beta code for $name:   $(shown_code "$code")
-It works once, until $(date -u -d "+$CODE_DAYS days" +%F). In the Peko app they sign in and tap
-"I have a beta code". Send it to $name only: whoever types it gets this peko.
+Invite link:           $(invite_page)
+The code works once, until $(date -u -d "+$CODE_DAYS days" +%F). Send both to $name only: whoever
+types the code gets this peko. The link opens the place to type it in Peko
+Chat; on a phone they sign in and tap "I have a beta code".
 To switch it off: peko-host remove $name
 DONE
 }
