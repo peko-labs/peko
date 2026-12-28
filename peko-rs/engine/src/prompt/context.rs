@@ -39,6 +39,24 @@ pub fn render_quota_tripped_section() -> String {
         .to_string()
 }
 
+/// What a turn that answers a person's direct message is told until it has
+/// posted or reacted there. Models tend to write "I'll look that up" beside
+/// their first tool call and take it as said, so the person waited in
+/// silence; the role says to speak first, but it is far up the prompt.
+#[must_use]
+pub fn render_unheard_section(iteration: usize) -> &'static str {
+    if iteration <= 1 {
+        "Before any other tool, call `ChannelSend` in the same response: \
+         {\"react\": \"<one emoji>\", \"parent\": \"<id of the message above>\"} or \
+         {\"text\": \"<one short line>\"}. The person has heard nothing from you since they \
+         wrote, and text beside a tool call reaches no one. When you can answer without a tool, \
+         just answer: no `ChannelSend`."
+    } else {
+        "The person has still heard nothing from you: what you write beside a tool call is not \
+         sent. Unless you answer now, call `ChannelSend` together with your next calls."
+    }
+}
+
 /// The single typed input the renderer reads each iteration.
 ///
 /// Built by [`AgenticLoop::run_inner`](crate::AgenticLoop)
@@ -89,6 +107,10 @@ pub struct TurnPromptContext {
     // ---- Control surfaces ----
     /// Iteration counter state (`None` ⇒ `{{iteration_budget}}` not rendered).
     pub iteration_budget: Option<IterationBudgetState>,
+    /// The person this turn answers has heard nothing from it yet: it is a
+    /// direct message ([`Self::answers_a_person`]) and the run has not
+    /// sent anything there with `ChannelSend`. Rendered by [`render_unheard_section`].
+    pub unheard: bool,
     /// Quota-tripped rising-edge flag (`false` ⇒ `{{quota_tripped}}` not
     /// rendered). Set by `build_turn_context` on the iteration the
     /// principal's `QuotaMeter` first trips; cleared on subsequent
@@ -110,9 +132,81 @@ pub struct TurnPromptContext {
     pub tool_definitions: Vec<ToolDefinition>,
 }
 
+impl TurnPromptContext {
+    /// Whether the run answers a person's message in a direct message and
+    /// can post there. Not a group, where silence is often right, nor a
+    /// turn that a peko, a schedule or a finished job started.
+    #[must_use]
+    pub fn answers_a_person(&self) -> bool {
+        self.conversation_channel
+            .as_deref()
+            .is_some_and(|channel| channel.starts_with("dm_"))
+            && self.acting_for.as_ref().is_some_and(|by| {
+                by.actor.starts_with("user:")
+                    && matches!(by.origin, peko_tools_core::Origin::Ingress { .. })
+            })
+            && self
+                .tool_definitions
+                .iter()
+                .any(|tool| tool.name == "ChannelSend")
+    }
+}
+
+/// Whether `call` posts or reacts in the conversation `channel` of a run
+/// acting for `by`.
+#[must_use]
+pub fn posts_here(
+    call: &peko_message::ContentBlock,
+    channel: Option<&str>,
+    by: Option<&peko_tools_core::ActingFor>,
+) -> bool {
+    let peko_message::ContentBlock::ToolCall {
+        name, arguments, ..
+    } = call
+    else {
+        return false;
+    };
+    let to = arguments.get("to").and_then(|to| to.as_str()).unwrap_or("");
+    name == "ChannelSend"
+        && (to.is_empty()
+            || channel == Some(to)
+            || by.is_some_and(|by| by.actor == to || (to == "owner" && by.is_owner())))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use peko_tools_core::{ActingFor, Origin, Trust};
+
+    fn owner() -> ActingFor {
+        ActingFor {
+            actor: "user:local:local".into(),
+            trust: Trust::Owner,
+            origin: Origin::Ingress { channel: None },
+            ..ActingFor::unattributed()
+        }
+    }
+
+    #[test]
+    fn only_a_post_or_reaction_here_is_heard() {
+        let call =
+            |name: &str, arguments: serde_json::Value| peko_message::ContentBlock::ToolCall {
+                id: "c".into(),
+                name: name.into(),
+                arguments,
+            };
+        let here =
+            |call: &peko_message::ContentBlock| posts_here(call, Some("dm_1"), Some(&owner()));
+        let json = serde_json::json!({"text": "On it."});
+        assert!(here(&call("ChannelSend", json.clone())));
+        assert!(!here(&call("Bash", json)));
+        let react = serde_json::json!({"react": "👀", "parent": "msg_1"});
+        assert!(here(&call("ChannelSend", react)));
+        for (to, heard) in [("dm_1", true), ("owner", true), ("chan_2", false)] {
+            let args = serde_json::json!({"to": to, "text": "Hi", "brief": "none"});
+            assert_eq!(here(&call("ChannelSend", args)), heard, "{to}");
+        }
+    }
 
     #[test]
     fn iteration_budget_render_is_bare_counter() {
