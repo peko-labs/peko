@@ -11,8 +11,8 @@ use std::path::PathBuf;
 
 use anyhow::{bail, Context, Result};
 use async_trait::async_trait;
-use chrono::{DateTime, Duration, Local, NaiveDate, Utc};
-use peko_cron::tools::{parse_when, When};
+use chrono::{DateTime, Duration, NaiveDate, Utc};
+use peko_cron::tools::When;
 use peko_tools_core::{neutralize_runtime_tags, Tool, ToolContext};
 use serde_json::{json, Value};
 
@@ -111,7 +111,7 @@ impl ToolLogTool {
     async fn search(&self, params: &Value, ctx: &ToolContext) -> Result<Value> {
         let reader = ctx.acting_for();
         let now = Utc::now();
-        let (since, until) = window(params, now, Duration::days(DEFAULT_WINDOW_DAYS))?;
+        let (since, until) = window(params, now, Duration::days(DEFAULT_WINDOW_DAYS), &reader)?;
         let tree = read::Sessions::load(&self.sessions_dir).await;
         let sessions = match params["session"].as_str() {
             Some(reference) => {
@@ -170,7 +170,7 @@ impl ToolLogTool {
     async fn turns(&self, params: &Value, ctx: &ToolContext) -> Result<Value> {
         let reader = ctx.acting_for();
         let now = Utc::now();
-        let (since, until) = window(params, now, Duration::days(1))?;
+        let (since, until) = window(params, now, Duration::days(1), &reader)?;
         let tree = read::Sessions::load(&self.sessions_dir).await;
         let sessions = match params["session"].as_str() {
             Some(reference) => {
@@ -295,17 +295,20 @@ impl Tool for ToolLogTool {
 }
 
 /// The time window a call asks for, `default` long when it names no
-/// `since`. Times without an offset are this computer's.
+/// `since`. Times without an offset are the owner's when known, else this
+/// computer's.
 fn window(
     params: &Value,
     now: DateTime<Utc>,
     default: Duration,
+    reader: &peko_tools_core::ActingFor,
 ) -> Result<(DateTime<Utc>, Option<DateTime<Utc>>)> {
     let read = |field: &str, when| {
         params[field]
             .as_str()
             .map(|text| {
-                parse_when(text, now, &Local, when).map_err(|e| anyhow::anyhow!("{field}: {e}"))
+                crate::principal::owner_place::parse_when(text, now, reader, when)
+                    .map_err(|e| anyhow::anyhow!("{field}: {e}"))
             })
             .transpose()
     };
@@ -600,7 +603,7 @@ mod tests {
 
         // A date alone is that whole day here: its start for `since`, its
         // end for `until`.
-        let today = Local::now().date_naive().to_string();
+        let today = chrono::Local::now().date_naive().to_string();
         let out = tool
             .execute_with_context(
                 json!({"action":"search", "since":today, "until":today}),

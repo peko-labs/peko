@@ -242,6 +242,10 @@ impl CronRuntime for DaemonCronAdapter {
             .await
     }
 
+    fn person_zone(&self, ctx: &peko_tools_core::ToolContext) -> Option<chrono_tz::Tz> {
+        crate::principal::owner_place::time_zone(&ctx.acting_for())
+    }
+
     async fn owns_job_history(&self, principal_id: &PrincipalId, job_id: &str) -> Result<bool> {
         let Some(principal) =
             crate::daemon::cron_engine::resolve_principal(&self.principal_manager, principal_id)

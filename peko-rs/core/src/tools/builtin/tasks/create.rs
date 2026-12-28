@@ -87,7 +87,9 @@ impl Tool for TaskCreateAction {
             .and_then(|v| v.as_str())
             .map(String::from);
 
-        let check_at = match follow_up::asked(&*self.runtime, &session_id, None, &params).await? {
+        let check_at = match follow_up::asked(&*self.runtime, &session_id, None, &params, ctx)
+            .await?
+        {
             CheckAtParam::Unchanged => follow_up::unsaid(&*self.runtime, &session_id, ctx).await?,
             asked => asked.time(),
         };

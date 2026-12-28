@@ -67,8 +67,9 @@ pub(super) async fn asked(
     session: &str,
     task_id: Option<&str>,
     params: &serde_json::Value,
+    ctx: &ToolContext,
 ) -> anyhow::Result<CheckAtParam> {
-    let asked = parse_check_at(params.get("checkAt"))?;
+    let asked = parse_check_at(params.get("checkAt"), ctx)?;
     let CheckAtParam::At(at) = asked else {
         return Ok(asked);
     };

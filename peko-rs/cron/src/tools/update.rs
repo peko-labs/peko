@@ -84,6 +84,7 @@ fn resolve_new_schedule(
     args: &CronUpdateArgs,
     params: &serde_json::Value,
     current: &ScheduleKind,
+    person: Option<chrono_tz::Tz>,
 ) -> anyhow::Result<Option<ScheduleKind>> {
     let given = [
         args.interval_ms.is_some(),
@@ -124,7 +125,7 @@ fn resolve_new_schedule(
     if let (Some(_), None, Some(tz)) = (&args.cron, &args.timezone, &current_tz) {
         schedule_params["timezone"] = serde_json::json!(tz);
     }
-    resolve_schedule_kind(&schedule_params).map(Some)
+    resolve_schedule_kind(&schedule_params, person).map(Some)
 }
 
 #[async_trait]
@@ -259,7 +260,12 @@ impl Tool for CronUpdateAction {
                 .as_deref()
                 .map(|m| Some(m.trim().to_string()).filter(|m| !m.is_empty())),
             when: args.when,
-            schedule: resolve_new_schedule(&args, &params, &job.schedule)?,
+            schedule: resolve_new_schedule(
+                &args,
+                &params,
+                &job.schedule,
+                runtime.person_zone(ctx),
+            )?,
             message: args.message.clone(),
         };
 
@@ -315,7 +321,7 @@ mod tests {
         current: &ScheduleKind,
     ) -> anyhow::Result<Option<ScheduleKind>> {
         let args: CronUpdateArgs = serde_json::from_value(params.clone()).unwrap();
-        resolve_new_schedule(&args, &params, current)
+        resolve_new_schedule(&args, &params, current, None)
     }
 
     #[test]

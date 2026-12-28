@@ -230,7 +230,10 @@ impl CheckAtParam {
 /// Parse a step's `checkAt` (ADR-084): a time, a date, or a length from now
 /// (`"90m"`, `"2d"`) so the model does no clock arithmetic. An empty string
 /// clears it; an absent or null value leaves it alone.
-pub fn parse_check_at(value: Option<&serde_json::Value>) -> AnyhowResult<CheckAtParam> {
+pub fn parse_check_at(
+    value: Option<&serde_json::Value>,
+    ctx: &ToolContext,
+) -> AnyhowResult<CheckAtParam> {
     let raw = match value {
         None | Some(serde_json::Value::Null) => return Ok(CheckAtParam::Unchanged),
         Some(v) => v
@@ -241,10 +244,10 @@ pub fn parse_check_at(value: Option<&serde_json::Value>) -> AnyhowResult<CheckAt
     if raw.is_empty() {
         return Ok(CheckAtParam::Clear);
     }
-    peko_cron::tools::parse_when(
+    crate::principal::owner_place::parse_when(
         raw,
         chrono::Utc::now(),
-        &chrono::Local,
+        &ctx.acting_for(),
         peko_cron::tools::When::Ahead,
     )
     .map(CheckAtParam::At)
@@ -375,7 +378,8 @@ mod check_at_tests {
 
     #[test]
     fn a_check_in_is_a_time_or_a_length_that_fits_one() {
-        let parse = |text: &str| parse_check_at(Some(&serde_json::json!(text)));
+        let ctx = ToolContext::default_for_tool("Plan");
+        let parse = |text: &str| parse_check_at(Some(&serde_json::json!(text)), &ctx);
         for good in ["90m", "2w", "2030-01-31", "2030-01-31T09:00Z"] {
             assert!(matches!(parse(good), Ok(CheckAtParam::At(_))), "{good}");
         }

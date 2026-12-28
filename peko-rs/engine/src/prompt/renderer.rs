@@ -272,7 +272,11 @@ impl PromptRenderer {
         ) {
             sections.push(section);
         }
-        if let Some(section) = state.take_changed(SectionSlot::CurrentTime, render_current_time()) {
+        let clock = match rendered.get(CLOCK_SECTION).unwrap_or("").trim() {
+            "" => render_current_time(),
+            line => line.to_string(),
+        };
+        if let Some(section) = state.take_changed(SectionSlot::CurrentTime, clock) {
             sections.push(section);
         }
         if let Some(section) = state.take_changed(SectionSlot::Memory, format_memory_section(&hot))
@@ -428,7 +432,7 @@ enum SectionSlot {
 /// second dispatch under the custom-section path. The tooling runtime
 /// dispatches exactly these names to its providers, plus any custom
 /// workspace-hook names.
-pub const BUILTIN_PROMPT_SECTIONS: [&str; 10] = [
+pub const BUILTIN_PROMPT_SECTIONS: [&str; 11] = [
     "identity",
     CONVERSATION_NOTES_SECTION,
     CONVERSATION_FILES_SECTION,
@@ -437,9 +441,14 @@ pub const BUILTIN_PROMPT_SECTIONS: [&str; 10] = [
     "workflows",
     "session_context",
     "plans",
+    CLOCK_SECTION,
     KB_SCOPE_SECTION,
     PROJECT_SCOPE_SECTION,
 ];
+
+/// The section with the run's `Current time: ` line, for a run whose
+/// person's clock is not this computer's. Empty: this computer's time.
+pub const CLOCK_SECTION: &str = "clock";
 
 /// The section holding a conversation's newest briefs and `NOTES.md`
 /// (ADR-147 D2), for the turns of that conversation.

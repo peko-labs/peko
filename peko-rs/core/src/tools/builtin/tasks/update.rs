@@ -91,7 +91,7 @@ impl Tool for TaskUpdateAction {
             .map(String::from);
 
         let check_at =
-            follow_up::asked(&*self.runtime, &session_id, Some(task_id), &params).await?;
+            follow_up::asked(&*self.runtime, &session_id, Some(task_id), &params, ctx).await?;
 
         if status.is_none() && owner.is_none() && check_at == CheckAtParam::Unchanged {
             anyhow::bail!("Task action update requires 'status', 'owner' or 'checkAt'");

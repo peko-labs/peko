@@ -389,8 +389,8 @@ impl ChannelTool {
         // Read as the other tools read a time; posted as RFC 3339.
         let check_at = text("check_at")
             .map(|at| {
-                use peko_cron::tools::{parse_when, When};
-                parse_when(&at, now, &chrono::Local, When::Ahead)
+                use crate::principal::owner_place::parse_when;
+                parse_when(&at, now, &ctx.acting_for(), peko_cron::tools::When::Ahead)
                     .map(|at| at.with_timezone(&chrono::Local).to_rfc3339())
                     .map_err(|e| anyhow::anyhow!("Channel: board: check_at: {e}"))
             })
