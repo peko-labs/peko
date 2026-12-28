@@ -4,6 +4,8 @@ All notable changes to Peko.
 
 ## [Unreleased]
 
+## [0.22.1] - 2026-12-28
+
 ### Added
 
 - **`peko-host` works with any provider Peko knows**, not only OpenRouter. New
