@@ -152,8 +152,10 @@ pub struct Principal {
     pub plan_port: Arc<dyn peko_plan::PlanPort>,
     /// `peko.toml` as it was (modified time, length) when `config`
     /// last matched it. [`Self::reload_config_if_changed`] re-reads the
-    /// file only when this differs.
-    config_file_stamp: std::sync::Mutex<Option<ConfigFileStamp>>,
+    /// file only when this differs. Held while the file and `config` are
+    /// brought together, either way: a reload in the middle of an update
+    /// would put the old file back over it.
+    config_file_stamp: tokio::sync::Mutex<Option<ConfigFileStamp>>,
     /// The last failed run of each of its sessions (ADR-089 D5): shown
     /// beside the conversation, never written into it.
     pub run_failures: run_failure::RunFailures,
@@ -193,12 +195,13 @@ impl Principal {
     /// Its display name went from `before` to `after` (ADR-142 D7): the
     /// peko is told for a while, and its journal keeps a line. A name
     /// that is empty or absent is its handle.
-    pub(crate) fn tell_display_name_change(
-        &self,
-        handle: &str,
-        before: Option<&str>,
-        after: Option<&str>,
-    ) {
+    pub(crate) fn tell_display_name_change(&self, config: &PrincipalConfig, before: Option<&str>) {
+        // The name a peko is given as it is made is its first one.
+        if config.boot_state == Some(config::BootState::GenesisPending) {
+            return;
+        }
+        let handle = config.name.as_str();
+        let after = config.identity.display_name.as_deref();
         let shown = |name: Option<&str>| {
             name.map(str::trim)
                 .filter(|name| !name.is_empty())
@@ -234,8 +237,8 @@ impl Principal {
     /// constructor: the config being installed is the one on disk.
     fn current_config_file_stamp(
         workspace_path: &std::path::Path,
-    ) -> std::sync::Mutex<Option<ConfigFileStamp>> {
-        std::sync::Mutex::new(config_file_stamp(&crate::common::paths::peko_config_path(
+    ) -> tokio::sync::Mutex<Option<ConfigFileStamp>> {
+        tokio::sync::Mutex::new(config_file_stamp(&crate::common::paths::peko_config_path(
             workspace_path,
         )))
     }
@@ -250,20 +253,21 @@ impl Principal {
     /// that no longer parses keeps the loaded config and is reported
     /// once per edit.
     pub async fn reload_config_if_changed(&self) {
+        let mut seen = self.config_file_stamp.lock().await;
+        self.reload_config_locked(&mut seen).await;
+    }
+
+    /// [`Self::reload_config_if_changed`] for a caller that holds
+    /// `config_file_stamp`.
+    async fn reload_config_locked(&self, seen: &mut Option<ConfigFileStamp>) {
         let path = crate::common::paths::peko_config_path(&self.workspace_path);
         let Some(stamp) = config_file_stamp(&path) else {
             return;
         };
-        {
-            let mut seen = self
-                .config_file_stamp
-                .lock()
-                .expect("config_file_stamp lock poisoned");
-            if *seen == Some(stamp) {
-                return;
-            }
-            *seen = Some(stamp);
+        if *seen == Some(stamp) {
+            return;
         }
+        *seen = Some(stamp);
         let parsed = match tokio::fs::read_to_string(&path).await {
             Ok(text) => toml::from_str::<PrincipalConfig>(&text).map_err(anyhow::Error::from),
             Err(e) => Err(e.into()),
@@ -281,11 +285,7 @@ impl Principal {
         };
         let model = {
             let mut config = self.config.write().await;
-            self.tell_display_name_change(
-                &config.name,
-                config.identity.display_name.as_deref(),
-                edited.identity.display_name.as_deref(),
-            );
+            self.tell_display_name_change(&edited, config.identity.display_name.as_deref());
             edited.name = config.name.clone();
             edited.id = config.id.clone();
             edited.did = config.did.clone();

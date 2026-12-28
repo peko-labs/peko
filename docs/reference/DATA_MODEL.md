@@ -1616,11 +1616,11 @@ other fires are recorded as quiet ticks. It runs in its own session, id
 `root:round`, `/round` in the tree, with root's role and the limits of the
 `memory` job's turn.
 
-**Welcome.** When a new principal's first turns are done (its `genesis` turn,
-or the `setup` turn after it when its definition lists setup steps), the cron
-engine seeds a one-shot `welcome` job (trunk `Send`, runtime stamp, deleted
-after it runs) and records `welcome` in `seeded_jobs.json`, so it is never
-seeded again. When it fires, the engine opens the owner's DM with the principal
+**Welcome.** The boot pass seeds a one-shot `welcome` job (trunk `Send`, runtime
+stamp, deleted after it runs) with a new principal's `genesis` job and records
+`welcome` in `seeded_jobs.json`, so it is never seeded again. When the definition
+has bootstrap commands or setup steps, the cron engine seeds it instead, once the
+`genesis` turn (or the `setup` turn after it) is done. When it fires, the engine opens the owner's DM with the principal
 if the owner hasn't written yet and runs the turn there; the reply is posted to
 that DM as the principal's first message.
 
