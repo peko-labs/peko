@@ -667,11 +667,7 @@ mod tests {
                 "name one with `channel`",
             ),
             // Its success path needs a provider (covered in `web_search`).
-            (
-                "WebSearch",
-                json!({"query":"news"}),
-                "the engine is stopping",
-            ),
+            ("WebSearch", json!({"query":"news"}), "names none"),
             (
                 "Fetch",
                 json!({"url":"http://127.0.0.1:9/"}),
