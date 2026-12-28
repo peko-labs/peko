@@ -109,19 +109,17 @@ pub fn mentions(text: &str, name: &str) -> bool {
     })
 }
 
-/// Whether `text` says `name` as a word of its own without mentioning it:
-/// "Ada, could you" and not "@ada, could you".
-pub fn names_without_mention(text: &str, name: &str) -> bool {
+/// Whether `text` speaks to `name` without mentioning it: a sentence that
+/// starts "Ada, could you", and not "Ada says" or "@ada, could you".
+pub fn calls_without_mention(text: &str, name: &str) -> bool {
     let name = name.trim().to_lowercase();
     let text = text.to_lowercase();
     !name.is_empty()
         && !mentions(&text, &name)
         && text.match_indices(&name).any(|(at, _)| {
-            text[..at]
-                .chars()
-                .next_back()
-                .is_none_or(|c| !in_ascii_word(c) && c != '@')
-                && ends_a_name(&name, &text[at + name.len()..])
+            let before = text[..at].trim_end().chars().next_back();
+            before.is_none_or(|c| ".!?:;\u{2014}。！？：".contains(c))
+                && text[at + name.len()..].starts_with([',', ':', '、', '，', '：'])
         })
 }
 
@@ -172,17 +170,22 @@ mod tests {
     }
 
     #[test]
-    fn a_name_said_without_a_mention() {
-        for text in ["Mio, could you look?", "I asked mio.", "Mioさんに聞いて"] {
-            assert!(names_without_mention(text, "mio"), "{text}");
+    fn someone_is_spoken_to_without_a_mention() {
+        for text in [
+            "Mio, could you look?",
+            "Yes, that works. mio: which one?",
+            "Mio、おすすめは？",
+        ] {
+            assert!(calls_without_mention(text, "mio"), "{text}");
         }
         for text in [
-            "@mio could you?",
+            "@mio, could you?",
             "Mio: @mio, could you?",
-            "a miosis",
-            "hello",
+            "Mio recommends the garden.",
+            "I'll ask Mio, then tell you.",
+            "Hello.",
         ] {
-            assert!(!names_without_mention(text, "mio"), "{text}");
+            assert!(!calls_without_mention(text, "mio"), "{text}");
         }
     }
 }

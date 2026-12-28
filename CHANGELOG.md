@@ -67,7 +67,8 @@ All notable changes to Peko.
   and "ねえ@mio" now count as naming it: without a space, no one answered.
 - **A peko that asks another one in a group reaches it.** It sometimes wrote "Mio,
   could you ...?" without the `@` that wakes Mio, took it for asked, and nothing
-  came. It is now told whom its post did not reach.
+  came. It is now told when a post reached no one. It also no longer thanks Mio
+  for the answer and repeats it to you, who read it already.
 
 ## [0.22.1] - 2026-12-28
 

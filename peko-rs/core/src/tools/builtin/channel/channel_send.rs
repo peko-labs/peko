@@ -909,8 +909,8 @@ impl ChannelSendTool {
         }
     }
 
-    /// What a post in the turn's own group says when it names pekos there
-    /// that it does not reach (ADR-128 D1): "Mio, could you ...?" wakes no
+    /// What a post in the turn's own group says when it speaks to pekos
+    /// there that it does not reach (ADR-128 D1): "Mio, could you ...?" wakes no
     /// one, and the model took it for asked.
     async fn named_unreached(
         &self,
@@ -945,11 +945,11 @@ impl ChannelSendTool {
             .filter(|p| answered.as_deref() != Some(p.address.as_str()))
             .filter_map(|p| {
                 let name = p.name.as_deref()?;
-                let said = [Some(name), p.display_name.as_deref()]
+                let spoken_to = [Some(name), p.display_name.as_deref()]
                     .into_iter()
                     .flatten()
-                    .any(|n| peko_channel::names_without_mention(text, n));
-                (said
+                    .any(|n| peko_channel::calls_without_mention(text, n));
+                (spoken_to
                     && !peko_channel::mentions(text, name)
                     && !peko_channel::mentions(text, &p.address))
                 .then(|| format!("`@{name}`"))
@@ -959,9 +959,8 @@ impl ChannelSendTool {
             return None;
         }
         Some(format!(
-            "It names {names} without the `@`, so it did not reach them. That is right when you \
-             only spoke of them; if you asked them for something, ask in a post that has {names} \
-             in it.",
+            "It speaks to {names} without the `@`, so it did not reach them: ask in a post that \
+             has {names} in it.",
             names = unreached.join(" and ")
         ))
     }
@@ -2910,10 +2909,10 @@ mod no_to_tests {
         );
     }
 
-    /// A group post that names a peko without `@` wakes no one: the result
+    /// A group post that speaks to a peko without `@` does not wake it: the result
     /// says so, unless the post is a reply to that peko.
     #[tokio::test]
-    async fn a_group_post_says_which_named_peko_it_did_not_reach() {
+    async fn a_group_post_says_which_peko_it_did_not_reach() {
         const TURN: &str = "5d0c3f7a-0000-4000-8000-000000000012";
         let h = ToolHarness::new().await;
         let me = PrincipalId(PRINCIPAL.into());
@@ -2942,9 +2941,12 @@ mod no_to_tests {
         };
 
         let missed = note(json!({ "text": "Mio, could you pick two places?" })).await;
-        assert!(missed.contains("names `@mio` without the `@`"), "{missed}");
+        assert!(
+            missed.contains("speaks to `@mio` without the `@`"),
+            "{missed}"
+        );
         assert!(missed.contains("is posted here too"), "{missed}");
-        for text in ["@mio could you pick two places?", "On it."] {
+        for text in ["@mio could you pick two places?", "Mio picked two."] {
             let fine = note(json!({ "text": text })).await;
             assert!(!fine.contains("did not reach"), "{fine}");
         }
@@ -2961,7 +2963,7 @@ mod no_to_tests {
         let Some((_, peko_channel::ChannelEvent::Posted { msg_id, .. })) = events.last() else {
             panic!("no post");
         };
-        let reply = json!({ "text": "Places, Mio.", "parent": msg_id });
+        let reply = json!({ "text": "Mio, two places.", "parent": msg_id });
         let reached = note(reply).await;
         assert!(!reached.contains("did not reach"), "{reached}");
     }
