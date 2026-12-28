@@ -3130,8 +3130,8 @@ mod tests {
             .collect();
         assert_eq!(
             left,
-            [ROUND_JOB_ID, MEMORY_JOB_ID],
-            "only the memory job and the round remain"
+            [WELCOME_JOB_ID, ROUND_JOB_ID, MEMORY_JOB_ID],
+            "the welcome has not run yet; the memory job and the round remain"
         );
         assert!(seed_boot_defaults(&manager, &path_resolver)
             .await
