@@ -13,6 +13,17 @@ All notable changes to Peko.
 
 - **The beta code screen says where messages go**: also to the company whose
   AI model the peko uses.
+- **The getting started guide covers more of what a new Mac user meets**: Peko
+  Chat as the simpler way in, `PATH`, Rosetta terminals, updating, and the
+  keychain question.
+
+### Fixed
+
+- **`peko model test` renews a ChatGPT sign-in that has expired**, as a message
+  does, instead of failing with an HTTP 400. If the sign-in has ended, it says
+  to sign in again. Peko Chat's model test does the same.
+- **A peko that tries to archive, move, copy or remove its main session is told
+  that it is its main session**, not that the path is invalid.
 
 ## [0.22.0] - 2026-12-27
 

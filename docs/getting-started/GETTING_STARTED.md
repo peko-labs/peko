@@ -24,6 +24,11 @@ between conversations, and runs in the background on your machine.
 
 ## 1. Install
 
+**Prefer an app?** [Peko Chat](https://github.com/peko-labs/peko/releases/latest)
+includes the engine, so there is nothing else to install. On a Mac, take the
+`aarch64` `.dmg` for Apple silicon or the `x64` one for Intel, open it, and
+follow its setup instead of this page. To use the command line, go on here:
+
 ```bash
 curl -fsSL https://raw.githubusercontent.com/peko-labs/peko/master/install.sh | bash
 ```
@@ -36,13 +41,30 @@ runtime home `~/.peko`. To install somewhere else, pass `--install-dir`:
 curl -fsSL https://raw.githubusercontent.com/peko-labs/peko/master/install.sh | bash -s -- --install-dir ~/.local/bin
 ```
 
+The installer does not change your `PATH`, and `~/.local/bin` is usually not
+on it on a Mac. Add it, then open a new terminal:
+
+```bash
+echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.zshrc
+```
+
+On an Apple silicon Mac, `uname -m` should print `arm64` before you install.
+If it prints `x86_64`, your terminal runs under Rosetta and you would get the
+slower Intel build: quit it, turn off **Open using Rosetta** in Finder's
+**Get Info** for the terminal app, and open it again.
+
 Peko keeps everything (pekos, models, the vault) in that one folder. To keep
 it somewhere else, set `PEKO_HOME`, or choose a folder in Peko Chat's
 first-run setup: the app records it in `<local config>/peko/home.toml`
 (`~/Library/Application Support` on macOS, `%LOCALAPPDATA%` on Windows,
-`~/.config` on Linux), and `peko` uses the same folder from then on.
+`~/.config` on Linux), and `peko` uses the same folder from then on. The
+installer does not read that file: it creates `~/.peko` (or `PEKO_HOME`) even
+if you chose another folder in the app. An empty `~/.peko` left that way is
+not used.
 
-The installer takes the newest release. To install a particular one, name
+The installer takes the newest release. If Peko is already installed, it asks
+**Reinstall/Update anyway?** first; answer `y` to update. Any other answer
+keeps the version you have. To install a particular one, name
 it with `--version`, for example `bash -s -- --version 0.1.0`. The
 [releases page](https://github.com/peko-labs/peko/releases) lists
 them.
@@ -114,6 +136,10 @@ goes into `~/.peko/models.toml` and the key into the vault. Peko does not read
 provider keys from environment variables. For a local endpoint that needs no
 key, pass `--no-key` instead of `--key`. Add `--dry-run` to preview without
 writing anything.
+
+On a Mac, the key that unlocks the vault is kept in your login keychain, so
+macOS may ask whether `peko` or `peko-daemon` may use the item `peko`. Enter
+your Mac password and choose **Always Allow**. It may ask again after an update.
 
 Then check that the endpoint accepts the key:
 

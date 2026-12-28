@@ -935,15 +935,24 @@ async fn test_cmd(id: &str, paths: &GlobalPaths) -> Result<()> {
         .with_context(|| format!("model not found in catalog: {id}"))?;
 
     // Resolve the credential material from the vault, if the entry
-    // references one.
+    // references one. A ChatGPT plan's token is renewed first, as for a
+    // real call.
     let api_key = match &config.credential_id {
         Some(cid) => {
-            let vault =
-                Vault::load(paths.resolver().vault()).context("failed to load credential vault")?;
+            let vault = std::sync::Arc::new(
+                Vault::load(paths.resolver().vault()).context("failed to load credential vault")?,
+            );
             let credential = vault
                 .get_credential(cid)
                 .with_context(|| format!("credential not found in vault: {cid}"))?;
-            Some(credential.material)
+            match peko_core::common::chatgpt_plan::current_material(&vault, &credential).await {
+                Ok(material) => Some(material),
+                Err(message) => {
+                    let _ = vault.record_test(cid, false);
+                    println!("✗ {id}: {message}");
+                    std::process::exit(2);
+                }
+            }
         }
         None => None,
     };

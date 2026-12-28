@@ -3943,14 +3943,19 @@ impl crate::ipc::handlers::provider_edit::ModelEditHost for AppState {
             .ok_or_else(|| anyhow::anyhow!("model not found in catalog: {id}"))?;
 
         // Resolve the credential material from the vault, if the
-        // entry references one — same flow as `peko model test`.
+        // entry references one — same flow as `peko model test`. A
+        // ChatGPT plan's token is renewed first, as for a real call.
         let api_key = match &entry.credential_id {
             Some(cid) => {
                 let credential = self
                     .vault
                     .get_credential(cid)
                     .ok_or_else(|| anyhow::anyhow!("credential not found in vault: {cid}"))?;
-                Some(credential.material)
+                Some(
+                    crate::common::chatgpt_plan::current_material(&self.vault, &credential)
+                        .await
+                        .map_err(anyhow::Error::msg)?,
+                )
             }
             None => None,
         };
