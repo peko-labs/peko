@@ -133,16 +133,32 @@ fn failed_since(job: &CronJob, jobs: &[CronJob]) -> Vec<String> {
 /// Whether a fire with nothing waiting may stay quiet: the job's last
 /// turn is younger than [`peko_cron::ATTENTION_MAX_QUIET_MS`], or than
 /// [`peko_cron::KEEPALIVE_MAX_QUIET_MS`] for the seeded keepalive. A job that
-/// never ran a turn runs one.
+/// never ran a turn runs one, except the seeded keepalive, whose day counts
+/// from its creation: a new peko just had its first turns, and a tick with
+/// nothing waiting makes work for itself (one was seen planning a reminder
+/// that was already scheduled, which then woke the next tick).
 #[must_use]
 pub(crate) fn may_stay_quiet(job: &CronJob, now: chrono::DateTime<chrono::Utc>) -> bool {
-    let longest = if crate::principal::genesis::carries_keepalive_tick(job) {
-        peko_cron::KEEPALIVE_MAX_QUIET_MS
+    let (last_turn, longest) = if crate::principal::genesis::carries_keepalive_tick(job) {
+        (
+            Some(job.last_run.unwrap_or(job.created_at)),
+            peko_cron::KEEPALIVE_MAX_QUIET_MS,
+        )
     } else {
-        peko_cron::ATTENTION_MAX_QUIET_MS
+        (job.last_run, peko_cron::ATTENTION_MAX_QUIET_MS)
     };
-    job.last_run
-        .is_some_and(|last| (now - last).num_milliseconds() < longest)
+    last_turn.is_some_and(|last| (now - last).num_milliseconds() < longest)
+}
+
+/// Why the keepalive's own turn runs, for the end of its message: what
+/// waits, or that nothing does.
+#[must_use]
+pub(crate) fn why_it_runs(waiting: &[String]) -> String {
+    if waiting.is_empty() {
+        "Nothing new waits on you at this tick.".to_string()
+    } else {
+        format!("What waits on you at this tick: {}.", waiting.join("; "))
+    }
 }
 
 /// Rounds are at least this far apart.
@@ -359,6 +375,32 @@ mod tests {
             &job("k", Some(now - Duration::minutes(61)), None),
             now
         ));
+    }
+
+    /// A new peko's seeded keepalive has no turn of its own to look back on:
+    /// its day counts from when it was made.
+    #[test]
+    fn a_new_keepalive_waits_for_a_reason_or_a_day() {
+        let now = Utc::now();
+        let mut tick = job("keepalive", None, None);
+        if let CronJobAction::Send { message, .. } = &mut tick.action {
+            *message = "[keepalive] Supervision tick for `x`.".into();
+        }
+        assert!(may_stay_quiet(&tick, now + Duration::minutes(10)));
+        assert!(!may_stay_quiet(&tick, now + Duration::hours(25)));
+    }
+
+    #[test]
+    fn a_tick_says_what_waits() {
+        let two = [
+            "1 plan check-in(s) came due".to_string(),
+            "failed job(s): report".into(),
+        ];
+        assert_eq!(
+            why_it_runs(&two),
+            "What waits on you at this tick: 1 plan check-in(s) came due; failed job(s): report."
+        );
+        assert!(why_it_runs(&[]).starts_with("Nothing new"));
     }
 
     #[test]

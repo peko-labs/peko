@@ -1631,7 +1631,7 @@ unchanged.
 
 **Quiet ticks (ADR-083).** A `Send` action may carry `when` (`always` |
 `attention` | `quiet`, omitted when unset). A due `attention` fire with nothing waiting and
-a last turn under an hour old (a day for the seeded keepalive) writes no run row: it sets the job's `next_run`
+a last turn under an hour old (a day for the seeded keepalive, from its creation until it has had one) writes no run row: it sets the job's `next_run`
 and `last_status: "quiet"` and leaves `last_run` (the last turn), `run_count`
 and `consecutive_failures` alone. A `keepalive` job with the runtime's tick text
 and no `when` is read as `attention`. The seeded keepalive now stores
