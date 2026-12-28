@@ -32,6 +32,10 @@ All notable changes to Peko.
 
 ### Fixed
 
+- **A peko keeps what you told it that day.** Its nightly pass had to copy a long
+  conversation id exactly, and one slip threw away every fact it had written
+  down: an allergy, a birthday, a diet. An id with a slip in it now counts as
+  the conversation it starts like.
 - **A new peko no longer talks about its own setup** in the middle of your first
   conversation. Its first turn is told that it is private.
 - **A name you give a peko stays as you typed it.** When something else read the
