@@ -68,7 +68,7 @@ installation phases, and the 36-name inventory. The complete inventory derives f
 | Lifetime | Tools | Installation |
 |---|---|---|
 | Runtime defaults | Read/Write/Edit/Glob/Grep/Bash, Cron, ChannelRead, Attach, Suggest, Ask, Annotate, Fetch, Secret, Browser, Computer, Machines, Hub, Page | Runtime startup; fill missing defaults without replacing configured instances |
-| Daemon services | ModelCall, Workflow, caller-aware Session and Agent | After PrincipalManager and daemon services exist |
+| Daemon services | ModelCall, WebSearch, Workflow, caller-aware Session and Agent | After PrincipalManager and daemon services exist |
 | Principal workspace | Skill, RoleCatalog | Once per principal; RoleCatalog scans current role files on invocation |
 | Principal services | Task, Plan, ChannelSend, Contacts, ModelList, Async, MCP, ToolLog | When their session storage, plan, caller identity/channel, or inbox bindings become available |
 | Run bindings | Agent, Session | Private catalog overlay for caller execution dependencies |
@@ -682,11 +682,27 @@ Read one public web page or text file by URL (ADR-103). A plain GET, not a brows
 
 Returns `{url, status, content_type, text, total_chars, truncated}`, plus `final_url` after a redirect, `title` for an HTML page, and a `note` when the text was cut (which characters it holds, the `offset` that continues, whether the page was larger than is read) or the page looks drawn by JavaScript. HTML is rendered to plain text with its links kept; plain text, JSON, XML and similar types come back unchanged; a charset declared in the header or the page is decoded. At most 2 MB is read, the call takes at most 30 seconds, and up to 5 redirects are followed.
 
-**Limits the model is told.** The description says what `Fetch` cannot read: pages that need JavaScript or a sign-in, sites that block automated requests, PDFs, images and other files; and that it does not search. Every failure names its reason. One that lasts (bot check, refusal, not text) says not to retry the URL, and tells an owner run that `Browser` can often read it; one that may pass (no answer, a timeout, HTTP 408, 429 and 5xx) says that the same URL can work later. It identifies itself as `Peko/<version>` and does not imitate a browser.
+**Limits the model is told.** The description says what `Fetch` cannot read: pages that need JavaScript or a sign-in, sites that block automated requests, PDFs, images and other files; and that `WebSearch`, not it, searches. Every failure names its reason. One that lasts (bot check, refusal, not text) says not to retry the URL, and tells an owner run that `Browser` can often read it; one that may pass (no answer, a timeout, HTTP 408, 429 and 5xx) says that the same URL can work later. It identifies itself as `Peko/<version>` and does not imitate a browser.
 
 **Addresses.** Every hop, redirects included, must resolve to public addresses only, and the request is pinned to the address that was checked. Loopback, private, link-local, carrier-NAT and reserved ranges are refused for every run, owner runs included (an owner run has `Bash` for local services).
 
 **Trust.** Every run gets it. A non-owner run's call goes to the policy reviewer first, as `Read` does. Returned text has runtime tags defused and is to be treated as data. Calls may run in parallel.
+
+### WebSearch
+
+Answer one question from the web, with the search the peko's own model provider hosts (ADR-103 D6). It needs no key beyond the model's and no browser.
+
+[Implementation](../../peko-rs/core/src/tools/builtin/web_search.rs)
+
+| Parameter | Type | Required | Schema default / bounds |
+|---|---|---|---|
+| `query` | string | yes | 1–2000 characters: what to find out, as a full question |
+
+Returns `{answer, sources}`; `sources` holds up to 12 `{title, url}`, the pages the answer cites first. The call is one request to the principal's preferred model outside the conversation, with the provider's search tool on: `web_search_20250305` on Anthropic's Messages API (at most 4 searches) and `web_search` on OpenAI's Responses API (at most 4 tool calls). It says today's date, and the owner's time zone when that is known. A model reached another way is refused with the reason, and so is a reply for which the provider reports no search. The call ends after 120 seconds.
+
+**Cost.** Metered as `ModelCall` is: the tokens at the model's price, plus $0.01 for each search, which both providers charge with an API key. A ChatGPT plan has no price per search.
+
+**Trust.** Every run gets it, under the same rules as `Fetch` (name `WebSearch` in `ACCESS.toml`). The question goes to the model provider and its search engine. Returned text has runtime tags defused and is to be treated as data. Calls may run in parallel.
 
 ### Page
 

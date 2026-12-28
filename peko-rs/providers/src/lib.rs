@@ -37,6 +37,7 @@ pub mod secret_store;
 pub mod spec;
 pub mod transport;
 pub mod validator;
+pub mod web_search;
 
 // Re-export commonly used types so consumers can use the flat
 // (`crate::LlmResolver`) form without an extra

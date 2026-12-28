@@ -6,6 +6,12 @@ All notable changes to Peko.
 
 ### Added
 
+- **Your peko can search the web.** The new `WebSearch` tool answers a question
+  with the pages it rests on, using the search that comes with your peko's own
+  model: Claude, or OpenAI's Responses API with a key or a ChatGPT plan. There is
+  nothing to set up, and it works on a server without a browser. With an API key
+  the provider charges about one US cent per search, which counts toward the
+  peko's budget.
 - **You can say what you are called from your phone.** Someone whose peko runs on
   a server had no other place to: signed up by email, they stayed
   "user-a57b69" to their peko. This needs the next version of the phone app.

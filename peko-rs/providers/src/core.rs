@@ -4,6 +4,7 @@
 //! any `ApiAdapter`. All provider-specific logic is delegated to the adapter.
 
 use crate::adapters::{AnyAdapter, ApiAdapter};
+use crate::catalog::ApiFormat;
 use crate::transport::HttpClient;
 use futures::StreamExt;
 use peko_provider_api::clamp_openai_prompt_cache_key;
@@ -406,16 +407,50 @@ impl Provider {
             self.adapter
                 .build_request(model_id, messages, tools, options, must_stream)?;
         let headers = self.request_headers(model_id, options);
-        let response: serde_json::Value = if must_stream {
-            let stream = self.client.post_stream(&path, &body, &headers).await?;
+        let response = self.send_whole(&path, &body, &headers, must_stream).await?;
+        self.adapter.parse_response(model_id, response)
+    }
+
+    async fn send_whole(
+        &self,
+        path: &str,
+        body: &serde_json::Value,
+        headers: &[(String, String)],
+        must_stream: bool,
+    ) -> anyhow::Result<serde_json::Value> {
+        if must_stream {
+            let stream = self.client.post_stream(path, body, headers).await?;
             crate::adapters::openai_responses::collect_response(
                 crate::transport::sse::SseParser::parse_stream(stream),
             )
-            .await?
+            .await
         } else {
-            self.client.post_json(&path, &body, &headers).await?
+            self.client.post_json(path, body, headers).await
+        }
+    }
+
+    /// Have the provider's own search answer `question` (ADR-103 D6), for
+    /// someone in `time_zone`. `None` when it hosts none that Peko knows.
+    pub async fn web_search(
+        &self,
+        model_id: &str,
+        question: &str,
+        time_zone: Option<&str>,
+    ) -> anyhow::Result<Option<crate::web_search::Found>> {
+        let format = match &self.adapter {
+            AnyAdapter::Anthropic(_) => ApiFormat::AnthropicMessages,
+            AnyAdapter::OpenAiResponses(_) => ApiFormat::OpenAiResponses,
+            _ => return Ok(None),
         };
-        self.adapter.parse_response(model_id, response)
+        let stream = self.client.uses_token_source();
+        let Some((path, body)) =
+            crate::web_search::request(format, model_id, question, stream, time_zone)
+        else {
+            return Ok(None);
+        };
+        let headers = self.request_headers(model_id, &ChatOptions::default());
+        let reply = self.send_whole(path, &body, &headers, stream).await?;
+        Ok(Some(crate::web_search::read(format, &reply)))
     }
 
     /// Chat with native tool calling support (blocking)

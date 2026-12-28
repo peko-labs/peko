@@ -195,6 +195,7 @@ pub(crate) fn builtin_tools(backends: &Backends, fakes: &Fakes) -> Vec<Arc<dyn T
         )),
         Arc::new(ModelListTool::new(backends.models.clone())),
         Arc::new(ModelCallTool::new(Weak::new())),
+        Arc::new(crate::tools::builtin::WebSearchTool::new(Weak::new())),
         Arc::new(WorkflowTool::new(
             Weak::new(),
             Arc::new(crate::ipc::run_tokens::RunTokenRegistry::new()),
@@ -665,6 +666,8 @@ mod tests {
                 json!({"on":"msg_0", "text":"note"}),
                 "name one with `channel`",
             ),
+            // Its success path needs a provider (covered in `web_search`).
+            ("WebSearch", json!({"query":"news"}), "names none"),
             (
                 "Fetch",
                 json!({"url":"http://127.0.0.1:9/"}),
