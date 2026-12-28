@@ -32,6 +32,8 @@ All notable changes to Peko.
 
 ### Fixed
 
+- **The phone app shows your peko's face.** Chats, groups and profiles showed its
+  first letter: the computer never said which face it has.
 - **A new peko no longer talks about its own setup** in the middle of your first
   conversation. Its first turn is told that it is private.
 - **A name you give a peko stays as you typed it.** When something else read the
