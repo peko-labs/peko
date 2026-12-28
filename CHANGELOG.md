@@ -58,6 +58,8 @@ All notable changes to Peko.
 - **A peko says a thing once.** It sometimes answered, saved a note, and then
   sent the same answer again in almost the same words, or did so after looking
   something up.
+- **A message from your phone is posted once** when the signal comes back after
+  a tunnel. The app's two tries could arrive together, and both were posted.
 
 ## [0.22.1] - 2026-12-28
 
