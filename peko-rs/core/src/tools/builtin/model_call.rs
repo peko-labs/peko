@@ -103,57 +103,6 @@ impl ModelCallTool {
         Self { principals, http }
     }
 
-    /// Resolve the calling principal and the daemon-global resolver.
-    ///
-    /// Fail-closed: without an attributable principal there is no
-    /// meter to charge, and ModelCall never runs unmetered.
-    async fn resolve_caller(
-        &self,
-        ctx: &ToolContext,
-    ) -> anyhow::Result<(Arc<Principal>, Arc<LlmResolver>)> {
-        let name = ctx
-            .principal_name
-            .as_deref()
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .ok_or_else(|| {
-                anyhow!(
-                    "ModelCall runs only for a peko, which pays for the call; this one names none"
-                )
-            })?;
-        let manager = self
-            .principals
-            .upgrade()
-            .ok_or_else(|| anyhow!("ModelCall is not available: the engine is stopping"))?;
-        let principal = manager
-            .get_by_name(name)
-            .await
-            .ok_or_else(|| anyhow!("ModelCall: there is no peko '{name}' to charge the call to"))?;
-        let resolver = manager
-            .llm_resolver()
-            .ok_or_else(|| anyhow!("ModelCall: no models are set up on this computer"))?;
-        Ok((principal, resolver))
-    }
-
-    /// Resolve the target model: explicit `model` param wins, else the
-    /// principal's `preferred_model_id` (the runtime's standard
-    /// precedence, minus the session tier — ModelCall is sessionless).
-    async fn resolve_model(
-        resolver: &LlmResolver,
-        principal: &Principal,
-        model: Option<&str>,
-    ) -> anyhow::Result<ResolvedChoice> {
-        let preferred = principal.config.read().await.preferred_model_id.clone();
-        resolver
-            .resolve(ResolveRequest {
-                override_model: model,
-                agent_model: preferred.as_deref(),
-                ..Default::default()
-            })
-            .await
-            .map_err(|e| anyhow!("ModelCall: {e} (ModelList shows the models you can use)"))
-    }
-
     /// Completion mode: one non-streaming chat completion with
     /// `tools: None`, metered from provider-reported usage.
     async fn run_completion(
@@ -198,7 +147,7 @@ impl ModelCallTool {
 
         // Server-side charge from provider-reported usage (never from
         // request params).
-        charge_meter(meter, &choice.config, &response.usage).await;
+        charge_meter(meter, &choice.config, &response.usage, 0.0).await;
 
         let mut out = json!({
             "mode": "completion",
@@ -295,7 +244,7 @@ impl ModelCallTool {
         // carries none, only the meter's request counter advances —
         // synthesizing token counts from request params is forbidden.
         let usage = parse_judgment_usage(parsed.get("usage")).unwrap_or_default();
-        charge_meter(meter, config, &usage).await;
+        charge_meter(meter, config, &usage, 0.0).await;
 
         let mut out = json!({
             "mode": "judgment",
@@ -441,8 +390,9 @@ impl Tool for ModelCallTool {
         }
 
         // ── 2. Caller attribution (server-side) + model resolution ──
-        let (principal, resolver) = self.resolve_caller(ctx).await?;
-        let choice = Self::resolve_model(&resolver, &principal, model).await?;
+        let (principal, resolver) =
+            resolve_caller(&self.principals, MODEL_CALL_TOOL_NAME, ctx).await?;
+        let choice = resolve_model(&resolver, &principal, MODEL_CALL_TOOL_NAME, model).await?;
         let meter = Arc::clone(&principal.quota_meter);
         refuse_if_exhausted(&meter)?;
 
@@ -482,6 +432,56 @@ impl Tool for ModelCallTool {
         };
         UsageAttribution::with(acting_for, dispatch).await
     }
+}
+
+/// Resolve the principal `tool` runs for and the daemon-global resolver.
+///
+/// Fail-closed: without an attributable principal there is no meter to
+/// charge, and no model call runs unmetered.
+pub(super) async fn resolve_caller(
+    principals: &Weak<PrincipalManager>,
+    tool: &str,
+    ctx: &ToolContext,
+) -> anyhow::Result<(Arc<Principal>, Arc<LlmResolver>)> {
+    let name = ctx
+        .principal_name
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| {
+            anyhow!("{tool} runs only for a peko, which pays for the call; this one names none")
+        })?;
+    let manager = principals
+        .upgrade()
+        .ok_or_else(|| anyhow!("{tool} is not available: the engine is stopping"))?;
+    let principal = manager
+        .get_by_name(name)
+        .await
+        .ok_or_else(|| anyhow!("{tool}: there is no peko '{name}' to charge the call to"))?;
+    let resolver = manager
+        .llm_resolver()
+        .ok_or_else(|| anyhow!("{tool}: no models are set up on this computer"))?;
+    Ok((principal, resolver))
+}
+
+/// Resolve the target model: explicit `model` param wins, else the
+/// principal's `preferred_model_id` (the runtime's standard precedence,
+/// minus the session tier: these calls are sessionless).
+pub(super) async fn resolve_model(
+    resolver: &LlmResolver,
+    principal: &Principal,
+    tool: &str,
+    model: Option<&str>,
+) -> anyhow::Result<ResolvedChoice> {
+    let preferred = principal.config.read().await.preferred_model_id.clone();
+    resolver
+        .resolve(ResolveRequest {
+            override_model: model,
+            agent_model: preferred.as_deref(),
+            ..Default::default()
+        })
+        .await
+        .map_err(|e| anyhow!("{tool}: {e} (ModelList shows the models you can use)"))
 }
 
 /// Completion-mode pre-flight against `cost_per_call_max`, mirroring
@@ -524,17 +524,25 @@ pub(crate) fn refuse_if_exhausted(meter: &QuotaMeter) -> anyhow::Result<()> {
 /// token counters so `budget_per_cycle` applies. A call that crosses a
 /// limit is made and paid for, so it is recorded and its result kept;
 /// the next call is refused before it is made ([`refuse_if_exhausted`]).
-async fn charge_meter(meter: &QuotaMeter, config: &ModelConfig, usage: &TokenUsage) {
+/// `fee_usd` is what the provider charges beside the tokens.
+pub(super) async fn charge_meter(
+    meter: &QuotaMeter,
+    config: &ModelConfig,
+    usage: &TokenUsage,
+    fee_usd: f64,
+) {
     let pricing = config.spec.and_then(|s| s.pricing);
-    let cost = compute_usage_cost_usd(pricing, usage);
+    let cost = compute_usage_cost_usd(pricing, usage) + fee_usd;
     if let Err(e) = meter.charge_with_cost(usage, cost).await {
-        tracing::info!("ModelCall crossed a limit ({e}); the next call is refused until it resets");
+        tracing::info!(
+            "a model call crossed a limit ({e}); the next call is refused until it resets"
+        );
     }
     let acting_for = UsageAttribution::current();
     meter.record_call(peko_quota::UsageCall {
         model: &config.id,
         usage,
-        cost_usd: pricing.map(|_| cost),
+        cost_usd: (pricing.is_some() || fee_usd > 0.0).then_some(cost),
         acting_for: acting_for.as_deref(),
     });
 }
@@ -552,7 +560,7 @@ fn usage_json(usage: &TokenUsage) -> Value {
 /// spellings (`input_tokens` / `prompt_tokens` / `input`,
 /// `output_tokens` / `completion_tokens` / `output`); returns `None`
 /// when the response carries no `usage` block at all.
-fn parse_judgment_usage(raw: Option<&Value>) -> Option<TokenUsage> {
+pub(super) fn parse_judgment_usage(raw: Option<&Value>) -> Option<TokenUsage> {
     let usage = raw?;
     let pick = |keys: &[&str]| {
         keys.iter()
@@ -569,7 +577,7 @@ fn parse_judgment_usage(raw: Option<&Value>) -> Option<TokenUsage> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
     use crate::common::paths::PathResolver;
     use crate::principal::config::{
@@ -617,7 +625,7 @@ mod tests {
     /// bound, containing one principal with the given preferred model
     /// and quota. Returns the tempdir guard alongside so the fixture
     /// stays alive for the test's duration.
-    async fn manager_with_principal(
+    pub(in crate::tools::builtin) async fn manager_with_principal(
         temp: &TempDir,
         name: &str,
         preferred_model: Option<&str>,
@@ -646,11 +654,11 @@ mod tests {
         Arc::new(manager)
     }
 
-    fn ctx_for(principal_name: &str) -> ToolContext {
+    pub(in crate::tools::builtin) fn ctx_for(principal_name: &str) -> ToolContext {
         ToolContext::default_for_tool(MODEL_CALL_TOOL_NAME).with_principal_name(principal_name)
     }
 
-    fn generous_quota() -> QuotaConfig {
+    pub(in crate::tools::builtin) fn generous_quota() -> QuotaConfig {
         QuotaConfig {
             input_tokens: Some(100_000_000),
             output_tokens: Some(100_000_000),
@@ -661,10 +669,10 @@ mod tests {
 
     // ── Mock HTTP server for judgment-mode tests ─────────────────────
 
-    struct RecordedHttp {
-        request_line: String,
-        authorization: Option<String>,
-        body: String,
+    pub(in crate::tools::builtin) struct RecordedHttp {
+        pub request_line: String,
+        pub authorization: Option<String>,
+        pub body: String,
     }
 
     /// Minimal one-shot-per-connection HTTP server on loopback. Returns
@@ -672,7 +680,7 @@ mod tests {
     /// `(request line, authorization header, body)` for assertions.
     /// Avoids a wiremock/httpmock dev-dependency (ADR-061: no new
     /// crates); the surface we need is a single POST.
-    async fn serve_json(
+    pub(in crate::tools::builtin) async fn serve_json(
         response_body: String,
     ) -> (
         std::net::SocketAddr,
@@ -763,7 +771,10 @@ mod tests {
     /// server. `credential` controls the auth wiring: `Some(id)` pairs
     /// `credential_id` with `requires_key: true`; `None` models a local
     /// keyless endpoint.
-    fn judgment_entry(addr: std::net::SocketAddr, credential: Option<&str>) -> ModelConfig {
+    pub(in crate::tools::builtin) fn judgment_entry(
+        addr: std::net::SocketAddr,
+        credential: Option<&str>,
+    ) -> ModelConfig {
         ModelConfig {
             effort: None,
             effort_levels: Vec::new(),
@@ -798,7 +809,9 @@ mod tests {
     /// Resolver backed by an in-memory catalog + secret store holding
     /// the judgment entry (and its credential when the entry declares
     /// one). No mock adapter: judgment mode never builds a `Provider`.
-    async fn judgment_resolver(entry: ModelConfig) -> Arc<LlmResolver> {
+    pub(in crate::tools::builtin) async fn judgment_resolver(
+        entry: ModelConfig,
+    ) -> Arc<LlmResolver> {
         let dir = tempfile::tempdir().expect("tempdir");
         let path = dir.path().join("models.toml");
         let mut entries = BTreeMap::new();

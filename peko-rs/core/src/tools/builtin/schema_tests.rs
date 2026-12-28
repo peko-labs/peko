@@ -67,6 +67,7 @@ fn parallel_safety_matches_each_tools_side_effects() {
         ("MCP", false),
         ("ModelCall", true),
         ("Fetch", true),
+        ("WebSearch", true),
         ("Secret", false),
         ("Browser", false),
         ("Computer", false),
@@ -97,7 +98,7 @@ fn inventory_matches_implementations_and_schemas_compile() {
         .into_iter()
         .collect();
     assert_eq!(actual, declared);
-    assert_eq!(actual.len(), 36);
+    assert_eq!(actual.len(), 37);
     for retired in [
         "TaskCreate",
         "TaskGet",
@@ -222,6 +223,8 @@ fn schemas_accept_valid_calls_and_reject_incomplete_or_conflicting_calls() {
             json!({"action":"search_pages", "query":"needle"}),
             true,
         ),
+        ("WebSearch", json!({"query":"weather in Osaka"}), true),
+        ("WebSearch", json!({}), false),
         ("ModelCall", json!({"prompt":"classify"}), true),
         ("ModelCall", json!({}), false),
         (
