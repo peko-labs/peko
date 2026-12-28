@@ -18,6 +18,19 @@
 /// The reply that posts nothing.
 pub const NO_REPLY: &str = "NO_REPLY";
 
+/// Whether two messages say the same words. Punctuation, spacing, emoji and
+/// case do not count: a model that writes a line twice often changes a dash.
+pub(crate) fn same_words(a: &str, b: &str) -> bool {
+    fn words(text: &str) -> Vec<String> {
+        text.split(|c: char| !c.is_alphanumeric())
+            .filter(|word| !word.is_empty())
+            .map(str::to_lowercase)
+            .collect()
+    }
+    let (left, right) = (words(a), words(b));
+    a.trim() == b.trim() || (!left.is_empty() && left == right)
+}
+
 /// Longest reply the group guard drops. The posts it targets are two or
 /// three sentences; anything longer likely carries content.
 const GUARD_MAX_CHARS: usize = 300;
@@ -249,6 +262,25 @@ mod tests {
             assert_eq!(postable(reply, true), None, "{reply}");
             // In a direct message the guard does not apply.
             assert_eq!(postable(reply, false), Some(reply));
+        }
+    }
+
+    #[test]
+    fn the_same_words_are_the_same_message() {
+        // Seen live, 2026-12-29: only the hyphen changed.
+        assert!(same_words(
+            "Noted—the guest Wi-Fi network is called Momiji.",
+            "Noted—the guest Wi\u{2011}Fi network is called Momiji.",
+        ));
+        assert!(same_words("了解です。", "了解です"));
+        assert!(same_words("👍", "👍"));
+        for (a, b) in [
+            ("It is 1.5 km.", "It is 15 km."),
+            ("Done: 3 files.", "Done: 4 files."),
+            ("👍", "🎉"),
+            ("了解です", "了解しました"),
+        ] {
+            assert!(!same_words(a, b), "{a} / {b}");
         }
     }
 

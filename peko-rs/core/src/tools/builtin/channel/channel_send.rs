@@ -784,7 +784,8 @@ Result: `id` of the post, usable as `parent`; `delivery: queued` means the other
 /// What a post in the turn's own conversation says about the turn's final
 /// message: it is posted here too.
 const FINAL_POSTED_NOTE: &str =
-    "Posted. Your final message is posted here too, unless it is exactly NO_REPLY.";
+    "Posted: they have it. Your final message is posted here too, as one more message: write only \
+     what this one did not say, or exactly NO_REPLY.";
 /// ... it is posted nowhere (another peko started this group turn).
 const FINAL_UNPOSTED_NOTE: &str = "Posted. Your final message is not posted in this turn; \
      anything else the group should read goes out with ChannelSend.";

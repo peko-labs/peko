@@ -1119,7 +1119,7 @@ impl PeerChildTurns {
         // was about to do and then wrote the result as its final text
         // must not lose the result (2026-12-03 live run: four of four
         // group answers lost). Only a final text that repeats one of
-        // those posts word for word is dropped; a turn with nothing left
+        // those posts in the same words is dropped; a turn with nothing left
         // to say answers `NO_REPLY`.
         let said = outcome.final_text.trim();
         let from_here = crate::principal::channel_digest::posts_from_here(
@@ -1143,7 +1143,10 @@ impl PeerChildTurns {
             outcome.final_text = String::new();
             return Ok(outcome);
         }
-        if from_here.iter().any(|post| post.trim() == said) {
+        if from_here
+            .iter()
+            .any(|post| crate::principal::quiet_reply::same_words(post, said))
+        {
             tracing::info!(
                 session_id,
                 %id,
