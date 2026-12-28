@@ -539,6 +539,17 @@ impl AppState {
         out
     }
 
+    /// The face of a peko hosted here, as a phone draws it (`garden:fern`).
+    async fn hosted_avatar(&self, info: &peko_channel::ActorInfo) -> Option<String> {
+        if info.kind != "principal" {
+            return None;
+        }
+        let id = peko_subject::PrincipalId(info.local_id.clone()?);
+        let principal = self.principal_manager.get(id).await?;
+        let config = principal.config.read().await;
+        config.identity.avatar.clone()
+    }
+
     async fn verb_conversations(&self) -> Result<Value, String> {
         let store = self.store();
         let working = self.working_channels().await;
@@ -619,6 +630,7 @@ impl AppState {
                             "name": info.name,
                             "display_name": info.display_name,
                         });
+                        put(&mut row["peer"], "avatar", self.hosted_avatar(&info).await);
                     }
                 }
                 ConversationKind::Group => {
@@ -804,20 +816,23 @@ impl AppState {
         // Rename and transfer require a signed roster.
         let signed = group.signed;
         let manages = acting == "owner";
-        let members: Vec<Value> = people
-            .iter()
-            .map(|person| {
-                json!({
-                    "address": person.address,
-                    "kind": person.kind,
-                    "name": person.name,
-                    "display_name": person.display_name,
-                    "handle": person.handle,
-                    "you": person.you,
-                    "role": role_of(person),
-                })
-            })
-            .collect();
+        let mut members = Vec::with_capacity(people.len());
+        for person in &people {
+            let mut member = json!({
+                "address": person.address,
+                "kind": person.kind,
+                "name": person.name,
+                "display_name": person.display_name,
+                "handle": person.handle,
+                "you": person.you,
+                "role": role_of(person),
+            });
+            if let Ok(actor) = ActorRef::from_str(&person.address) {
+                let info = self.channel_port.actor_info(&actor).await;
+                put(&mut member, "avatar", self.hosted_avatar(&info).await);
+            }
+            members.push(member);
+        }
         Ok(json!({
             "channel": channel.as_str(),
             "name": name,
@@ -957,6 +972,7 @@ impl AppState {
             info.hub_id.as_ref().map(|id| format!("user:hub:{id}"))
         } else {
             put(&mut out, "display_name", info.display_name.clone());
+            put(&mut out, "avatar", self.hosted_avatar(&info).await);
             let hosted = match info.local_id.clone() {
                 Some(id) => {
                     self.principal_manager
@@ -3835,7 +3851,7 @@ mod tests {
                 identity: PrincipalIdentityConfig {
                     display_name: Some("Mochi".into()),
                     description: Some("Plans trips".into()),
-                    avatar: None,
+                    avatar: Some("garden:fern".into()),
                 },
                 intent: PrincipalIntentConfig::default(),
                 governance: PrincipalGovernanceConfig::default(),
@@ -3953,6 +3969,13 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(role(&info, &mochi), "member");
+        let faces: Vec<_> = info["members"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|m| m.get("avatar").and_then(Value::as_str))
+            .collect();
+        assert_eq!(faces.iter().flatten().collect::<Vec<_>>(), [&"garden:fern"]);
 
         // A rename and a hand-over are links on a signed roster; without
         // one the computer says so, and a phone is told in its words.
@@ -4106,6 +4129,21 @@ mod tests {
         assert_eq!(card["name"], "mochi");
         assert_eq!(card["display_name"], "Mochi");
         assert_eq!(card["description"], "Plans trips");
+        assert_eq!(card["avatar"], "garden:fern");
+        // Its chat shows the same face.
+        rig.app
+            .channel_port
+            .ensure_dm(&peko.id, &me(), "test")
+            .await
+            .unwrap();
+        let listed = rig.ask("conversations", json!({})).await.unwrap();
+        let row = listed["conversations"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| row["peer"]["address"] == address.as_str())
+            .unwrap_or_else(|| panic!("{listed}"));
+        assert_eq!(row["peer"]["avatar"], "garden:fern");
         assert_eq!(card["here"], true);
         assert_eq!(card["mine"], true);
         assert!(

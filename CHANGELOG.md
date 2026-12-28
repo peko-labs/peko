@@ -32,6 +32,8 @@ All notable changes to Peko.
 
 ### Fixed
 
+- **The phone app shows your peko's face.** Chats, groups and profiles showed its
+  first letter: the computer never said which face it has.
 - **A peko keeps what you told it that day.** Its nightly pass had to copy a long
   conversation id exactly, and one slip threw away every fact it had written
   down: an allergy, a birthday, a diet. An id with a slip in it now counts as
