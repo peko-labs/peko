@@ -43,17 +43,26 @@ pub fn render_quota_tripped_section() -> String {
 /// posted or reacted there. Models tend to write "I'll look that up" beside
 /// their first tool call and take it as said, so the person waited in
 /// silence; the role says to speak first, but it is far up the prompt.
+///
+/// Nothing on the second iteration: after one look-up a turn is mostly ready
+/// to answer, and told to call `ChannelSend` there it posted its answer and
+/// then ended with the same answer again.
 #[must_use]
-pub fn render_unheard_section(iteration: usize) -> &'static str {
-    if iteration <= 1 {
-        "Before any other tool, call `ChannelSend` in the same response: \
-         {\"react\": \"<one emoji>\", \"parent\": \"<id of the message above>\"} or \
-         {\"text\": \"<one short line>\"}. The person has heard nothing from you since they \
-         wrote, and text beside a tool call reaches no one. When you can answer without a tool, \
-         just answer: no `ChannelSend`."
-    } else {
-        "The person has still heard nothing from you: what you write beside a tool call is not \
-         sent. Unless you answer now, call `ChannelSend` together with your next calls."
+pub fn render_unheard_section(iteration: usize) -> Option<&'static str> {
+    match iteration {
+        0 | 1 => Some(
+            "Before any other tool, call `ChannelSend` in the same response: \
+             {\"react\": \"<one emoji>\", \"parent\": \"<id of the message above>\"} or \
+             {\"text\": \"<one short line>\"}. The person has heard nothing from you since they \
+             wrote, and text beside a tool call reaches no one. When you can answer without a tool, \
+             just answer: no `ChannelSend`.",
+        ),
+        2 => None,
+        _ => Some(
+            "The person has still heard nothing from you: what you write beside a tool call is not \
+             sent. When you can answer now, just answer: no `ChannelSend`. Otherwise call \
+             `ChannelSend` together with your next calls.",
+        ),
     }
 }
 
