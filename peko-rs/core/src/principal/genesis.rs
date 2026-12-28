@@ -317,7 +317,10 @@ pub fn genesis_brief(config: &PrincipalConfig) -> String {
     let mut brief = String::new();
     brief.push_str(
         "[genesis] You have just come into existence. \
-This is your first self-turn as a new peko, in your main session.\n\n",
+This is your first self-turn as a new peko, in your main session. It is private: \
+your owner is greeted in your direct conversation by a turn of its own, and may \
+already be talking with you there. Nothing in this turn is news to them, so write to \
+no one.\n\n",
     );
     brief.push_str(&format!("Peko: {display} (`{}`)\n", config.name));
     brief.push_str(&format!("Description: {description}\n"));
@@ -490,8 +493,8 @@ pub fn setup_job(
     Ok(job)
 }
 
-/// Job id of the one-shot welcome turn: once its first turns are done, a
-/// new peko says hello to its owner instead of waiting to be spoken to.
+/// Job id of the one-shot welcome turn: a new peko says hello to its
+/// owner instead of waiting to be spoken to.
 /// Seeded once per peko (see [`seed_welcome_job`]).
 pub const WELCOME_JOB_ID: &str = "welcome";
 
@@ -502,7 +505,7 @@ pub const WELCOME_JOB_ID: &str = "welcome";
 pub fn welcome_brief() -> String {
     use crate::principal::seed::SETUP_REPORT_PATH;
     format!(
-        "[welcome] You have finished setting yourself up, and your owner has not heard from you yet. This is your direct conversation with them, and your reply is posted there as your first message to them. If a setup step failed, `{SETUP_REPORT_PATH}` (if it exists) says which. Unless your definition or your role says otherwise: a short welcome of two to four sentences, as yourself and in plain words, saying who you are and what you are here for, with one simple next step they can take with you (or the one thing they need to do about a failed step), then one question: when they want to hear from you, a short brief at a time they name or only when something needs them; and nothing about your files, jobs, roles or this message. If a message from them follows this one, answer it instead of only saying hello."
+        "[welcome] You are new, and your owner has not heard from you yet. This is your direct conversation with them, and your reply is posted there as your first message to them. If a setup step failed, `{SETUP_REPORT_PATH}` (if it exists) says which. Unless your definition or your role says otherwise: a short welcome of two to four sentences, as yourself and in plain words, saying who you are and what you are here for, with one simple next step they can take with you (or the one thing they need to do about a failed step), then one question: when they want to hear from you, a short brief at a time they name or only when something needs them; and nothing about your files, jobs, roles or this message. If a message from them follows this one, answer it instead of only saying hello."
     )
 }
 
@@ -1022,11 +1025,12 @@ pub fn seed_default_roles(workspace: &std::path::Path) -> Result<Vec<&'static st
 const CURRENT_ROOT_SEED: &str = "f46e9ee76a7288c63055fd4682b44b1420543d358515e758f7e40ccf2e70e21f";
 #[cfg(test)]
 const CURRENT_CONVERSATION_SEED: &str =
-    "e0a45963069786fa29b5121c920a8a94ff69ce5504781fc36969e41fadb067c7";
+    "288139008d6b1c67895180de075e39a4e3b4d56444465e53b9b0d24d2fa70f6c";
 #[cfg(test)]
-const CURRENT_GROUP_SEED: &str = "72a20a6fc3415014c03f41ebfbc8201ae302814ee22b20bfe121e484886a52de";
+const CURRENT_GROUP_SEED: &str = "1717986508f49b01ea7df88804f2d4d7e3ad21123cd7a5fd766fae4b3a08e74c";
 /// Earlier `group` seeds (see [`PREVIOUS_ROOT_SEEDS`]).
 const PREVIOUS_GROUP_SEEDS: &[&str] = &[
+    "72a20a6fc3415014c03f41ebfbc8201ae302814ee22b20bfe121e484886a52de",
     "5a38093cb0bf6efe5fd4096e63832372f322a6de49f91261cd1e2b4f48be7146",
     "2905dc0b3314ff1163959a898cbca18aed66ad4ec7b192ea03f3e4d79e1978a2",
     "d26afd1fefb518e6eb5e88e2370df7509a802333d37b70fa47428a2023133290",
@@ -1037,9 +1041,10 @@ const PREVIOUS_GROUP_SEEDS: &[&str] = &[
     "90d5b5a0f56104b818099f03878cb2181dfc58c2c1d4834652432561f8d90073",
 ];
 #[cfg(test)]
-const CURRENT_CHAIR_SEED: &str = "095e6d93ec27f045d1ec24504d8ab25dbe35ee312ecd3f4c695a0576f449d243";
+const CURRENT_CHAIR_SEED: &str = "2e7c3b28d918628283f44cb45cbf6d77019f1ddc5acf0ad1b4e706b57be5a58d";
 /// Earlier `chair` seeds (see [`PREVIOUS_ROOT_SEEDS`]).
 const PREVIOUS_CHAIR_SEEDS: &[&str] = &[
+    "095e6d93ec27f045d1ec24504d8ab25dbe35ee312ecd3f4c695a0576f449d243",
     "0aca15aed4869e129e1852a5f80ca12c4fe90ef7f51a117451fc9bdcb2f92782",
     "5f0a525af13a8788266009fcbfdf748a218eb4a275df535f09c3645224c6c031",
     "85509ce469ef60b82113900e114774e512c988e349a2bf93ebf23618647aa065",
@@ -1086,6 +1091,7 @@ const PREVIOUS_ROOT_SEEDS: &[&str] = &[
     "f9521c330b366a6346d1bb7f7dbcd5a1dc0fdd4fd532800d796553ab9cd89f1e",
 ];
 const PREVIOUS_CONVERSATION_SEEDS: &[&str] = &[
+    "e0a45963069786fa29b5121c920a8a94ff69ce5504781fc36969e41fadb067c7",
     "69140ccb8f57d7bf467f27b4c4863010891b5c2b140e9f5589647d40012d3798",
     "90ad12fe8e8a9290e392f68b3c264b147132a52596cab125a153bd5b12d6c4b9",
     "c1e6f0a315cf04603f2eaaa377488451d76294dd177464cf2b8e1234e3b44460",
@@ -1817,6 +1823,18 @@ pub async fn seed_boot_defaults(
             report.genesis_seeded.push(name.clone());
         }
 
+        // The hello comes first: the owner may be looking at an empty
+        // conversation while genesis runs. It waits for bootstrap commands,
+        // which may set up the model, and for setup steps, of which it
+        // reports a failed one; the cron engine seeds it after those.
+        if config_snapshot.bootstrap.is_none() && first_turns_end_with_genesis(&config_snapshot) {
+            match seed_welcome_job(&schedule_path, &config_snapshot, Utc::now()) {
+                Ok(true) => tracing::info!("genesis: scheduled the welcome of '{name}'"),
+                Ok(false) => {}
+                Err(e) => tracing::warn!("genesis: welcome not scheduled for '{name}': {e:#}"),
+            }
+        }
+
         if state != BootState::GenesisPending {
             manager
                 .persist_boot_state(&name, BootState::GenesisPending)
@@ -1995,6 +2013,14 @@ mod tests {
         assert!(has_recurring_trunk_send(std::slice::from_ref(&job)));
         job.origin_session = None;
         assert!(has_recurring_trunk_send(&[job]));
+    }
+
+    /// The first turn runs beside the owner's conversation: it says that it
+    /// is private.
+    #[test]
+    fn genesis_brief_keeps_the_first_turn_private() {
+        let brief = genesis_brief(&bare_config());
+        assert!(brief.contains("write to no one"), "{brief}");
     }
 
     /// The welcome asks when the owner wants to hear from the peko, their
@@ -2991,11 +3017,15 @@ mod tests {
             "got: {persisted}"
         );
 
-        // All four jobs on disk; the keepalive counts as a heartbeat.
+        // All five jobs on disk; the keepalive counts as a heartbeat.
         let scheduler =
             peko_cron::CronScheduler::new(path_resolver.cron_schedule("seedling")).unwrap();
         let jobs = scheduler.list_jobs(true).unwrap();
-        assert_eq!(jobs.len(), 4, "genesis + keepalive + memory + round");
+        assert_eq!(
+            jobs.len(),
+            5,
+            "genesis + welcome + keepalive + memory + round"
+        );
         assert!(has_recurring_trunk_send(&jobs));
 
         // Second pass: nothing to do.
@@ -3004,7 +3034,7 @@ mod tests {
             .expect("second seed pass");
         assert!(report2.is_empty(), "idempotent: {report2}");
         let jobs2 = scheduler.list_jobs(true).unwrap();
-        assert_eq!(jobs2.len(), 4, "no duplicate jobs");
+        assert_eq!(jobs2.len(), 5, "no duplicate jobs");
 
         // A missing one-shot without success evidence must be restored
         // even after the principal has entered genesis_pending.
@@ -3100,8 +3130,8 @@ mod tests {
             .collect();
         assert_eq!(
             left,
-            [ROUND_JOB_ID, MEMORY_JOB_ID],
-            "only the memory job and the round remain"
+            [WELCOME_JOB_ID, ROUND_JOB_ID, MEMORY_JOB_ID],
+            "the welcome has not run yet; the memory job and the round remain"
         );
         assert!(seed_boot_defaults(&manager, &path_resolver)
             .await

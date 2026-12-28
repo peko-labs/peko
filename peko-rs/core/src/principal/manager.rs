@@ -1376,7 +1376,8 @@ impl PrincipalManager {
         // hand, or by the principal's own file tools): the write below
         // persists the whole config, and would otherwise put back the
         // old values (a `quota set` reverted a changed model).
-        principal.reload_config_if_changed().await;
+        let mut seen = principal.config_file_stamp.lock().await;
+        principal.reload_config_locked(&mut seen).await;
 
         // Apply the update under the write lock, then snapshot and release
         // the lock before touching disk so config readers are not blocked
@@ -1390,11 +1391,8 @@ impl PrincipalManager {
         principal.mcp.set_model(snapshot.preferred_model_id.clone());
         self.persist_config(&principal.workspace_path, &snapshot)
             .await?;
-        principal.tell_display_name_change(
-            &snapshot.name,
-            before.as_deref(),
-            snapshot.identity.display_name.as_deref(),
-        );
+        drop(seen);
+        principal.tell_display_name_change(&snapshot, before.as_deref());
         // ADR-134: `[mine]` and `@everyone` follow the owner.
         crate::security::owners::register(&principal.id.0, &snapshot.owner);
         if let Some(port) = self.channel_port() {
@@ -1425,6 +1423,7 @@ impl PrincipalManager {
         )
         .await
         .map_err(|error| PrincipalManagerError::Config(error.to_string()))?;
+        let _seen = principal.config_file_stamp.lock().await;
         let mut config = principal.config.write().await;
         let mut current: PrincipalConfig = toml::from_str(&tokio::fs::read_to_string(&path).await?)
             .map_err(|error| PrincipalManagerError::Config(error.to_string()))?;
@@ -3684,6 +3683,61 @@ mod tests {
             .collect::<String>();
         assert!(journal.contains("Name changed: from `stressy` to `Stressy Bot`."));
         assert!(journal.contains("Name changed: from `Stressy Bot` to `Calm Bot`."));
+    }
+
+    /// Turns read `peko.toml` again while the owner changes it: every change
+    /// is kept. A peko created as "Pal" went by "pal" (2026-12-28).
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    #[serial_test::serial]
+    async fn a_reload_during_an_update_does_not_undo_it() {
+        let (_temp, manager, _adapter, _id) = setup().await;
+        let principal = manager.get_by_name("stressy").await.unwrap();
+        let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let readers: Vec<_> = (0..3)
+            .map(|_| {
+                let (principal, stop) = (Arc::clone(&principal), Arc::clone(&stop));
+                tokio::spawn(async move {
+                    while !stop.load(std::sync::atomic::Ordering::Relaxed) {
+                        principal.reload_config_if_changed().await;
+                        tokio::task::yield_now().await;
+                    }
+                })
+            })
+            .collect();
+        for n in 0..200 {
+            let name = format!("Name {n}");
+            let set = name.clone();
+            manager
+                .update_config("stressy", move |config| {
+                    config.identity.display_name = Some(set);
+                })
+                .await
+                .unwrap();
+            assert_eq!(principal.display_name().await.as_ref(), Some(&name));
+        }
+        stop.store(true, std::sync::atomic::Ordering::Relaxed);
+        for reader in readers {
+            reader.await.unwrap();
+        }
+        assert_eq!(principal.display_name().await.as_deref(), Some("Name 199"));
+    }
+
+    /// The name set right after a peko is made is its first one, not a new
+    /// one: nothing is told or written down.
+    #[tokio::test(flavor = "multi_thread")]
+    #[serial_test::serial]
+    async fn a_name_given_at_birth_is_no_name_change() {
+        let (_temp, manager, _adapter, _id) = setup().await;
+        let layout = manager.path_resolver.principal_layout("stressy");
+        manager
+            .update_config("stressy", |config| {
+                config.boot_state = Some(crate::principal::config::BootState::GenesisPending);
+                config.identity.display_name = Some("Stressy Bot".into());
+            })
+            .await
+            .unwrap();
+        let names = crate::principal::former_names::FormerNames::load(&layout.local.root);
+        assert!(names.display.is_empty());
     }
 
     /// A turn still running when its peko is removed charges its meter

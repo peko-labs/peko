@@ -1474,7 +1474,8 @@ impl CronEngine {
                     if status == "success" && !bootstrap_finished {
                         let config = principal.config.read().await.clone();
                         // Issue #777: with no setup steps, the first
-                        // turns end here, and the peko says hello.
+                        // turns end here. A peko that had bootstrap
+                        // commands says hello now; any other already did.
                         if crate::principal::genesis::first_turns_end_with_genesis(&config) {
                             self.seed_welcome(&name, &config);
                         }
@@ -4044,12 +4045,12 @@ pub(crate) mod tests {
         assert!(!crate::principal::bootstrap::state_path(&local_of(&principal)).exists());
     }
 
-    /// Issue #777: a new peko with no setup steps says hello once its
-    /// first turn is done, in its owner's direct conversation, which it
+    /// Issue #777: a new peko with no setup steps says hello at once, not
+    /// after its first turn, in its owner's direct conversation, which it
     /// opens though the owner has not written yet.
     #[tokio::test(flavor = "multi_thread")]
     #[serial_test::serial]
-    async fn a_new_peko_welcomes_its_owner_once_its_first_turns_are_done() {
+    async fn a_new_peko_welcomes_its_owner_before_its_first_turn() {
         use crate::principal::genesis::{GENESIS_JOB_ID, SETUP_JOB_ID, WELCOME_JOB_ID};
         use peko_channel::ChannelPort;
         const WELCOME: &str = "Hi! I'm ada. Tell me what to look into first.";
@@ -4099,16 +4100,10 @@ pub(crate) mod tests {
             .await
             .unwrap();
         let scheduler = CronScheduler::new(paths.cron_schedule("ada")).unwrap();
-        assert!(scheduler.get_job(WELCOME_JOB_ID).unwrap().is_none());
-
-        adapter.queue_text("Organized.");
-        let genesis = scheduler.get_job(GENESIS_JOB_ID).unwrap().unwrap();
-        engine.execute_job(genesis).await.unwrap();
-        assert!(scheduler.get_job(SETUP_JOB_ID).unwrap().is_none());
         let welcome = scheduler
             .get_job(WELCOME_JOB_ID)
             .unwrap()
-            .expect("no setup steps: the first turns end with genesis");
+            .expect("no setup steps: nothing to wait for");
 
         adapter.queue_text(WELCOME);
         engine.execute_job(welcome).await.unwrap();
@@ -4134,7 +4129,13 @@ pub(crate) mod tests {
             "{posts:?}"
         );
 
-        // Once: a later boot or setup run schedules no second welcome.
+        // Once: neither the first turn's end nor a later boot or setup run
+        // schedules a second welcome.
+        adapter.queue_text("Organized.");
+        let genesis = scheduler.get_job(GENESIS_JOB_ID).unwrap().unwrap();
+        engine.execute_job(genesis).await.unwrap();
+        assert!(scheduler.get_job(SETUP_JOB_ID).unwrap().is_none());
+        assert!(scheduler.get_job(WELCOME_JOB_ID).unwrap().is_none());
         crate::principal::genesis::seed_boot_defaults(&manager, &paths)
             .await
             .unwrap();

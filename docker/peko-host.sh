@@ -42,7 +42,6 @@ WINDOW="${PEKO_MODEL_WINDOW:-100000}"
 # The peko stops itself here and says so. The key's own limit, a little
 # higher, is the one a shell command cannot get around.
 BUDGET_USD="${PEKO_BUDGET_USD:-4.50}"
-HELLO="${PEKO_HELLO:-Hello!}"
 
 # Who runs this server and the day the pekos on it stop: a person reads both
 # in the app before they join. They have KEEP_DAYS after that to ask for a
@@ -379,18 +378,9 @@ finish() {
         docker exec "peko-$name" peko signin \
             || die "not signed in. Try again with: peko-host code $name"
     fi
+    # A new peko writes to its owner first, which puts it in their app.
     create_peko "$name" "$name"
-    local peko
-    peko="$(peko_of "$name")"
-    set_budget "$name" "$peko"
-    # The app lists conversations and cannot start the first one with a peko,
-    # so start it here, as its owner. This also shows that the key works.
-    if [ ! -f "$ROOT/people/$name/greeted" ]; then
-        say "Saying hello, so the peko shows in $name's app"
-        docker exec "peko-$name" peko send "$peko" "$HELLO" --wait \
-            || die "the peko did not answer. Check the key and its credit, then: peko-host code $name"
-        touch "$ROOT/people/$name/greeted"
-    fi
+    set_budget "$name" "$(peko_of "$name")"
     local shown
     shown="$(docker exec "peko-$name" peko --json device add)" || die "could not make a phone code"
     cat <<DONE
@@ -491,13 +481,8 @@ welcome() {
     create_peko "$name" "$handle" "$peko_name" >/dev/null || return 1
     handle="$(peko_of "$name")"
     set_budget "$name" "$handle" || return 1
+    # The peko writes to its owner first, while they join.
     if [ "$role" = join ]; then offer "$name" || return 1; fi
-    # The app lists conversations and cannot start the first one with a
-    # peko, so start it here, as its owner. The answer comes while they join.
-    if [ ! -f "$ROOT/people/$name/greeted" ]; then
-        docker exec -d "peko-$name" peko send "$handle" "$HELLO" || return 1
-        touch "$ROOT/people/$name/greeted"
-    fi
 }
 
 # Hold the code so the person's phone can join: ten minutes, or longer
