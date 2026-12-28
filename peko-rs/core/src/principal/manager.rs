@@ -5248,6 +5248,17 @@ mod tests {
             searched.contains("green tea") && !searched.contains("weather"),
             "{searched}"
         );
+        let miscopied = format!("{}{}#{tea_id}", &dm.0[..40], &dm.0[46..]);
+        assert_eq!(
+            crate::principal::policy_gate::source_excerpt(
+                &principal,
+                Some(&port),
+                &miscopied,
+                claim
+            )
+            .await,
+            cited
+        );
         assert!(crate::principal::policy_gate::source_excerpt(
             &principal,
             Some(&port),
@@ -5612,6 +5623,18 @@ mod tests {
             class(their_dm.clone()).await,
             SourceClass::Other(_)
         ));
+        // A miscopied id names the channel that starts the same way, and
+        // that channel's own class; one that starts like none is unknown.
+        let miscopied = |dm: &str| format!("{}{}#2", &dm[..40], &dm[46..]);
+        assert_eq!(class(miscopied(&my_dm)).await, SourceClass::Owner);
+        assert!(matches!(
+            class(miscopied(&their_dm)).await,
+            SourceClass::Other(peko_tools_core::Compartment::Conversation { channel }) if channel == their_dm
+        ));
+        assert_eq!(
+            class(format!("dm_{}", &my_dm[10..])).await,
+            SourceClass::Unknown
+        );
         for unknown in [
             "/no-such-session",
             "chan_nope",
