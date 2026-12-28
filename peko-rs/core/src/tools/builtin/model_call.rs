@@ -560,7 +560,7 @@ fn usage_json(usage: &TokenUsage) -> Value {
 /// spellings (`input_tokens` / `prompt_tokens` / `input`,
 /// `output_tokens` / `completion_tokens` / `output`); returns `None`
 /// when the response carries no `usage` block at all.
-pub(super) fn parse_judgment_usage(raw: Option<&Value>) -> Option<TokenUsage> {
+fn parse_judgment_usage(raw: Option<&Value>) -> Option<TokenUsage> {
     let usage = raw?;
     let pick = |keys: &[&str]| {
         keys.iter()

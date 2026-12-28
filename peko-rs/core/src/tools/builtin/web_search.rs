@@ -18,28 +18,18 @@ use std::time::Duration;
 
 use anyhow::{anyhow, bail, Context as _};
 use async_trait::async_trait;
-use peko_message::TokenUsage;
-use peko_providers::catalog::{ApiFormat, ModelConfig};
-use peko_providers::resolver::LlmResolver;
 use peko_quota::UsageAttribution;
 use peko_tools_core::{neutralize_runtime_tags, Tool, ToolContext, ToolError};
-use secrecy::ExposeSecret;
 use serde_json::{json, Value};
 
-use super::model_call::{
-    charge_meter, parse_judgment_usage, refuse_if_exhausted, resolve_caller, resolve_model,
-};
+use super::model_call::{charge_meter, refuse_if_exhausted, resolve_caller, resolve_model};
 use crate::principal::manager::PrincipalManager;
 
 /// The tool's wire name.
 pub const WEB_SEARCH_TOOL_NAME: &str = "WebSearch";
 
-const TIMEOUT: Duration = Duration::from_secs(120);
-/// Searches one call may make.
-const MAX_SEARCHES: u32 = 4;
-const MAX_OUTPUT_TOKENS: u32 = 4_000;
+const TIMEOUT: Duration = Duration::from_mins(2);
 const MAX_QUERY_CHARS: usize = 2_000;
-const MAX_SOURCES: usize = 12;
 /// What Anthropic and OpenAI both charge for a search made with an API key
 /// ($10 per 1,000), beside the tokens. A ChatGPT plan includes it.
 const USD_PER_SEARCH: f64 = 0.01;
@@ -47,19 +37,13 @@ const USD_PER_SEARCH: f64 = 0.01;
 /// `WebSearch` builtin.
 pub struct WebSearchTool {
     principals: Weak<PrincipalManager>,
-    http: reqwest::Client,
 }
 
 impl WebSearchTool {
     /// Construct with a weak handle to the daemon's principal manager.
     #[must_use]
     pub fn new(principals: Weak<PrincipalManager>) -> Self {
-        let http = reqwest::Client::builder()
-            .timeout(TIMEOUT)
-            .user_agent(peko_providers::chatgpt::USER_AGENT)
-            .build()
-            .unwrap_or_else(|_| reqwest::Client::new());
-        Self { principals, http }
+        Self { principals }
     }
 }
 
@@ -67,35 +51,6 @@ impl std::fmt::Debug for WebSearchTool {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("WebSearchTool").finish_non_exhaustive()
     }
-}
-
-/// What a search came back with.
-#[derive(Debug, Default, PartialEq)]
-struct Found {
-    answer: String,
-    /// `(title, url)`, the pages the answer cites first.
-    sources: Vec<(String, String)>,
-    searches: u64,
-}
-
-impl Found {
-    fn add_source(&mut self, item: &Value) {
-        let Some(url) = item.get("url").and_then(Value::as_str) else {
-            return;
-        };
-        let title = item.get("title").and_then(Value::as_str).unwrap_or(url);
-        if self.sources.len() < MAX_SOURCES && !self.sources.iter().any(|(_, u)| u == url) {
-            self.sources.push((title.to_string(), url.to_string()));
-        }
-    }
-}
-
-fn array<'a>(value: &'a Value, key: &str) -> impl Iterator<Item = &'a Value> {
-    value
-        .get(key)
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
 }
 
 fn question(
@@ -113,166 +68,6 @@ fn question(
          names, dates, prices, places. Say so when the pages disagree or do not settle it. Do not \
          ask anything back."
     )
-}
-
-/// The request of `format`: its path under the base URL, and its body.
-fn request(
-    format: ApiFormat,
-    model: &str,
-    question: &str,
-    zone: Option<chrono_tz::Tz>,
-) -> Option<(&'static str, Value)> {
-    let place = zone.map(|zone| json!({"type": "approximate", "timezone": zone.name()}));
-    let mut tool = match format {
-        ApiFormat::AnthropicMessages => json!({
-            "type": "web_search_20250305", "name": "web_search", "max_uses": MAX_SEARCHES,
-        }),
-        ApiFormat::OpenAiResponses => json!({"type": "web_search"}),
-        ApiFormat::OpenaiCompletions => return None,
-    };
-    if let Some(place) = place {
-        tool["user_location"] = place;
-    }
-    Some(match format {
-        ApiFormat::AnthropicMessages => (
-            "/v1/messages",
-            json!({
-                "model": model,
-                "max_tokens": MAX_OUTPUT_TOKENS,
-                "messages": [{"role": "user", "content": question}],
-                "tools": [tool],
-            }),
-        ),
-        _ => (
-            "/responses",
-            json!({
-                "model": model,
-                "max_output_tokens": MAX_OUTPUT_TOKENS,
-                "max_tool_calls": MAX_SEARCHES,
-                "input": question,
-                "tools": [tool],
-                "tool_choice": "required",
-                "store": false,
-            }),
-        ),
-    })
-}
-
-/// Read a Messages API reply: text blocks, their citations, and the results
-/// of each search.
-fn read_anthropic(reply: &Value) -> Found {
-    let mut found = Found::default();
-    for block in array(reply, "content") {
-        if block["type"] == "text" {
-            found
-                .answer
-                .push_str(block["text"].as_str().unwrap_or_default());
-            for citation in array(block, "citations") {
-                found.add_source(citation);
-            }
-        }
-    }
-    for block in array(reply, "content") {
-        // A failed search has an error object where the results would be.
-        if block["type"] == "web_search_tool_result" && block["content"].is_array() {
-            found.searches += 1;
-            for result in array(block, "content") {
-                found.add_source(result);
-            }
-        }
-    }
-    found
-}
-
-/// Read a Responses API reply: the message's text and URL citations.
-fn read_openai(reply: &Value) -> Found {
-    let mut found = Found::default();
-    for item in array(reply, "output") {
-        match item["type"].as_str() {
-            Some("web_search_call") if item["action"]["type"] != "open_page" => {
-                found.searches += 1;
-            }
-            Some("message") => {
-                for part in array(item, "content") {
-                    found
-                        .answer
-                        .push_str(part["text"].as_str().unwrap_or_default());
-                    for note in array(part, "annotations") {
-                        found.add_source(note);
-                    }
-                }
-            }
-            _ => {}
-        }
-    }
-    found
-}
-
-impl WebSearchTool {
-    /// Ask the provider of `config`. Returns what it found, the tokens it
-    /// used and its price for the searches.
-    async fn ask(
-        &self,
-        resolver: &LlmResolver,
-        config: &ModelConfig,
-        path: &str,
-        body: &Value,
-    ) -> anyhow::Result<(Found, TokenUsage, f64)> {
-        let plan = resolver.token_source(config);
-        let key = match &plan {
-            Some(source) => source.token().await.map_err(|e| anyhow!("{e}"))?,
-            None => resolver.resolve_api_key(config).with_context(|| {
-                format!("WebSearch: no credential available for '{}'", config.id)
-            })?,
-        };
-        let anthropic = config.api_format == ApiFormat::AnthropicMessages;
-        let base = if anthropic {
-            peko_providers::adapters::anthropic::normalize_base_url(&config.base_url)
-        } else {
-            config.base_url.trim_end_matches('/').to_string()
-        };
-        let mut request = self.http.post(format!("{base}{path}")).json(body);
-        request = if anthropic {
-            request
-                .header("x-api-key", key.expose_secret())
-                .header("anthropic-version", "2023-06-01")
-        } else {
-            request.bearer_auth(key.expose_secret())
-        };
-        for (name, value) in &config.headers {
-            request = request.header(name, value);
-        }
-        let response = request.send().await.map_err(|e| {
-            anyhow!(
-                "WebSearch: the search did not finish ({}). It may work later.",
-                e.without_url()
-            )
-        })?;
-        let status = response.status();
-        let text = response.text().await.unwrap_or_default();
-        if !status.is_success() {
-            let excerpt: String = text.chars().take(400).collect();
-            bail!(
-                "WebSearch: the provider of model '{}' refused the search (HTTP {status}): {}",
-                config.id,
-                neutralize_runtime_tags(&excerpt)
-            );
-        }
-        let reply: Value = serde_json::from_str(&text)
-            .context("WebSearch: the provider's answer could not be read")?;
-        let found = if anthropic {
-            read_anthropic(&reply)
-        } else {
-            read_openai(&reply)
-        };
-        let usage = parse_judgment_usage(reply.get("usage")).unwrap_or_default();
-        let price = if plan.is_some() {
-            0.0
-        } else {
-            USD_PER_SEARCH * found.searches as f64
-        };
-        Ok((found, usage, price))
-    }
 }
 
 #[async_trait]
@@ -341,30 +136,38 @@ impl Tool for WebSearchTool {
         let zone = ctx
             .acting_for
             .as_ref()
-            .and_then(|stamp| crate::principal::owner_place::time_zone(stamp));
+            .and_then(crate::principal::owner_place::time_zone);
         let question = question(query, chrono::Utc::now(), zone);
-        let Some((path, body)) = request(config.api_format, &choice.model_id, &question, zone)
-        else {
+        let meter = std::sync::Arc::clone(&principal.quota_meter);
+        refuse_if_exhausted(&meter)?;
+        let provider = resolver
+            .build_provider(config)
+            .await
+            .with_context(|| format!("WebSearch: model '{}' is not ready to use", config.id))?;
+        let asked = provider.web_search(&choice.model_id, &question, zone.map(|zone| zone.name()));
+        let found = tokio::time::timeout(TIMEOUT, asked)
+            .await
+            .map_err(|_| anyhow!("WebSearch: the search took too long. It may work later."))?
+            .context("WebSearch: the search failed")?;
+        let Some(found) = found else {
             bail!(
                 "WebSearch is not available with your model '{}': it needs one from Anthropic or \
                  OpenAI's Responses API. `Fetch` reads a page whose address you know.",
                 config.id
             );
         };
-        let meter = std::sync::Arc::clone(&principal.quota_meter);
-        refuse_if_exhausted(&meter)?;
-
+        // A plan sign-in includes its searches.
+        let fee = if resolver.token_source(config).is_some() {
+            0.0
+        } else {
+            USD_PER_SEARCH * found.searches as f64
+        };
         let acting_for = ctx
             .acting_for
             .as_ref()
             .and_then(|stamp| serde_json::to_value(stamp).ok())
             .map(std::sync::Arc::new);
-        let found = UsageAttribution::with(acting_for, async {
-            let (found, usage, price) = self.ask(&resolver, config, path, &body).await?;
-            charge_meter(&meter, config, &usage, price).await;
-            anyhow::Ok(found)
-        })
-        .await?;
+        UsageAttribution::with(acting_for, charge_meter(&meter, config, &found.usage, fee)).await;
         if found.searches == 0 || found.answer.trim().is_empty() {
             bail!("WebSearch: no search was made for this question, so there is no answer from the web. Ask it more plainly, once.");
         }
@@ -385,50 +188,7 @@ impl Tool for WebSearchTool {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn reads_an_anthropic_reply() {
-        let found = read_anthropic(&json!({"content": [
-            {"type": "text", "text": "Let me look. "},
-            {"type": "server_tool_use", "id": "s1", "name": "web_search", "input": {"query": "q"}},
-            {"type": "web_search_tool_result", "tool_use_id": "s1", "content": [
-                {"type": "web_search_result", "url": "https://a.example/1", "title": "A",
-                 "encrypted_content": "x"},
-                {"type": "web_search_result", "url": "https://b.example/2", "title": "B",
-                 "encrypted_content": "y"}]},
-            {"type": "web_search_tool_result", "tool_use_id": "s2",
-             "content": {"type": "web_search_tool_result_error", "error_code": "unavailable"}},
-            {"type": "text", "text": "It opens at 9.", "citations": [
-                {"type": "web_search_result_location", "url": "https://b.example/2",
-                 "title": "B", "cited_text": "9"}]}
-        ]}));
-        assert_eq!(found.answer, "Let me look. It opens at 9.");
-        assert_eq!(found.searches, 1);
-        let urls: Vec<_> = found.sources.iter().map(|(_, u)| u.as_str()).collect();
-        assert_eq!(urls, ["https://b.example/2", "https://a.example/1"]);
-    }
-
-    #[test]
-    fn reads_an_openai_reply() {
-        let found = read_openai(&json!({"output": [
-            {"type": "reasoning", "summary": []},
-            {"type": "web_search_call", "status": "completed",
-             "action": {"type": "search", "query": "q"}},
-            {"type": "web_search_call", "status": "completed",
-             "action": {"type": "open_page", "url": "https://a.example/1"}},
-            {"type": "message", "content": [{"type": "output_text", "text": "It opens at 9.",
-             "annotations": [{"type": "url_citation", "url": "https://a.example/1", "title": "A",
-                              "start_index": 0, "end_index": 5},
-                             {"type": "url_citation", "url": "https://a.example/1", "title": "A",
-                              "start_index": 6, "end_index": 9}]}]}
-        ]}));
-        assert_eq!(found.answer, "It opens at 9.");
-        assert_eq!(found.searches, 1);
-        assert_eq!(
-            found.sources,
-            [("A".to_string(), "https://a.example/1".to_string())]
-        );
-    }
+    use peko_providers::catalog::ApiFormat;
 
     /// The whole call: the model's own key, one charge for the tokens and one
     /// for the search; a reply without a search is no answer.
@@ -499,20 +259,9 @@ mod tests {
     }
 
     #[test]
-    fn asks_the_provider_with_its_own_search_and_the_owners_day() {
+    fn the_question_carries_the_owners_day() {
         let now = "2026-12-28T20:00:00Z".parse().unwrap();
-        let tokyo = Some(chrono_tz::Asia::Tokyo);
-        let asked = question("When does it open?", now, tokyo);
+        let asked = question("When does it open?", now, Some(chrono_tz::Asia::Tokyo));
         assert!(asked.contains("Tuesday 29 December 2026"), "{asked}");
-
-        let (path, body) = request(ApiFormat::AnthropicMessages, "m", &asked, tokyo).unwrap();
-        assert_eq!(path, "/v1/messages");
-        assert_eq!(body["tools"][0]["type"], "web_search_20250305");
-        assert_eq!(body["tools"][0]["user_location"]["timezone"], "Asia/Tokyo");
-        let (path, body) = request(ApiFormat::OpenAiResponses, "m", &asked, None).unwrap();
-        assert_eq!(path, "/responses");
-        assert_eq!(body["tools"], json!([{"type": "web_search"}]));
-        assert_eq!(body["store"], false);
-        assert!(request(ApiFormat::OpenaiCompletions, "m", &asked, None).is_none());
     }
 }

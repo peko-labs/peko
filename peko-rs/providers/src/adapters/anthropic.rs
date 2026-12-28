@@ -87,8 +87,7 @@ impl Default for AnthropicAdapter {
 
 /// An Anthropic Messages base URL without trailing slashes and without a
 /// trailing `/v1` or `/v1/messages` — the parts the adapter adds itself.
-#[must_use]
-pub fn normalize_base_url(url: &str) -> String {
+fn normalize_base_url(url: &str) -> String {
     let mut url = url.trim().trim_end_matches('/');
     for suffix in ["/messages", "/v1"] {
         if let Some(rest) = url.strip_suffix(suffix) {
