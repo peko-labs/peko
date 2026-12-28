@@ -589,13 +589,10 @@ impl PolicyGate for PrincipalPolicyGate {
             let Some(port) = &channels else {
                 return SourceClass::Unknown;
             };
-            let id = peko_channel::ChannelId(channel.to_string());
-            if port.list_members(&id).await.is_err() {
+            let Some(id) = cited_channel(&principal.id, &**port, channel).await else {
                 return SourceClass::Unknown;
-            }
-            Compartment::Conversation {
-                channel: channel.to_string(),
-            }
+            };
+            Compartment::Conversation { channel: id.0 }
         } else {
             let Some((id, metas)) = resolve_session(&principal, source).await else {
                 return SourceClass::Unknown;
@@ -885,6 +882,34 @@ pub(crate) async fn source_excerpt(
     best_excerpts(claim, &passages, EXCERPT_BYTES_PER_SOURCE)
 }
 
+/// The channel a source names. A DM's id is 67 characters, and a model that
+/// copies one can drop a few from the middle, so an unknown DM id stands for
+/// the one channel of this peko's that starts the same way. The caller
+/// classifies the channel found, never the text cited.
+async fn cited_channel(
+    principal: &PrincipalId,
+    port: &dyn peko_channel::ChannelPort,
+    cited: &str,
+) -> Option<peko_channel::ChannelId> {
+    /// `dm_` and enough of its hash to name one channel.
+    const START: usize = 16;
+    let exact = peko_channel::ChannelId(cited.to_string());
+    if port.list_members(&exact).await.is_ok() {
+        return Some(exact);
+    }
+    let start = cited
+        .get(..START)
+        .filter(|start| start.starts_with("dm_"))?;
+    let mut alike = port
+        .list_for_principal(principal)
+        .await
+        .ok()?
+        .into_iter()
+        .filter(|id| id.0.starts_with(start));
+    let found = alike.next()?;
+    alike.next().is_none().then_some(found)
+}
+
 /// [`source_excerpt`] for a channel: `event` and the two posts on either
 /// side, else the posts sharing the most words with `claim`, the
 /// owner's first. Posts are labelled `[<event>] <author>`, the owner's
@@ -900,7 +925,7 @@ async fn channel_excerpt(
         best_excerpts, clip, Passage, EXCERPT_BYTES_PER_SOURCE, PASSAGE_BYTES,
     };
     let port = channels?;
-    let id = peko_channel::ChannelId(channel.to_string());
+    let id = cited_channel(&principal.id, &**port, channel).await?;
     let events = port
         .peek_with_ids(&id, &peko_channel::Checkpoint::default())
         .await
