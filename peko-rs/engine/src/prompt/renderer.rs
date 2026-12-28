@@ -375,7 +375,7 @@ impl PromptRenderer {
         }
         if ctx.unheard {
             let iteration = ctx.iteration_budget.map_or(1, |b| b.iteration);
-            sections.push(render_unheard_section(iteration).to_string());
+            sections.extend(render_unheard_section(iteration).map(str::to_string));
         }
 
         // Event-edged sections: the loop sets these fields only on the
@@ -1845,9 +1845,10 @@ mod tests {
         assert!(ctx.answers_a_person());
 
         for (iteration, unheard, expected) in [
-            (1, true, Some("Before any other tool, call `ChannelSend`")),
-            (2, true, Some("has still heard nothing from you")),
-            (3, false, None),
+            (1, true, Some("before any other tool, call `ChannelSend`")),
+            (2, true, None),
+            (3, true, Some("has still heard nothing from you")),
+            (4, false, None),
         ] {
             ctx.iteration_budget = Some(IterationBudgetState { iteration });
             ctx.unheard = unheard;
@@ -1856,7 +1857,10 @@ mod tests {
                 .await
                 .unwrap();
             assert_eq!(text.contains("heard nothing"), expected.is_some(), "{text}");
-            assert!(text.contains(expected.unwrap_or("Iteration 3.")), "{text}");
+            assert!(
+                text.contains(expected.unwrap_or("## Iteration budget")),
+                "{text}"
+            );
         }
 
         ctx.conversation_channel = Some("chan_1".into());

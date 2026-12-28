@@ -56,7 +56,8 @@ All notable changes to Peko.
   planned things it had already scheduled. The first one now waits for a reason
   or a day, like the others, and each is told what waits.
 - **A peko says a thing once.** It sometimes answered, saved a note, and then
-  sent the same answer again in almost the same words.
+  sent the same answer again in almost the same words, or did so after looking
+  something up.
 
 ## [0.22.1] - 2026-12-28
 
