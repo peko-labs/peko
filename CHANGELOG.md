@@ -63,6 +63,11 @@ All notable changes to Peko.
   something up.
 - **A message from your phone is posted once** when the signal comes back after
   a tunnel. The app's two tries could arrive together, and both were posted.
+- **A peko in a group is reached when you write to it in Japanese.** "@mioさん"
+  and "ねえ@mio" now count as naming it: without a space, no one answered.
+- **A peko that asks another one in a group reaches it.** It sometimes wrote "Mio,
+  could you ...?" without the `@` that wakes Mio, took it for asked, and nothing
+  came. It is now told whom its post did not reach.
 
 ## [0.22.1] - 2026-12-28
 
