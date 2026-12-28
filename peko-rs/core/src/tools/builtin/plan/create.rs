@@ -84,7 +84,7 @@ impl Tool for PlanCreateAction {
             .get("nodes")
             .and_then(|v| v.as_array())
             .ok_or_else(|| anyhow::anyhow!("Plan action create requires 'nodes' array"))?;
-        let nodes = parse_nodes(nodes_json)?;
+        let nodes = parse_nodes(nodes_json, ctx)?;
         // A dependency on a node outside the plan would never complete,
         // leaving the step permanently not-ready; a cycle deadlocks.
         peko_plan::validate_nodes(&nodes).map_err(|e| anyhow::anyhow!("{e}"))?;
@@ -93,7 +93,7 @@ impl Tool for PlanCreateAction {
     }
 }
 
-fn parse_nodes(arr: &[serde_json::Value]) -> anyhow::Result<Vec<PlanNode>> {
+fn parse_nodes(arr: &[serde_json::Value], ctx: &ToolContext) -> anyhow::Result<Vec<PlanNode>> {
     use crate::tools::builtin::plan::{parse_check_at, parse_depends_on, status_of};
     use chrono::Utc;
     arr.iter()
@@ -106,7 +106,7 @@ fn parse_nodes(arr: &[serde_json::Value]) -> anyhow::Result<Vec<PlanNode>> {
             let node_id = resolve_node_id(n.get("nodeId").and_then(|v| v.as_str()))?;
             let depends_on = parse_depends_on(n.get("dependsOn"))?;
             let status = status_of(n)?.unwrap_or(PlanNodeStatus::Pending);
-            let check_at = parse_check_at(n.get("checkAt"))?.time();
+            let check_at = parse_check_at(n.get("checkAt"), ctx)?.time();
             let now = Utc::now();
             Ok(PlanNode {
                 node_id,

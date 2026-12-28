@@ -18,7 +18,7 @@ To come back once to something you promised in a conversation, give its `Task` a
 
 ## When it runs
 
-One of: `delay` for "in N" one-shots (preferred: no clock arithmetic), `at`, `cron` (weekday 0 and 7 are Sunday, or use names), `interval_ms`, or `idle_ms`. `timezone` goes with `cron` and `at`; without it they use this machine's.
+One of: `delay` for "in N" one-shots (preferred: no clock arithmetic), `at`, `cron` (weekday 0 and 7 are Sunday, or use names), `interval_ms`, or `idle_ms`. `timezone` goes with `cron` and `at`; without it they use your owner's when `Current time` names it, else this machine's.
 
 Runs of one job never overlap. An interval keeps its grid: a run that ends past its next slot runs once more at once (one catch-up, never a burst), and a failed run waits for the next slot. So keep each turn shorter than its interval.
 

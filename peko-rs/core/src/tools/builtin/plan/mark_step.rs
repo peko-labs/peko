@@ -76,7 +76,7 @@ impl Tool for PlanMarkStepAction {
         let node_id = NodeId::parse(&node_id_str).map_err(|e| anyhow::anyhow!("{e}"))?;
         // A completed step keeps no check-in (the port clears it).
         let completed = matches!(status, Some(peko_plan::PlanNodeStatus::Completed { .. }));
-        let check_at = match parse_check_at(params.get("checkAt"))? {
+        let check_at = match parse_check_at(params.get("checkAt"), ctx)? {
             CheckAtParam::Unchanged => None,
             CheckAtParam::Clear => Some(None),
             CheckAtParam::At(at) => Some(Some(at)),

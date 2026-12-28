@@ -46,8 +46,8 @@ pub use peko_session::compaction::{
     CompactionState, CompactorBackend, ContextUsageEstimate,
 };
 pub use prompt::renderer::{
-    PromptRenderer, RuntimeContextState, BUILTIN_PROMPT_SECTIONS, CONVERSATION_FILES_SECTION,
-    CONVERSATION_NOTES_SECTION,
+    PromptRenderer, RuntimeContextState, BUILTIN_PROMPT_SECTIONS, CLOCK_SECTION,
+    CONVERSATION_FILES_SECTION, CONVERSATION_NOTES_SECTION,
 };
 pub use prompt::{
     context::{IterationBudgetState, TurnPromptContext},

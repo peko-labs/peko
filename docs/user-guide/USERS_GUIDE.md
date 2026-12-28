@@ -700,7 +700,7 @@ created it, or **calls one tool** with fixed parameters. Schedules:
 | `delay` | Once, after a duration (`90s`, `5m`, `1h`, `1d`) |
 | `at` | Once, at an RFC 3339 time |
 | `interval_ms` | Every N milliseconds (at least 60000 for a message job) |
-| `cron` | A 5-field cron expression, in `timezone` (the machine's by default) |
+| `cron` | A 5-field cron expression, in `timezone` (by default yours, as your phone last said, or the machine's) |
 | `idle_ms` | Once each time nobody has talked to the peko for that long |
 
 A recurring message job can also set `when`:

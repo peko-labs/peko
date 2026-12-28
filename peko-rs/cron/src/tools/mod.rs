@@ -636,6 +636,12 @@ pub trait CronRuntime: Send + Sync {
         params: serde_json::Value,
     ) -> Result<(serde_json::Value, Option<String>)>;
 
+    /// The zone a time without one is read in for whom `ctx` acts for,
+    /// when it is known to be another than this machine's.
+    fn person_zone(&self, _ctx: &peko_tools_core::ToolContext) -> Option<chrono_tz::Tz> {
+        None
+    }
+
     /// Whether `principal_id` owns `job_id`'s run history: the job is live
     /// in that principal's schedule, or it was deleted (a fired one-shot
     /// job reaps itself) and its runs remain there. Live-job listings
@@ -703,8 +709,12 @@ fn renumber_weekdays(item: &str) -> Option<String> {
 /// The fields that each set a schedule; a job has exactly one.
 const SCHEDULE_FIELDS: [&str; 5] = ["delay", "at", "interval_ms", "cron", "idle_ms"];
 
-/// The schedule in the parameters of `Cron` `create` or `update`.
-pub fn resolve_schedule_kind(params: &serde_json::Value) -> Result<ScheduleKind> {
+/// The schedule in the parameters of `Cron` `create` or `update`. A time
+/// without a zone is read in `person`'s, or in this machine's.
+pub fn resolve_schedule_kind(
+    params: &serde_json::Value,
+    person: Option<chrono_tz::Tz>,
+) -> Result<ScheduleKind> {
     use std::str::FromStr;
 
     let given: Vec<String> = SCHEDULE_FIELDS
@@ -739,13 +749,15 @@ pub fn resolve_schedule_kind(params: &serde_json::Value) -> Result<ScheduleKind>
         }
         let at = time_after(Utc::now(), ms).map_err(|_| invalid())?;
         return Ok(ScheduleKind::At {
-            at: at.with_timezone(&machine_zone()).to_rfc3339(),
+            at: at
+                .with_timezone(&person.unwrap_or_else(machine_zone))
+                .to_rfc3339(),
         });
     }
 
     if let Some(at) = params.get("at").and_then(|v| v.as_str()) {
         return Ok(ScheduleKind::At {
-            at: resolve_at(at, timezone)?,
+            at: resolve_at(at, timezone, person)?,
         });
     }
 
@@ -771,8 +783,11 @@ pub fn resolve_schedule_kind(params: &serde_json::Value) -> Result<ScheduleKind>
                 Some(tz.to_string())
             }
             // "Every day at 9" means 9 where the user is: default to the
-            // machine's zone, recorded on the job so it stays fixed.
-            None => local_timezone(),
+            // person's zone, else the machine's, recorded on the job so it
+            // stays fixed.
+            None => person
+                .map(|tz| tz.name().to_string())
+                .or_else(local_timezone),
         };
         return Ok(ScheduleKind::Cron {
             expr: expr.to_string(),
@@ -799,12 +814,12 @@ pub(crate) fn parse_timezone(tz: &str) -> Result<chrono_tz::Tz> {
 }
 
 /// The RFC 3339 time for a one-shot's `at`. A time without an offset is
-/// read in `timezone`, or in this machine's.
-fn resolve_at(text: &str, timezone: Option<&str>) -> Result<String> {
+/// read in `timezone`, else in `person`'s, else in this machine's.
+fn resolve_at(text: &str, timezone: Option<&str>, person: Option<chrono_tz::Tz>) -> Result<String> {
     let now = Utc::now();
     let zone = match timezone {
         Some(tz) => parse_timezone(tz)?,
-        None => machine_zone(),
+        None => person.unwrap_or_else(machine_zone),
     };
     let at = parse_when(text, now, &zone, When::Ahead).map_err(|e| anyhow::anyhow!("`at`: {e}"))?;
     // Only a time without an offset depends on the zone it is read in.
@@ -1283,7 +1298,7 @@ const INTERVAL_TEXT: &str = "Recurring interval in ms (message jobs: at least 60
 const CRON_TEXT: &str =
     "minute hour day month weekday; weekday 0-7, 0 and 7 are Sunday, or names (mon-fri)";
 const TIMEZONE_TEXT: &str =
-    "IANA zone for `cron` and `at`, e.g. 'Europe/Berlin' (default: this machine's)";
+    "IANA zone for `cron` and `at`, e.g. 'Europe/Berlin' (default: your owner's when known, else this machine's)";
 const IDLE_TEXT: &str =
     "Fire once per quiet stretch: after nobody has talked to you this long, in ms (whole minutes)";
 
@@ -1361,6 +1376,33 @@ mod tests {
     //! this module, so deserializing a value through both paths and
     //! asserting equality proves the wire shapes still match.
     use super::*;
+
+    #[test]
+    fn a_clock_time_without_a_zone_is_the_persons() {
+        let person = Some(chrono_tz::Asia::Tokyo);
+        let kind = |params: serde_json::Value| resolve_schedule_kind(&params, person).unwrap();
+        let ScheduleKind::At { at } = kind(serde_json::json!({"at": "2099-01-31T09:00"})) else {
+            panic!("a one-shot");
+        };
+        assert_eq!(at, "2099-01-31T09:00:00+09:00");
+        // One that names its moment, or its zone, keeps it.
+        let ScheduleKind::At { at } = kind(serde_json::json!({"at": "2099-01-31T09:00Z"})) else {
+            panic!("a one-shot");
+        };
+        assert_eq!(at, "2099-01-31T18:00:00+09:00");
+        for (params, zone) in [
+            (serde_json::json!({"cron": "0 9 * * *"}), "Asia/Tokyo"),
+            (
+                serde_json::json!({"cron": "0 9 * * *", "timezone": "Europe/Paris"}),
+                "Europe/Paris",
+            ),
+        ] {
+            let ScheduleKind::Cron { tz, .. } = kind(params) else {
+                panic!("a cron job");
+            };
+            assert_eq!(tz.as_deref(), Some(zone));
+        }
+    }
 
     #[test]
     fn times_are_read_as_models_write_them() {

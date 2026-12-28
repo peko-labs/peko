@@ -4,6 +4,17 @@ All notable changes to Peko.
 
 ## [Unreleased]
 
+### Fixed
+
+- **A peko on another computer goes by your clock, not its own.** When you
+  write from your phone, the peko now sees that you do, and your local time.
+  "Remind me at 9" is 9 where you are, also after you travel; a job that
+  repeats keeps the time zone it was made in. This needs a version of the phone
+  app that sends its time zone. With an older one, the peko knows that you
+  write from your phone and that it does not know your time. Only you are
+  served this way: a peko's visitors, and groups with other people in them, are
+  not told where you are.
+
 ## [0.22.1] - 2026-12-28
 
 ### Added

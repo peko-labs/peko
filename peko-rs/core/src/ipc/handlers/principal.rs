@@ -3071,7 +3071,7 @@ mod left_in_the_inbox_tests {
             unimplemented!()
         }
         fn path_resolver(&self) -> PathResolver {
-            unimplemented!()
+            PathResolver::with_dirs("no-config".into(), "no-data".into(), "no-cache".into())
         }
         fn data_dir(&self) -> std::path::PathBuf {
             unimplemented!()
@@ -3681,6 +3681,9 @@ async fn run_principal_send(
         }
         None => caller.attribution_subject(),
     };
+    if caller.is_local() && send_as.is_none() {
+        crate::principal::owner_place::here(&host.path_resolver().runtime_dir());
+    }
     let channel = ChannelContext {
         kind: ChannelKind::Cli,
         // The channel flag is informational — both variants are

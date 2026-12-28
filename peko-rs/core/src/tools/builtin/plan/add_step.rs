@@ -104,7 +104,8 @@ impl Tool for PlanAddStepAction {
             }
         }
         let status = status_of(&params)?.unwrap_or(PlanNodeStatus::Pending);
-        let check_at = crate::tools::builtin::plan::parse_check_at(params.get("checkAt"))?.time();
+        let check_at =
+            crate::tools::builtin::plan::parse_check_at(params.get("checkAt"), ctx)?.time();
         let now = chrono::Utc::now();
         let node = PlanNode {
             node_id: node_id.clone(),

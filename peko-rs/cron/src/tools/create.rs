@@ -88,7 +88,8 @@ pub struct CronCreateArgs {
     /// Interval in milliseconds for recurring jobs
     #[serde(skip_serializing_if = "Option::is_none")]
     pub interval_ms: Option<u64>,
-    /// IANA timezone for `cron` and `at` (default: this machine's)
+    /// IANA timezone for `cron` and `at` (default: the owner's when
+    /// known, else this machine's)
     #[serde(skip_serializing_if = "Option::is_none")]
     pub timezone: Option<String>,
     /// Quiet time in milliseconds (nobody talking to the principal)
@@ -313,7 +314,7 @@ impl Tool for CronCreateAction {
             }
         };
 
-        let schedule = resolve_schedule_kind(&params)?;
+        let schedule = resolve_schedule_kind(&params, runtime.person_zone(ctx))?;
         let delete_after_run = resolve_one_shot(&params, &schedule);
         let label = params
             .get("label")
@@ -401,7 +402,7 @@ mod tests {
     fn test_resolve_schedule_delay() {
         // Happy path: future At, one-shot via the At default.
         let params = serde_json::json!({"delay": "90s"});
-        let schedule = resolve_schedule_kind(&params).unwrap();
+        let schedule = resolve_schedule_kind(&params, None).unwrap();
         let crate::ScheduleKind::At { at } = &schedule else {
             panic!("delay must resolve to At, got {schedule:?}");
         };
@@ -415,27 +416,29 @@ mod tests {
 
         // Conflict with an explicit schedule field is rejected.
         let params = serde_json::json!({"delay": "5m", "interval_ms": 60_000});
-        assert!(resolve_schedule_kind(&params).is_err());
+        assert!(resolve_schedule_kind(&params, None).is_err());
 
         // Garbage and zero durations are rejected.
         let params = serde_json::json!({"delay": "soon"});
-        assert!(resolve_schedule_kind(&params).is_err());
+        assert!(resolve_schedule_kind(&params, None).is_err());
         let params = serde_json::json!({"delay": "0s"});
-        assert!(resolve_schedule_kind(&params).is_err());
+        assert!(resolve_schedule_kind(&params, None).is_err());
 
         // A number alone could mean milliseconds, seconds or minutes.
         for delay in ["60000", "5"] {
-            let error = resolve_schedule_kind(&serde_json::json!({"delay": delay})).unwrap_err();
+            let error =
+                resolve_schedule_kind(&serde_json::json!({"delay": delay}), None).unwrap_err();
             assert!(error.to_string().contains("needs a unit"), "{error}");
         }
 
         // A delay past the last date there is.
         let params = serde_json::json!({"delay": "200000000000d"});
-        let error = resolve_schedule_kind(&params).unwrap_err();
+        let error = resolve_schedule_kind(&params, None).unwrap_err();
         assert!(error.to_string().contains("Invalid duration"), "{error}");
 
         // No delay → falls through to the explicit schedule fields.
-        let schedule = resolve_schedule_kind(&serde_json::json!({"interval_ms": 60_000})).unwrap();
+        let schedule =
+            resolve_schedule_kind(&serde_json::json!({"interval_ms": 60_000}), None).unwrap();
         assert!(matches!(
             schedule,
             crate::ScheduleKind::Every { every_ms: 60_000 }

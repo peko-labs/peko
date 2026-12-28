@@ -531,9 +531,11 @@ async fn install_principal_tool_bag(
     crate::tools::installation::install_workspace(core.catalog(), workspace, principal_id).await?;
 
     if !core.tool_bag_installed() {
-        let section_providers: [Arc<dyn crate::tools::prompt_sections::PromptSectionProvider>; 11] = [
+        let section_providers: [Arc<dyn crate::tools::prompt_sections::PromptSectionProvider>; 12] = [
             // ADR-078 D1: whom the run acts for, ahead of who it is.
             Arc::new(crate::principal::acting_for_prompt::ActingForPromptHandler),
+            // Whose clock the run reads.
+            Arc::new(crate::principal::owner_place::ClockPromptHandler),
             // ADR-147: the conversation's own folder, in view of its turns.
             Arc::new(crate::principal::acting_for_prompt::ConversationNotesPromptHandler),
             Arc::new(crate::principal::acting_for_prompt::ConversationFilesPromptHandler),

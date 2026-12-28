@@ -1373,6 +1373,13 @@ impl AppState {
             .await
             .map_err(|e| format!("could not post: {e}"))?;
         self.drop_uploads(device, named).await;
+        // Whose clock this turn, and what the peko schedules, goes by.
+        crate::principal::owner_place::on_phone(
+            &self.path_resolver.runtime_dir(),
+            store.actor_info(&me).await.hub_id.as_deref(),
+            &device.name,
+            args.get("time_zone").and_then(Value::as_str),
+        );
         // What the person writes is read by them.
         let _ = self.person_mark_read(&channel, &msg_id).await;
         // A DM with a peko hosted here: its turn starts as for any post
@@ -3269,7 +3276,8 @@ mod tests {
         assert_eq!(page["events"][0]["msg_id"], first.as_str());
 
         // A post, and the same post sent again after a lost answer.
-        let post = json!({ "channel": group.as_str(), "text": "Lisbon", "client_msg_id": "c-1" });
+        let post = json!({ "channel": group.as_str(), "text": "Lisbon", "client_msg_id": "c-1",
+            "time_zone": "Europe/Lisbon" });
         let posted = rig.ask("post", post.clone()).await.unwrap();
         assert_eq!(posted["repeated"], false);
         let again = rig.ask("post", post).await.unwrap();
@@ -3283,6 +3291,12 @@ mod tests {
             .unwrap();
         let events = page["events"].as_array().unwrap();
         assert_eq!(events.len(), 1, "posted once");
+        // The time zone is kept here for the owner's own turns, and is not
+        // in the post, which goes to everyone in the group.
+        let kept = rig.app.path_resolver.runtime_dir().join("owner_place.json");
+        let kept = std::fs::read_to_string(kept).unwrap();
+        assert!(kept.contains("Europe/Lisbon"), "{kept}");
+        assert!(!page.to_string().contains("Europe/Lisbon"), "{page}");
         let me = rig.app.store().actor_info(&me()).await;
         assert_eq!(events[0]["author"].as_str(), Some(me.address.as_str()));
 

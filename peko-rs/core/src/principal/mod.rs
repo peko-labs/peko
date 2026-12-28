@@ -70,6 +70,7 @@ pub mod setup_status;
 pub mod former_names;
 pub(crate) mod owner_conversations;
 pub mod owner_name;
+pub mod owner_place;
 pub mod owner_word;
 pub mod seen_models;
 pub(crate) mod sit_in;
