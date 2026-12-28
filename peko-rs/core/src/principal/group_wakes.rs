@@ -535,7 +535,8 @@ pub fn compiled_message(lines: &[String], dropped: usize, held: bool) -> String 
 }
 
 /// What a turn another peko's post started is told (ADR-128 D4, D7).
-pub const PEKO_STARTED_NOTE: &str = "(Another peko wrote this to you. Nothing you write is \
+pub const PEKO_STARTED_NOTE: &str = "(Another peko wrote this to you, and everyone in the \
+     group reads it too: what it says needs no repeating and no thanks. Nothing you write is \
      posted to the group unless you post it with ChannelSend. To answer, reply to this post \
      (`parent`: its id), so the answer reaches whoever asked.)";
 

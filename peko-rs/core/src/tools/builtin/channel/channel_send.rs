@@ -768,6 +768,10 @@ Result: `id` of the post, usable as `parent`; `delivery: queued` means the other
             }
             _ => None,
         };
+        let said = (
+            params["text"].as_str().unwrap_or_default().to_string(),
+            params["parent"].as_str().map(str::to_string),
+        );
         let mut out = ACTED_FOR
             .scope(
                 acted_for,
@@ -775,7 +779,11 @@ Result: `id` of the post, usable as `parent`; `delivery: queued` means the other
             )
             .await?;
         if here && out.get("success") == Some(&json!(true)) && out["note"].is_null() {
-            out["note"] = json!(self.final_message_note(ctx).await);
+            let note = self.final_message_note(ctx).await;
+            out["note"] = match self.named_unreached(&said.0, said.1.as_deref(), ctx).await {
+                Some(unreached) => json!(format!("{unreached} {note}")),
+                None => json!(note),
+            };
         }
         Ok(out)
     }
@@ -899,6 +907,62 @@ impl ChannelSendTool {
             (true, true) => FINAL_UNPOSTED_NOTE,
             (true, false) => FINAL_POSTED_NOTE,
         }
+    }
+
+    /// What a post in the turn's own group says when it speaks to pekos
+    /// there that it does not reach (ADR-128 D1): "Mio, could you ...?" wakes no
+    /// one, and the model took it for asked.
+    async fn named_unreached(
+        &self,
+        text: &str,
+        parent: Option<&str>,
+        ctx: &peko_tools_core::ToolContext,
+    ) -> Option<String> {
+        let channel = ctx
+            .acting_for()
+            .compartment
+            .channel()
+            .and_then(peko_channel::ChannelId::parse)?;
+        if !matches!(
+            self.port.conversation_kind(&channel).await,
+            Ok(peko_channel::ConversationKind::Group)
+        ) {
+            return None;
+        }
+        let me = ctx.principal_id.as_deref()?;
+        // A reply reaches the peko whose post it answers.
+        let answered = match parent {
+            Some(id) => match self.port.find_post(&channel, id).await {
+                Ok(Some((_, peko_channel::ChannelEvent::Posted { author, .. }))) => Some(author),
+                _ => None,
+            },
+            None => None,
+        };
+        let roster = self.port.participants(&channel).await.ok()?;
+        let unreached: Vec<String> = roster
+            .iter()
+            .filter(|p| p.kind == "principal" && p.local_id.as_deref() != Some(me))
+            .filter(|p| answered.as_deref() != Some(p.address.as_str()))
+            .filter_map(|p| {
+                let name = p.name.as_deref()?;
+                let spoken_to = [Some(name), p.display_name.as_deref()]
+                    .into_iter()
+                    .flatten()
+                    .any(|n| peko_channel::calls_without_mention(text, n));
+                (spoken_to
+                    && !peko_channel::mentions(text, name)
+                    && !peko_channel::mentions(text, &p.address))
+                .then(|| format!("`@{name}`"))
+            })
+            .collect();
+        if unreached.is_empty() {
+            return None;
+        }
+        Some(format!(
+            "It speaks to {names} without the `@`, so it did not reach them: ask in a post that \
+             has {names} in it.",
+            names = unreached.join(" and ")
+        ))
     }
 
     /// Refuse a send that lacks `to` or `brief` where the caller's
@@ -2843,6 +2907,65 @@ mod no_to_tests {
             reported.contains("goes to the run that started you"),
             "{reported}"
         );
+    }
+
+    /// A group post that speaks to a peko without `@` does not wake it: the result
+    /// says so, unless the post is a reply to that peko.
+    #[tokio::test]
+    async fn a_group_post_says_which_peko_it_did_not_reach() {
+        const TURN: &str = "5d0c3f7a-0000-4000-8000-000000000012";
+        let h = ToolHarness::new().await;
+        let me = PrincipalId(PRINCIPAL.into());
+        let mio = peko_auth::ActorRef::from(&PrincipalId("prin_mio".into()));
+        let channel = h.channel(PRINCIPAL, "trip").await;
+        h.channels.invite(&channel, &me, &mio).await.unwrap();
+        h.channels
+            .register_actor(
+                &mio,
+                None,
+                None,
+                None,
+                Some("mio"),
+                peko_channel::Registration::LocalOnly,
+            )
+            .await
+            .unwrap();
+        h.channels.bind(&channel, &me, TURN).await.unwrap();
+        let own = in_conversation(channel.as_str(), TURN);
+        let note = |params| {
+            let (h, own) = (&h, &own);
+            async move {
+                let out = h.call_as(own, "ChannelSend", params).await.ok();
+                out["note"].as_str().unwrap().to_string()
+            }
+        };
+
+        let missed = note(json!({ "text": "Mio, could you pick two places?" })).await;
+        assert!(
+            missed.contains("speaks to `@mio` without the `@`"),
+            "{missed}"
+        );
+        assert!(missed.contains("is posted here too"), "{missed}");
+        for text in ["@mio could you pick two places?", "Mio picked two."] {
+            let fine = note(json!({ "text": text })).await;
+            assert!(!fine.contains("did not reach"), "{fine}");
+        }
+
+        h.channels
+            .post(&channel, &mio, peko_channel::PostMsg::root("Two what?"))
+            .await
+            .unwrap();
+        let events = h
+            .channels
+            .peek_with_ids(&channel, &peko_channel::Checkpoint::default())
+            .await
+            .unwrap();
+        let Some((_, peko_channel::ChannelEvent::Posted { msg_id, .. })) = events.last() else {
+            panic!("no post");
+        };
+        let reply = json!({ "text": "Mio, two places.", "parent": msg_id });
+        let reached = note(reply).await;
+        assert!(!reached.contains("did not reach"), "{reached}");
     }
 
     /// `channel` and `channel_id` are read as `to`, and a blank `to` as

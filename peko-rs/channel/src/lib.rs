@@ -113,7 +113,9 @@ pub use port::{
 };
 pub use reactions::{Reaction, Reactions, StandingReaction};
 pub use read_marks::ChannelReadMarks;
-pub use responder::{mentions, ChannelResponder, NoopChannelResponder, RespondCtx};
+pub use responder::{
+    calls_without_mention, mentions, ChannelResponder, NoopChannelResponder, RespondCtx,
+};
 pub use sit_in::{SitIn, SitInOn};
 pub use store::{
     is_post_id, member_row, new_msg_id, post_order, BlockDecision, ChannelConfig, ChannelStore,

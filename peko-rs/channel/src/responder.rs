@@ -91,7 +91,8 @@ impl ChannelResponder for NoopChannelResponder {
 
 /// Whether `text` mentions `@<name>`: case-insensitive and not part of a
 /// longer word (`@ada` is not mentioned by `@adam`; `@ada,` and `@ada.`
-/// are mentions).
+/// are mentions). Japanese and Chinese put no space around a name:
+/// `@adaさん` and `ねえ@ada` mention `ada`.
 pub fn mentions(text: &str, name: &str) -> bool {
     let name = name.trim().to_lowercase();
     if name.is_empty() {
@@ -99,11 +100,38 @@ pub fn mentions(text: &str, name: &str) -> bool {
     }
     let text = text.to_lowercase();
     let needle = format!("@{name}");
-    let word = |c: char| c.is_alphanumeric() || c == '_' || c == '-';
     text.match_indices(&needle).any(|(at, _)| {
-        let before = text[..at].chars().next_back();
-        let after = text[at + needle.len()..].chars().next();
-        before.is_none_or(|c| !word(c) && c != '@') && after.is_none_or(|c| !word(c))
+        text[..at]
+            .chars()
+            .next_back()
+            .is_none_or(|c| !in_ascii_word(c) && c != '@')
+            && ends_a_name(&name, &text[at + needle.len()..])
+    })
+}
+
+/// Whether `text` speaks to `name` without mentioning it: a sentence that
+/// starts "Ada, could you", and not "Ada says" or "@ada, could you".
+pub fn calls_without_mention(text: &str, name: &str) -> bool {
+    let name = name.trim().to_lowercase();
+    let text = text.to_lowercase();
+    !name.is_empty()
+        && !mentions(&text, &name)
+        && text.match_indices(&name).any(|(at, _)| {
+            let before = text[..at].trim_end().chars().next_back();
+            before.is_none_or(|c| ".!?:;\u{2014}。！？：".contains(c))
+                && text[at + name.len()..].starts_with([',', ':', '、', '，', '：'])
+        })
+}
+
+fn in_ascii_word(c: char) -> bool {
+    c.is_ascii_alphanumeric() || c == '_' || c == '-'
+}
+
+/// Whether a name ends where `rest` begins. After a name in ASCII any
+/// other script ends it; within one script only a sign or a space does.
+fn ends_a_name(name: &str, rest: &str) -> bool {
+    rest.chars().next().is_none_or(|c| {
+        !in_ascii_word(c) && (name.ends_with(|n: char| n.is_ascii()) || !c.is_alphanumeric())
     })
 }
 
@@ -130,5 +158,34 @@ mod tests {
             "an empty name is never mentioned"
         );
         assert!(mentions("cc @ada-lab", "ada-lab"));
+    }
+
+    #[test]
+    fn a_name_needs_no_space_around_it_in_japanese() {
+        for text in ["@mioさん、おすすめは？", "ねえ@mio教えて", "@Mio、お願い"] {
+            assert!(mentions(text, "mio"), "{text}");
+        }
+        assert!(mentions("@ミオ、お願い", "ミオ"));
+        assert!(!mentions("@ミオナ、お願い", "ミオ"));
+    }
+
+    #[test]
+    fn someone_is_spoken_to_without_a_mention() {
+        for text in [
+            "Mio, could you look?",
+            "Yes, that works. mio: which one?",
+            "Mio、おすすめは？",
+        ] {
+            assert!(calls_without_mention(text, "mio"), "{text}");
+        }
+        for text in [
+            "@mio, could you?",
+            "Mio: @mio, could you?",
+            "Mio recommends the garden.",
+            "I'll ask Mio, then tell you.",
+            "Hello.",
+        ] {
+            assert!(!calls_without_mention(text, "mio"), "{text}");
+        }
     }
 }
