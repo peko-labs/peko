@@ -327,6 +327,7 @@ impl AppState {
             "group_transfer" => self.verb_group_transfer(device, args).await,
             "group_rename" => self.verb_group_rename(device, args).await,
             "profile" => self.verb_profile(args).await,
+            "name_set" => self.verb_name_set(args).await,
             "board" => {
                 let channel = self.person_channel(arg_str(args, "channel")?).await?;
                 match self
@@ -903,6 +904,25 @@ impl AppState {
         self.audit_group_change(device, &channel, json!({ "name": name }))
             .await;
         Ok(json!({ "channel": channel.as_str(), "name": name }))
+    }
+
+    /// The person says what they are called, as on the desktop
+    /// (`person_name_set`): someone whose peko runs on a server has only
+    /// their phone to say it on.
+    async fn verb_name_set(&self, args: &Value) -> Result<Value, String> {
+        let name = crate::tunnel::people::clean_name(arg_str(args, "name")?).ok_or_else(|| {
+            "[bad_request] `name` is 1 to 64 characters, without control characters".to_string()
+        })?;
+        match self
+            .as_local_user(RequestPacket::PersonNameSet {
+                request_id: 1,
+                name: name.clone(),
+            })
+            .await?
+        {
+            ResponsePacket::Done { .. } => Ok(json!({ "name": name })),
+            _ => Err("unexpected answer".into()),
+        }
     }
 
     /// ADR-108 D16: what this computer holds about a person or a peko,
@@ -4035,6 +4055,23 @@ mod tests {
             assert_eq!(card["kind"], "user");
             assert!(card.get("mine").is_none() && card.get("owner").is_none());
         }
+
+        // They say what they are called.
+        for args in [
+            json!({}),
+            json!({ "name": " " }),
+            json!({ "name": "a\u{202E}b" }),
+        ] {
+            let refused = rig.ask("name_set", args.clone()).await.unwrap_err();
+            assert!(refused.starts_with("[bad_request]"), "{args}: {refused}");
+        }
+        // Their account's name is PekoHub's to take (`people::set_person_name`),
+        // and this computer cannot reach it.
+        let unsent = rig
+            .ask("name_set", json!({ "name": " Kai  Mori " }))
+            .await
+            .unwrap_err();
+        assert!(unsent.contains("PekoHub"), "{unsent}");
 
         // Another person: who they are here, and nothing of a peko's.
         let card = rig
