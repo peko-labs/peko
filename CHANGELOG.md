@@ -4,6 +4,15 @@ All notable changes to Peko.
 
 ## [Unreleased]
 
+### Added
+
+- **Your peko can search the web.** The new `WebSearch` tool answers a question
+  with the pages it rests on, using the search that comes with your peko's own
+  model: Claude, or OpenAI's Responses API with a key or a ChatGPT plan. There is
+  nothing to set up, and it works on a server without a browser. With an API key
+  the provider charges about one US cent per search, which counts toward the
+  peko's budget.
+
 ### Changed
 
 - **A new peko says hello within seconds.** It used to greet you only once it had

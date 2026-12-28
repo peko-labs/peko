@@ -7,7 +7,7 @@ use crate::tools::builtin::{
     channel, messaging, AgentCatalogTool, AnnotateTool, AskTool, AsyncTool, AttachTool, BashTool,
     CallerAwareSessionTool, ChannelReadTool, EditTool, FetchTool, GlobTool, GrepTool,
     ModelCallTool, ModelListTool, PlanTool, ReadTool, SecretTool, SkillTool, SuggestTool, TaskTool,
-    ToolLogTool, WorkflowTool, WriteTool,
+    ToolLogTool, WebSearchTool, WorkflowTool, WriteTool,
 };
 use crate::tools::catalog::ToolCatalog;
 use crate::tools::metadata::ToolSource;
@@ -58,7 +58,7 @@ builtin_manifest! {
         "Cron", "ChannelRead", "Attach", "Suggest", "Ask", "Annotate", "Fetch", "Secret",
         "Browser", "Computer", "Machines", "Hub", "Page"
     ];
-    DAEMON_TOOL_NAMES: Runtime, Daemon, false => ["ModelCall", "Workflow"];
+    DAEMON_TOOL_NAMES: Runtime, Daemon, false => ["ModelCall", "WebSearch", "Workflow"];
     DAEMON_CALLER_TOOL_NAMES: Runtime, Daemon, true => ["Session", "Agent"];
     WORKSPACE_TOOL_NAMES: Principal, Workspace, false => ["Skill", "RoleCatalog"];
     PRINCIPAL_SERVICE_TOOL_NAMES: Principal, PrincipalServices, false => [
@@ -203,6 +203,7 @@ pub(crate) async fn install_daemon(
         InstallationPhase::Daemon,
         vec![
             Arc::new(ModelCallTool::new(manager.clone())),
+            Arc::new(WebSearchTool::new(manager.clone())),
             Arc::new(WorkflowTool::new(manager.clone(), tokens)),
             Arc::new(CallerAwareSessionTool::for_daemon(manager, inbox)),
         ],

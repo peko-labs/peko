@@ -606,8 +606,8 @@ stop the engine and run `peko vault migrate --to passphrase` (or
 ## Tools, roles, skills and MCP servers
 
 Every peko has the same built-in tools: files and shell (`Read`, `Write`,
-`Edit`, `Glob`, `Grep`, `Bash`), reading a public web page by its address
-(`Fetch`), a browser you share with your pekos for pages that need one
+`Edit`, `Glob`, `Grep`, `Bash`), searching the web (`WebSearch`), reading a
+public web page by its address (`Fetch`), a browser you share with your pekos for pages that need one
 (`Browser`; see [below](#the-browser-you-share-with-your-pekos)), delegation (`Agent`, `RoleCatalog`,
 `Skill`), its own sessions, channels and contacts, sending you files
 (`Attach`), suggesting replies you can send with a tap (`Suggest`), asking
@@ -656,8 +656,15 @@ your files can read the sign-ins in the downloaded one.
 
 `Fetch` is a plain web request, not a browser. It reads documentation,
 wikis, blogs, code hosts and text files. It cannot read pages that need
-JavaScript or a sign-in, or sites that block automated requests, and it does
-not search. For those, ask your peko to install an MCP server (below).
+JavaScript or a sign-in, or sites that block automated requests. For those, ask
+your peko to install an MCP server (below).
+
+`WebSearch` uses the search that comes with the peko's model, so it works with
+Claude models and with OpenAI's Responses API (a key or a ChatGPT plan), and there
+is nothing to set up. With an API key, Anthropic and OpenAI charge about one US
+cent per search beside the tokens; it counts toward the peko's budget. The
+question goes to that company. For another model, install an MCP server that
+searches.
 
 Everything else is plain files in the peko's workspace. There is no install
 command: add a file to add a capability, delete it to remove one.
