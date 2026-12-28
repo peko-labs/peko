@@ -46,6 +46,8 @@ All notable changes to Peko.
   first supervision turn ran with nothing to do, and it reported back to you or
   planned things it had already scheduled. The first one now waits for a reason
   or a day, like the others, and each is told what waits.
+- **A peko says a thing once.** It sometimes answered, saved a note, and then
+  sent the same answer again in almost the same words.
 
 ## [0.22.1] - 2026-12-28
 

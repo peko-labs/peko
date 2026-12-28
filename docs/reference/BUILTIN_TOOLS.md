@@ -409,7 +409,7 @@ blank `to` is the same as none.
 - No `to`: the message is posted at once in the conversation the calling turn is in,
   while the turn keeps working. Only that conversation's own turn may leave `to` out;
   a run it delegated to reports back instead. The turn's final text is still posted
-  when it ends, unless it is `NO_REPLY` or repeats one of these posts word for word.
+  when it ends, unless it is `NO_REPLY` or repeats the words of one of these posts.
   In a group turn another peko's post started it is not posted. The result's `note`
   says which holds, and tells a delegated run that its final text goes to the run
   that started it.
