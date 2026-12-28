@@ -51,11 +51,11 @@ pub fn render_quota_tripped_section() -> String {
 pub fn render_unheard_section(iteration: usize) -> Option<&'static str> {
     match iteration {
         0 | 1 => Some(
-            "Before any other tool, call `ChannelSend` in the same response: \
+            "When you can answer without a tool, just answer: no `ChannelSend`. Otherwise, before \
+             any other tool, call `ChannelSend` in the same response: \
              {\"react\": \"<one emoji>\", \"parent\": \"<id of the message above>\"} or \
              {\"text\": \"<one short line>\"}. The person has heard nothing from you since they \
-             wrote, and text beside a tool call reaches no one. When you can answer without a tool, \
-             just answer: no `ChannelSend`.",
+             wrote, and text beside a tool call reaches no one.",
         ),
         2 => None,
         _ => Some(

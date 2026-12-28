@@ -1845,7 +1845,7 @@ mod tests {
         assert!(ctx.answers_a_person());
 
         for (iteration, unheard, expected) in [
-            (1, true, Some("Before any other tool, call `ChannelSend`")),
+            (1, true, Some("before any other tool, call `ChannelSend`")),
             (2, true, None),
             (3, true, Some("has still heard nothing from you")),
             (4, false, None),
