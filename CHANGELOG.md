@@ -18,6 +18,9 @@ All notable changes to Peko.
 - **You can say what you are called from your phone.** Someone whose peko runs on
   a server had no other place to: signed up by email, they stayed
   "user-a57b69" to their peko. This needs the next version of the phone app.
+- **You can add your pekos to a group from your phone.** A group made on the
+  phone stayed empty for someone whose peko runs on a server. This needs the
+  next version of the phone app.
 
 ### Changed
 

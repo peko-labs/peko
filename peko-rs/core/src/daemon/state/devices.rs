@@ -328,6 +328,7 @@ impl AppState {
             "open_dm" => self.verb_open_dm(args).await,
             "group_create" => self.verb_group_create(args).await,
             "group_info" => self.verb_group_info(args).await,
+            "group_add" => self.verb_group_add(device, args).await,
             "group_transfer" => self.verb_group_transfer(device, args).await,
             "group_rename" => self.verb_group_rename(device, args).await,
             "profile" => self.verb_profile(args).await,
@@ -837,11 +838,30 @@ impl AppState {
             }
             members.push(member);
         }
+        // The person's pekos that are not in a group they own.
+        let mut add = Vec::new();
+        if people.iter().any(|p| p.you && is(p, &group.owner)) {
+            for (_, peko) in self.owned_pekos().await {
+                let actor = ActorRef::from(&peko.id);
+                let info = self.channel_port.actor_info(&actor).await;
+                if people.iter().any(|p| is(p, &info.address)) {
+                    continue;
+                }
+                let mut row = json!({
+                    "address": info.address,
+                    "name": info.name,
+                    "display_name": info.display_name,
+                });
+                put(&mut row, "avatar", self.hosted_avatar(&info).await);
+                add.push(row);
+            }
+        }
         Ok(json!({
             "channel": channel.as_str(),
             "name": name,
             "created_at": created_at,
             "members": members,
+            "add": add,
             "can": {
                 "rename": signed && manages,
                 "transfer": signed && acting == "owner",
@@ -874,6 +894,38 @@ impl AppState {
             }
             _ => Err("unexpected answer".into()),
         }
+    }
+
+    /// Add one of the person's own pekos on this computer to a group
+    /// they own, as the desktop does (`channel_invite`): someone whose
+    /// peko runs on a server has only their phone to do it on.
+    async fn verb_group_add(&self, device: &DeviceRecord, args: &Value) -> Result<Value, String> {
+        let channel = self.person_channel(arg_str(args, "channel")?).await?;
+        let peko = arg_str(args, "peko")?;
+        let mut name = None;
+        for (called, own) in self.owned_pekos().await {
+            let actor = ActorRef::from(&own.id);
+            if self.channel_port.actor_info(&actor).await.address == peko {
+                name = Some(called);
+                break;
+            }
+        }
+        let name = name.ok_or("[not_found] `peko` is not one of your pekos on this computer")?;
+        match self
+            .as_local_user(RequestPacket::ChannelInvite {
+                request_id: 1,
+                channel: channel.as_str().to_string(),
+                inviter_name: String::new(),
+                invitee_name: name,
+            })
+            .await?
+        {
+            ResponsePacket::ChannelInvited { .. } => {}
+            _ => return Err("unexpected answer".into()),
+        }
+        self.audit_group_change(device, &channel, json!({ "added": peko }))
+            .await;
+        Ok(json!({ "channel": channel.as_str(), "added": peko }))
     }
 
     /// ADR-108 D16: hand a group the person owns to another member, as
@@ -3971,14 +4023,21 @@ mod tests {
             .unwrap_err()
             .contains("unknown_verb"));
 
-        // The person's peko joins, as the desktop's invite adds it.
-        rig.app
-            .as_local_user(RequestPacket::ChannelInvite {
-                request_id: 1,
-                channel: channel.clone(),
-                inviter_name: String::new(),
-                invitee_name: "mochi".into(),
-            })
+        // The phone is told which of the person's pekos can join, and
+        // adds one; nobody else's.
+        let can_join = info["add"].as_array().unwrap();
+        assert_eq!(can_join.len(), 1, "{info}");
+        assert_eq!(can_join[0]["address"], mochi);
+        assert_eq!(can_join[0]["avatar"], "garden:fern");
+        let refused = rig
+            .ask(
+                "group_add",
+                json!({ "channel": channel, "peko": "principal:local:prin_other" }),
+            )
+            .await
+            .unwrap_err();
+        assert!(refused.starts_with("[not_found]"), "{refused}");
+        rig.ask("group_add", json!({ "channel": channel, "peko": mochi }))
             .await
             .unwrap();
         let role = |info: &Value, of: &str| {
@@ -3995,6 +4054,7 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(role(&info, &mochi), "member");
+        assert_eq!(info["add"], json!([]));
         let faces: Vec<_> = info["members"]
             .as_array()
             .unwrap()
@@ -4048,6 +4108,15 @@ mod tests {
             .find(|m| m["you"] == true)
             .unwrap();
         assert_eq!(you["role"], "member");
+        assert_eq!(info["add"], json!([]));
+        let refused = rig
+            .ask(
+                "group_add",
+                json!({ "channel": group.as_str(), "peko": mochi }),
+            )
+            .await
+            .unwrap_err();
+        assert!(refused.contains("only the group's owner"), "{refused}");
         let you = you["address"].as_str().unwrap().to_string();
         for (verb, args) in [
             (
