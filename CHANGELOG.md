@@ -4,6 +4,12 @@ All notable changes to Peko.
 
 ## [Unreleased]
 
+### Added
+
+- **You can say what you are called from your phone.** Someone whose peko runs on
+  a server had no other place to: signed up by email, they stayed
+  "user-a57b69" to their peko. This needs the next version of the phone app.
+
 ### Changed
 
 - **A new peko says hello within seconds.** It used to greet you only once it had

@@ -541,7 +541,9 @@ user, only in a conversation the person is in, each audited as
 `{ address, kind, name?, you, handle?, bio?, display_name?, description?,
 owner?, owner_name?, here?, mine?, code? }`: what this computer holds
 about a person or a peko (`principal_get` for a peko hosted here,
-`identity_code` for the code), with nothing asked of PekoHub. A `conversations` row for a
+`identity_code` for the code), with nothing asked of PekoHub.
+`name_set { name }` → `{ name }` sets what the person is called, carried out
+as `person_name_set` from the local user. A `conversations` row for a
 chat with a person carries `waiting` (as `channel_person_dms` does). A
 message request that arrives or is answered sends a watching phone
 `{ kind: "requests" }`; a new one is notified under the collapse key
