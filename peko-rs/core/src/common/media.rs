@@ -16,6 +16,9 @@ pub(crate) async fn mime_of(path: &Path) -> String {
     if head.starts_with(b"\x89PNG\r\n\x1a\n") {
         return "image/png".into();
     }
+    if super::pdf::is_pdf(head) {
+        return "application/pdf".into();
+    }
     if head.starts_with(&[0xFF, 0xD8, 0xFF]) {
         return "image/jpeg".into();
     }

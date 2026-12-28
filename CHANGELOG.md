@@ -12,6 +12,9 @@ All notable changes to Peko.
   nothing to set up, and it works on a server without a browser. With an API key
   the provider charges about one US cent per search, which counts toward the
   peko's budget.
+- **Your peko can read PDFs**, the ones you send it and the ones on the web, with
+  any model and nothing to install. A scan, whose pages are pictures without
+  text, is not read yet.
 - **You can say what you are called from your phone.** Someone whose peko runs on
   a server had no other place to: signed up by email, they stayed
   "user-a57b69" to their peko. This needs the next version of the phone app.

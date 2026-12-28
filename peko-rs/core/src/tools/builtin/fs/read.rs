@@ -136,6 +136,15 @@ impl ReadTool {
                 ));
             }
             base64_encode(&content)
+        } else if crate::common::pdf::is_pdf(&content) {
+            notes.push(
+                "this is the PDF's text; pictures and the layout are left out, and Edit and Grep \
+                 do not take the file"
+                    .to_string(),
+            );
+            crate::common::pdf::text(content.clone())
+                .await
+                .map_err(|e| anyhow::anyhow!("{}: {e}", resolved.display()))?
         } else if let Some(text) = utf16_text(&content) {
             notes.push("the file is UTF-16, which Edit and Grep do not take".to_string());
             text
@@ -334,7 +343,7 @@ impl Tool for ReadTool {
     }
 
     fn description(&self) -> String {
-        r#"Read a file. Text comes back with each line prefixed by its 1-indexed number and a tab, cut at 256 KiB on a line boundary; when lines remain, the result gives `next_offset`, the `offset` to go on from. A line over 256 KiB ends with `...(line truncated)`. Images (PNG, JPEG, GIF, WebP), audio (WAV, MP3, FLAC, M4A, OGG) and video (MP4, MOV, AVI, WMV, WebM) come back as media when the current model takes that kind; otherwise a note says so."#
+        r#"Read a file. Text comes back with each line prefixed by its 1-indexed number and a tab, cut at 256 KiB on a line boundary; when lines remain, the result gives `next_offset`, the `offset` to go on from. A line over 256 KiB ends with `...(line truncated)`. A PDF comes back as its text, page by page. Images (PNG, JPEG, GIF, WebP), audio (WAV, MP3, FLAC, M4A, OGG) and video (MP4, MOV, AVI, WMV, WebM) come back as media when the current model takes that kind; otherwise a note says so."#
             .to_string()
     }
 
@@ -411,6 +420,39 @@ mod tests {
             .unwrap_err()
             .to_string();
         assert!(err.contains("is a folder") && err.contains("Glob"), "{err}");
+    }
+
+    #[tokio::test]
+    async fn a_pdf_comes_back_as_its_text() {
+        let temp_dir = TempDir::new().unwrap();
+        let tool = ReadTool::new().with_workspace(temp_dir.path());
+        // Its bytes say what it is, whatever it is called.
+        for name in ["receipt.pdf", "receipt"] {
+            fs::write(
+                temp_dir.path().join(name),
+                crate::common::pdf::sample(&["領収書", "合計 8,349円"]),
+            )
+            .await
+            .unwrap();
+            let read = tool
+                .execute(json!({"file_path": name, "offset": 4}))
+                .await
+                .unwrap();
+            assert_eq!(read["content"], "4\t合計 8,349円");
+            assert_eq!(read["total_lines"], 4);
+        }
+        fs::write(
+            temp_dir.path().join("scan.pdf"),
+            crate::common::pdf::sample(&[""]),
+        )
+        .await
+        .unwrap();
+        let refused = tool
+            .execute(json!({"file_path": "scan.pdf"}))
+            .await
+            .unwrap_err()
+            .to_string();
+        assert!(refused.contains("no text in it"), "{refused}");
     }
 
     #[tokio::test]

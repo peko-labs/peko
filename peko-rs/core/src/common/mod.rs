@@ -11,6 +11,7 @@ pub mod identifiers;
 pub mod keep_awake;
 pub(crate) mod media;
 pub mod paths;
+pub(crate) mod pdf;
 pub mod process;
 // `registry` was moved to `peko-extension-host` in Phase 8. The
 // shim keeps `crate::extensions::framework::registry::*` paths working until

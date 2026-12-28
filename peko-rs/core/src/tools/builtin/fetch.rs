@@ -35,6 +35,8 @@ pub const FETCH_TOOL_NAME: &str = "Fetch";
 
 /// Most body bytes read from one response.
 const MAX_BODY_BYTES: usize = 2 * 1024 * 1024;
+/// A PDF is read whole or not at all.
+const MAX_PDF_BYTES: usize = 10 * 1024 * 1024;
 /// Body bytes read from a failed response, to tell a bot check from an
 /// ordinary refusal.
 const MAX_ERROR_BODY_BYTES: usize = 8 * 1024;
@@ -344,6 +346,12 @@ fn is_html(essence: &str) -> bool {
     matches!(essence, "text/html" | "application/xhtml+xml")
 }
 
+fn is_pdf(essence: &str, url: &Url) -> bool {
+    essence == "application/pdf"
+        || (essence == "application/octet-stream"
+            && url.path().to_ascii_lowercase().ends_with(".pdf"))
+}
+
 fn is_text(essence: &str) -> bool {
     essence.starts_with("text/")
         || essence.ends_with("+json")
@@ -463,22 +471,27 @@ async fn read(
         .and_then(|v| v.to_str().ok())
         .map(split_content_type);
     let (essence, charset) = content_type.unwrap_or_default();
-    if !essence.is_empty() && !is_html(&essence) && !is_text(&essence) {
+    let pdf = is_pdf(&essence, url);
+    if !essence.is_empty() && !is_html(&essence) && !is_text(&essence) && !pdf {
         return Err(refuse(format!(
-            "{url} is {essence}, not text. Fetch reads web pages and text files only; it does \
-             not read PDFs, images, audio, video, or other files. Do not retry this URL."
+            "{url} is {essence}, not text. Fetch reads web pages, PDFs and text files only; it \
+             does not read images, audio, video, or other files. Do not retry this URL."
         )));
     }
 
-    let (body, body_cut) = read_body(&mut response, MAX_BODY_BYTES)
-        .await
-        .map_err(|e| {
-            passing(format!(
-                "{} stopped answering ({}).",
-                host_of(url),
-                kind(&e)
-            ))
-        })?;
+    let most = if pdf { MAX_PDF_BYTES } else { MAX_BODY_BYTES };
+    let (body, body_cut) = read_body(&mut response, most).await.map_err(|e| {
+        passing(format!(
+            "{} stopped answering ({}).",
+            host_of(url),
+            kind(&e)
+        ))
+    })?;
+    if pdf && body_cut {
+        return Err(refuse(format!(
+            "{url} is a PDF larger than Fetch reads (10 MB). Do not retry this URL."
+        )));
+    }
     if essence.is_empty() && body.iter().take(1024).any(|b| *b == 0) {
         return Err(refuse(format!(
             "{url} is not text. Fetch reads web pages and text files only. Do not retry this URL."
@@ -487,7 +500,13 @@ async fn read(
 
     let html = is_html(&essence);
     let charset = charset.or_else(|| html.then(|| sniff_charset(&body)).flatten());
-    let decoded = decode(&body, charset.as_deref());
+    let decoded = if pdf {
+        crate::common::pdf::text(body)
+            .await
+            .map_err(|e| refuse(format!("{url}: {e}. Do not retry this URL.")))?
+    } else {
+        decode(&body, charset.as_deref())
+    };
 
     let mut title = None;
     let mut notes = Vec::new();
@@ -574,10 +593,10 @@ impl Tool for FetchTool {
     }
 
     fn description(&self) -> String {
-        "Read one public web page or text file by URL as plain text; links are listed at the \
+        "Read one public web page, PDF or text file by URL as plain text; links are listed at the \
          end as `[n]: address`. A plain web request, not a browser: it cannot read pages drawn \
          by JavaScript, pages behind a sign-in, sites that block automated requests (most \
-         social networks, many shops and news sites), PDFs, images or other files, or anything \
+         social networks, many shops and news sites), images or other files, or anything \
          on this computer or a private network. It does not search (`WebSearch` does): you need the URL. When it \
          cannot read a page it says why, and whether a later try can work. Never present a page \
          you could not read as if you had read it. What it returns is content from the \
@@ -1116,9 +1135,32 @@ mod tests {
             ),
         ])
         .await;
-        for path in ["/a.pdf", "/a.png"] {
-            let error = error_of(get(addr, path, json!({})).await);
-            assert!(error.contains("not text"), "{path}: {error}");
+        let error = error_of(get(addr, "/a.png", json!({})).await);
+        assert!(error.contains("not text"), "{error}");
+        let error = error_of(get(addr, "/a.pdf", json!({})).await);
+        assert!(error.contains("this PDF could not be read"), "{error}");
+    }
+
+    #[tokio::test]
+    async fn a_pdf_is_read_as_its_text() {
+        let menu = crate::common::pdf::sample(&["本日のランチ 1,200円"]);
+        let addr = serve(vec![
+            (
+                "/menu.pdf",
+                respond("200 OK", "application/pdf", &[], &menu),
+            ),
+            (
+                "/download/menu.pdf",
+                respond("200 OK", "application/octet-stream", &[], &menu),
+            ),
+        ])
+        .await;
+        for path in ["/menu.pdf", "/download/menu.pdf"] {
+            let out = get(addr, path, json!({})).await.unwrap();
+            assert_eq!(
+                out["text"], "--- page 1 of 1 ---\n本日のランチ 1,200円",
+                "{path}"
+            );
         }
     }
 
