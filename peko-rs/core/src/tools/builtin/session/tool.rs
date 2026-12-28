@@ -295,6 +295,12 @@ archive, move and remove refuse your trunk, the session you run in, and any sess
                      `Session` with action `list`)"
             )
         })?;
+        if peko_session::path::strip_scheme_prefix(path) == "/" {
+            return Err(anyhow::anyhow!(
+                "'{path}' is your main session; it cannot be copied, moved, archived or \
+                 removed. Name a session below it."
+            ));
+        }
         if let Err(e) = peko_session::path::validate_path(path) {
             return Err(anyhow::anyhow!(
                 "action \"{action}\" 'path' is not a valid slug path: {e}"
@@ -1103,6 +1109,22 @@ mod tests {
         }
     }
 
+    #[tokio::test]
+    async fn changing_the_main_session_says_that_it_is_the_main_one() {
+        let h = tree_harness("root:user:alice").await;
+        let tool = tool_over(&h).await;
+        for params in [
+            json!({"action": "archive", "path": "sess:/"}),
+            json!({"action": "archive", "path": "/"}),
+            json!({"action": "remove", "path": "sess:/"}),
+            json!({"action": "move", "path": "sess:/", "target": "sess:/x"}),
+            json!({"action": "copy", "path": "sess:/", "target": "sess:/x"}),
+        ] {
+            let err = tool.execute(params).await.unwrap_err();
+            assert!(err.to_string().contains("is your main session"), "{err}");
+        }
+    }
+
     /// Archived, a session leaves the plain list with those below it, keeps
     /// its path and history, and comes back by `unarchive`.
     #[tokio::test]
@@ -1369,7 +1391,7 @@ mod tests {
         for (path, expected) in [
             ("root:user:alice", "slug"),
             ("", "path"),
-            ("/", "path"),
+            ("/", "main session"),
             ("/a//b", "segment"),
             ("/ a/b", "whitespace"),
         ] {

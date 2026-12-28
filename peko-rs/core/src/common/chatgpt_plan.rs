@@ -255,6 +255,21 @@ impl TokenSource for PlanTokenSource {
     }
 }
 
+/// The secret a request with `credential` sends now: a plan's access
+/// token, renewed first when it is about to expire, or the stored key.
+/// The error says why a plan has no token, such as a sign-in that ended.
+pub async fn current_material(
+    vault: &Arc<Vault>,
+    credential: &Credential,
+) -> Result<SecretString, String> {
+    if is_plan_credential(credential) {
+        return PlanTokenSource::new(vault.clone(), credential.id.clone())
+            .current()
+            .await;
+    }
+    Ok(credential.material.clone())
+}
+
 /// A sign-in waiting for the browser to come back.
 pub struct PendingSignIn {
     listener: tokio::net::TcpListener,
@@ -818,6 +833,32 @@ mod tests {
         assert_eq!(hits.load(std::sync::atomic::Ordering::SeqCst), 1);
         let stored = plan_session(&vault.get_credential(&id).unwrap()).unwrap();
         assert_eq!(stored.refresh_token.as_deref(), Some("rt-2"));
+    }
+
+    #[tokio::test]
+    async fn current_material_renews_a_plan_and_leaves_a_key_alone() {
+        let (_dir, vault) = vault();
+        let (url, _) = token_server(
+            serde_json::json!({
+                "access_token": "at-2", "refresh_token": "rt-2", "token_type": "Bearer",
+                "expires_in": 3600, "scope": chatgpt::SHARING_SCOPE
+            })
+            .to_string(),
+        )
+        .await;
+        let id = store_plan(&vault, "chatgpt", &tokens("at-1", "rt-1", -1, &url), "h").unwrap();
+        let plan = vault.get_credential(&id).unwrap();
+        let token = current_material(&vault, &plan).await.unwrap();
+        assert_eq!(token.expose_secret(), "at-2");
+
+        let key = Credential::now(
+            "llm",
+            "openai",
+            CredentialKind::ApiKey,
+            SecretString::from("sk-x".to_string()),
+        );
+        let material = current_material(&vault, &key).await.unwrap();
+        assert_eq!(material.expose_secret(), "sk-x");
     }
 
     #[tokio::test]
