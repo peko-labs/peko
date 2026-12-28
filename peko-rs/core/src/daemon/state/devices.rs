@@ -84,6 +84,9 @@ pub(crate) struct DeviceRuntime {
     grouped: Mutex<HashMap<String, (std::time::Instant, usize)>>,
     /// ADR-153: asks the phones were told about.
     asks_pushed: Mutex<HashSet<String>>,
+    /// Held from looking for a post to making it, so two tries at one
+    /// post, arriving together, make it once.
+    posting: tokio::sync::Mutex<()>,
     pump_started: AtomicBool,
 }
 
@@ -95,6 +98,7 @@ impl DeviceRuntime {
             notified: Mutex::new(HashSet::new()),
             grouped: Mutex::new(HashMap::new()),
             asks_pushed: Mutex::new(HashSet::new()),
+            posting: tokio::sync::Mutex::new(()),
             pump_started: AtomicBool::new(false),
         }
     }
@@ -1365,6 +1369,7 @@ impl AppState {
         );
         let msg_id = format!("msg_{}", &hex::encode(digest)[..32]);
         let store = self.store();
+        let posting = self.devices.posting.lock().await;
         if store
             .post_line(&channel, &msg_id)
             .await
@@ -1409,6 +1414,7 @@ impl AppState {
             .await
             .map_err(|e| format!("could not post: {e}"))?;
         self.drop_uploads(device, named).await;
+        drop(posting);
         // Whose clock this turn, and what the peko schedules, goes by.
         crate::principal::owner_place::on_phone(
             &self.path_resolver.runtime_dir(),
@@ -3390,6 +3396,26 @@ mod tests {
             .await
             .unwrap();
         assert!(board["items"].as_array().unwrap().is_empty());
+    }
+
+    /// Two tries at one post arrive together when a dead signal comes back.
+    #[tokio::test]
+    async fn two_tries_at_once_post_once() {
+        let mut rig = Rig::new().await;
+        let (group, _) = rig.group().await;
+        let post = json!({ "channel": group.as_str(), "text": "Porto", "client_msg_id": "c-2" });
+        let (one, two) = tokio::join!(
+            rig.app.device_verb_for_test("post", post.clone()),
+            rig.app.device_verb_for_test("post", post)
+        );
+        let (one, two) = (one.unwrap(), two.unwrap());
+        assert_eq!(one["msg_id"], two["msg_id"]);
+        assert_ne!(one["repeated"], two["repeated"]);
+        let page = rig
+            .ask("read", json!({ "channel": group.as_str() }))
+            .await
+            .unwrap();
+        assert_eq!(page["events"].as_array().unwrap().len(), 1);
     }
 
     /// ADR-108 D8: a phone sends a file in pieces, names it on a post,
