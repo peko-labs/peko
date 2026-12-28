@@ -14,6 +14,10 @@ All notable changes to Peko.
   write from your phone and that it does not know your time. Only you are
   served this way: a peko's visitors, and groups with other people in them, are
   not told where you are.
+- **A new peko no longer looks for work ten minutes after it is made.** Its
+  first supervision turn ran with nothing to do, and it reported back to you or
+  planned things it had already scheduled. The first one now waits for a reason
+  or a day, like the others, and each is told what waits.
 
 ## [0.22.1] - 2026-12-28
 

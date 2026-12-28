@@ -2063,25 +2063,32 @@ impl CronEngine {
             ));
         }
 
+        let jobs = match self.scheduler_for(&job.principal_id).await {
+            Ok(scheduler) => scheduler.list_jobs(true).unwrap_or_default(),
+            Err(_) => Vec::new(),
+        };
+        let waiting = crate::principal::quiet_tick::what_waits(
+            principal,
+            channels.clone(),
+            job,
+            &trunk,
+            acting_for.is_owner(),
+            &jobs,
+        )
+        .await;
         let trunk_due = conversations.is_empty()
             || crate::principal::genesis::fire_when(job) != peko_cron::FireWhen::Attention
             || !crate::principal::quiet_tick::may_stay_quiet(job, Utc::now())
-            || {
-                let jobs = match self.scheduler_for(&job.principal_id).await {
-                    Ok(scheduler) => scheduler.list_jobs(true).unwrap_or_default(),
-                    Err(_) => Vec::new(),
-                };
-                !crate::principal::quiet_tick::what_waits(
-                    principal,
-                    channels.clone(),
-                    job,
-                    &trunk,
-                    acting_for.is_owner(),
-                    &jobs,
-                )
-                .await
-                .is_empty()
-            };
+            || !waiting.is_empty();
+        // A tick that is not told why it runs goes looking for work.
+        let message = if crate::principal::genesis::carries_keepalive_tick(job) {
+            format!(
+                "{message}\n\n{}",
+                crate::principal::quiet_tick::why_it_runs(&waiting)
+            )
+        } else {
+            message
+        };
         // ADR-157: what the peko's saved searches found rides this turn's
         // message, all of it at once, and waits no longer.
         let message = if trunk_due
