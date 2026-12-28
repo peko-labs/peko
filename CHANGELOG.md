@@ -4,8 +4,24 @@ All notable changes to Peko.
 
 ## [Unreleased]
 
+### Changed
+
+- **A new peko says hello within seconds.** It used to greet you only once it had
+  set itself up, a minute or two later, and not at all if you had written by
+  then. `peko-host` no longer writes "Hello!" in your friend's name to get a
+  conversation started.
+
+- **A peko starts on what you ask for** instead of asking "Want me to go ahead?".
+  It still asks first when the work would spend money, reach other people or be
+  hard to take back, or when it would have to guess what you want.
+
 ### Fixed
 
+- **A new peko no longer talks about its own setup** in the middle of your first
+  conversation. Its first turn is told that it is private.
+- **A name you give a peko stays as you typed it.** When something else read the
+  peko's settings at the same moment, a change could be undone: a peko created as
+  "Pal" showed as "pal".
 - **A peko on another computer goes by your clock, not its own.** When you
   write from your phone, the peko now sees that you do, and your local time.
   "Remind me at 9" is 9 where you are, also after you travel; a job that
