@@ -136,7 +136,7 @@ by runtime code rather than JSON Schema; schema defaults alone do not inject val
 
 ### Read
 
-Read text with inline line numbers, or images, audio, and video as media the model views directly.
+Read text with inline line numbers, a PDF as its text, or images, audio, and video as media the model views directly.
 
 [Implementation](../../peko-rs/core/src/tools/builtin/fs/read.rs)
 
@@ -147,7 +147,7 @@ Read text with inline line numbers, or images, audio, and video as media the mod
 | `limit` | integer | no | ≥ 1 |
 | `encoding` | utf8 \| base64 | no | — |
 
-A folder is refused with a hint to list it with `Glob`. Offset is 1-based. Limit defaults to 2000 lines, and returned text is capped at 256 KiB (cut at a line boundary; a single longer line is cut and marked). Whenever lines remain after the returned ones, the result has `truncated: true` and `next_offset`; an offset past the end returns no text and a `note` with the file's length. A file that is not all UTF-8 is read as text, with a `note` that the bytes that are not are shown as U+FFFD (Edit refuses such a file); UTF-16 with a byte-order mark is read as text too, with a `note` that Edit and Grep do not take it; one that contains a NUL byte is binary and is refused with its type and size. `encoding: "base64"` returns the bytes of any file up to 256 KiB. There is no PDF pages selector.
+A folder is refused with a hint to list it with `Glob`. Offset is 1-based. Limit defaults to 2000 lines, and returned text is capped at 256 KiB (cut at a line boundary; a single longer line is cut and marked). Whenever lines remain after the returned ones, the result has `truncated: true` and `next_offset`; an offset past the end returns no text and a `note` with the file's length. A file that is not all UTF-8 is read as text, with a `note` that the bytes that are not are shown as U+FFFD (Edit refuses such a file); UTF-16 with a byte-order mark is read as text too, with a `note` that Edit and Grep do not take it; one that contains a NUL byte is binary and is refused with its type and size. `encoding: "base64"` returns the bytes of any file up to 256 KiB. A PDF is read as its text, each page under a `--- page N of M ---` line, with offset and limit counting the lines of that text; one whose pages are only pictures (a scan) is refused with that reason.
 
 Media (ADR-088 D6): an image (PNG, JPEG, GIF, WebP), audio (WAV, MP3, FLAC, M4A, OGG), or video (MP4, MOV, AVI, WMV, WebM) file returns `content` (a line describing it), `mime`, `size_bytes`, and `media: {kind, mime, path}`. The engine attaches the file to the tool result as an image / audio / video block when the run's model spec takes that kind and the file is within the block limit (5 MB images, 20 MB audio/video); otherwise the model reads a note that it cannot take it. Only `Read` may point the engine at a file this way. `encoding: "base64"` returns a media file's bytes as base64 text instead.
 
@@ -669,7 +669,7 @@ Ask the owner for a secret (ADR-116) — a token, password or API key — withou
 
 ### Fetch
 
-Read one public web page or text file by URL (ADR-103). A plain GET, not a browser.
+Read one public web page, PDF or text file by URL (ADR-103). A plain GET, not a browser.
 
 [Implementation](../../peko-rs/core/src/tools/builtin/fetch.rs)
 
@@ -680,9 +680,9 @@ Read one public web page or text file by URL (ADR-103). A plain GET, not a brows
 | `max_chars` | integer | no | 40000; 1000–200000 |
 | `offset` | integer | no | 0; continue a long page from this character |
 
-Returns `{url, status, content_type, text, total_chars, truncated}`, plus `final_url` after a redirect, `title` for an HTML page, and a `note` when the text was cut (which characters it holds, the `offset` that continues, whether the page was larger than is read) or the page looks drawn by JavaScript. HTML is rendered to plain text with its links kept; plain text, JSON, XML and similar types come back unchanged; a charset declared in the header or the page is decoded. At most 2 MB is read, the call takes at most 30 seconds, and up to 5 redirects are followed.
+Returns `{url, status, content_type, text, total_chars, truncated}`, plus `final_url` after a redirect, `title` for an HTML page, and a `note` when the text was cut (which characters it holds, the `offset` that continues, whether the page was larger than is read) or the page looks drawn by JavaScript. HTML is rendered to plain text with its links kept; plain text, JSON, XML and similar types come back unchanged; a charset declared in the header or the page is decoded. A PDF comes back as its text, page by page. At most 2 MB is read (a PDF: 10 MB, whole or not at all), the call takes at most 30 seconds, and up to 5 redirects are followed.
 
-**Limits the model is told.** The description says what `Fetch` cannot read: pages that need JavaScript or a sign-in, sites that block automated requests, PDFs, images and other files; and that `WebSearch`, not it, searches. Every failure names its reason. One that lasts (bot check, refusal, not text) says not to retry the URL, and tells an owner run that `Browser` can often read it; one that may pass (no answer, a timeout, HTTP 408, 429 and 5xx) says that the same URL can work later. It identifies itself as `Peko/<version>` and does not imitate a browser.
+**Limits the model is told.** The description says what `Fetch` cannot read: pages that need JavaScript or a sign-in, sites that block automated requests, images and other files; and that `WebSearch`, not it, searches. Every failure names its reason. One that lasts (bot check, refusal, not text) says not to retry the URL, and tells an owner run that `Browser` can often read it; one that may pass (no answer, a timeout, HTTP 408, 429 and 5xx) says that the same URL can work later. It identifies itself as `Peko/<version>` and does not imitate a browser.
 
 **Addresses.** Every hop, redirects included, must resolve to public addresses only, and the request is pinned to the address that was checked. Loopback, private, link-local, carrier-NAT and reserved ranges are refused for every run, owner runs included (an owner run has `Bash` for local services).
 

@@ -199,6 +199,9 @@ zip = { version = "9.0", default-features = false, features = ["deflate"] }
 # ADR-163: which site an address is on (`google.com` for `mail.google.com`).
 psl = "2"
 encoding_rs = "0.8"
+# What `Read` and `Fetch` read a PDF with. No default features: no C, no
+# Office files.
+pdf_oxide = { version = "0.3.82", default-features = false }
 # ADR-123: the pictures `Computer` sends the model.
 jpeg-encoder = "0.7"
 # ADR-137: a peko's own picture, decoded from what its owner picks and
