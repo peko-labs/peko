@@ -62,7 +62,9 @@
 //! replaced. The renderer is also the right place to add a "stale
 //! persisted system" warning later if telemetry warrants it.
 
-use super::context::{render_quota_tripped_section, IterationBudgetState, TurnPromptContext};
+use super::context::{
+    render_quota_tripped_section, render_unheard_section, IterationBudgetState, TurnPromptContext,
+};
 use super::memory::{HotKb, KB_SCOPE_UNRESTRICTED};
 use super::placeholder::{replace_placeholders, Placeholder};
 use crate::tooling::{PromptSectionRequest, PromptSections, ToolingSeam};
@@ -366,6 +368,10 @@ impl PromptRenderer {
         // rides every iteration and doubles as the turn heartbeat.
         if let Some(budget) = ctx.iteration_budget.as_ref() {
             sections.push(budget.render().trim_end().to_string());
+        }
+        if ctx.unheard {
+            let iteration = ctx.iteration_budget.map_or(1, |b| b.iteration);
+            sections.push(render_unheard_section(iteration).to_string());
         }
 
         // Event-edged sections: the loop sets these fields only on the
@@ -1512,6 +1518,7 @@ mod tests {
             conversation_channel: None,
             acting_for: Some(peko_tools_core::ActingFor::runtime()),
             iteration_budget: None,
+            unheard: false,
             quota_tripped: false,
             soft_cancel_pending: false,
             tool_definitions: vec![],
@@ -1804,6 +1811,50 @@ mod tests {
         assert!(second.contains("Iteration 9."), "got: {second}");
         // No ceiling language — the loop has no iteration cap.
         assert!(!second.contains("Approaching limit"), "got: {second}");
+    }
+
+    /// A direct message a person wrote: the turn is told they have heard
+    /// nothing yet, until it posts. No other turn is.
+    #[tokio::test]
+    async fn a_silent_turn_is_told_the_person_has_heard_nothing() {
+        use peko_tools_core::{ActingFor, Origin};
+        let renderer = PromptRenderer::new(empty_funnel());
+        let mut state = RuntimeContextState::default();
+        let mut ctx = empty_ctx();
+        ctx.conversation_channel = Some("dm_1".into());
+        ctx.tool_definitions = vec![peko_provider_api::ToolDefinition {
+            name: "ChannelSend".into(),
+            description: String::new(),
+            parameters: serde_json::json!({}),
+        }];
+        assert!(!ctx.answers_a_person(), "the runtime started it");
+        ctx.acting_for = Some(ActingFor {
+            actor: "user:local:local".into(),
+            origin: Origin::Ingress { channel: None },
+            ..ActingFor::runtime()
+        });
+        assert!(ctx.answers_a_person());
+
+        for (iteration, unheard, expected) in [
+            (1, true, Some("Before any other tool, call `ChannelSend`")),
+            (2, true, Some("has still heard nothing from you")),
+            (3, false, None),
+        ] {
+            ctx.iteration_budget = Some(IterationBudgetState { iteration });
+            ctx.unheard = unheard;
+            let text = renderer
+                .render_runtime_context(&ctx, &mut state)
+                .await
+                .unwrap();
+            assert_eq!(text.contains("heard nothing"), expected.is_some(), "{text}");
+            assert!(text.contains(expected.unwrap_or("Iteration 3.")), "{text}");
+        }
+
+        ctx.conversation_channel = Some("chan_1".into());
+        assert!(!ctx.answers_a_person(), "a group");
+        ctx.conversation_channel = Some("dm_1".into());
+        ctx.tool_definitions.clear();
+        assert!(!ctx.answers_a_person(), "it cannot post");
     }
 
     /// Change detection: the second render with unchanged inputs

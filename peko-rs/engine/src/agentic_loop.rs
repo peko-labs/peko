@@ -941,6 +941,8 @@ impl AgenticLoop {
         let mut total_usage = TokenUsage::default();
         let mut output_limit_recoveries = 0;
         let mut unreadable_call_replies = 0;
+        // Whether this run has posted or reacted in its own conversation.
+        let mut heard = false;
 
         // An `AGENTS.md` an earlier turn was given is not this visitor's
         // to see because the conversation still holds it.
@@ -1189,12 +1191,13 @@ impl AgenticLoop {
                     messages.insert(0, frame);
                 }
             } else if !messages.is_empty() && matches!(messages[0].role, MessageRole::System) {
-                let ctx = self.build_turn_context(
+                let mut ctx = self.build_turn_context(
                     iteration,
                     &tool_defs,
                     &session_id,
                     focus_dir.as_deref(),
                 );
+                ctx.unheard = !heard && ctx.answers_a_person();
                 let renderer = PromptRenderer::new(Arc::clone(&iteration_tooling));
 
                 // Freeze `messages[0]` on iteration 1. F36: the prompt
@@ -1983,6 +1986,15 @@ impl AgenticLoop {
                     messages.push(message);
                 }
 
+                heard |= tool_calls.iter().zip(&succeeded).any(|(call, sent)| {
+                    *sent
+                        && crate::prompt::context::posts_here(
+                            call,
+                            self.agent.conversation_channel(),
+                            self.agent.acting_for(),
+                        )
+                });
+
                 // ADR-052 D5 (T2): track the latest directory touched
                 // by a path-bearing tool call so the next iteration's
                 // AGENTS.md discovery follows the agent's actual work
@@ -2415,6 +2427,7 @@ impl AgenticLoop {
             acting_for: self.agent.acting_for().cloned(),
             // Phase 3: control surfaces fully populated each iteration.
             iteration_budget,
+            unheard: false,
             quota_tripped,
             soft_cancel_pending: self.cancel.as_ref().is_some_and(|t| t.is_cancelled()),
 

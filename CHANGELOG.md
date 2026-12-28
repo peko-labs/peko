@@ -11,6 +11,10 @@ All notable changes to Peko.
 
 ### Changed
 
+- **Your peko answers you before it starts working.** Until it has written or
+  reacted in a direct message, a peko is now reminded at each step that you
+  have heard nothing from it. Models often wrote "I'll look that up" beside
+  their first tool call, which no one sees, and then worked in silence.
 - **The beta code screen says where messages go**: also to the company whose
   AI model the peko uses.
 - **The getting started guide covers more of what a new Mac user meets**: Peko
