@@ -81,6 +81,11 @@ All notable changes to Peko.
 - **A used-up ChatGPT plan makes a peko wait, not give up.** When the plan's limit was
   reached, the message was dropped as a failure. It is now kept and answered once the
   plan has room again, as with other providers' limits.
+- **"Remind me tomorrow at 8pm" comes tomorrow at 8pm.** A peko sometimes counted
+  the hours until then itself, got them wrong, and still said "tomorrow".
+- **A removed peko's chat no longer stays on the phone.** A message written there
+  was accepted and never answered. Pekos removed with an earlier version stay
+  listed.
 - **"Add milk to my shopping list" works before there is a list.** A peko without one
   said it had no access to the list, or asked which app it was in. Lists like that are
   now files it keeps, started with their first item.
