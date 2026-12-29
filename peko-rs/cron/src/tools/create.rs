@@ -343,6 +343,7 @@ impl Tool for CronCreateAction {
             last_status: None,
             run_count: 0,
             consecutive_failures: 0,
+            skip: Vec::new(),
             max_retries: None,
             // Record the creating session: at fire time the job runs
             // with it as the caller (relative paths, attribution, and

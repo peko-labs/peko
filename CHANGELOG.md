@@ -15,6 +15,9 @@ All notable changes to Peko.
 - **Your peko can read PDFs**, the ones you send it and the ones on the web, with
   any model and nothing to install. A scan, whose pages are pictures without
   text, is not read yet.
+- **"Skip the reminder next Thursday" works.** A repeating reminder can leave out
+  single dates, or every day you are away, and then goes on by itself. Before, a
+  peko could say it had skipped one that still came.
 - **You can say what you are called from your phone.** Someone whose peko runs on
   a server had no other place to: signed up by email, they stayed
   "user-a57b69" to their peko. This needs the next version of the phone app.

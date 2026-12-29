@@ -1082,3 +1082,91 @@ async fn unknown_action_is_rejected() {
     let error = fx.err(ALICE, json!({"action":"purge"})).await;
     assert!(error.contains("supported action"), "{error}");
 }
+
+/// "Not next Thursday" and "not while I'm away": the runs on those dates
+/// are left out, and the job goes on by itself with its schedule unchanged.
+#[tokio::test]
+async fn a_repeating_job_leaves_out_the_dates_it_is_told_to_skip() {
+    let fx = Fixture::new();
+    let id = fx
+        .create(
+            ALICE,
+            json!({"message":"gym", "cron":"0 18 * * 4", "timezone":"Asia/Tokyo"}),
+        )
+        .await;
+    let first = fx.job(ALICE, &id).next_run;
+    let week = chrono::Duration::weeks(1);
+    let day = |at: chrono::DateTime<chrono::Utc>| {
+        at.with_timezone(&chrono_tz::Asia::Tokyo)
+            .format("%Y-%m-%d")
+            .to_string()
+    };
+    let skip = |days: Value| json!({"action":"update", "id": id, "skip": days});
+    let shown = |at| format!("{}T18:00:00+09:00", day(at));
+    let scheduler = fx.runtime.scheduler(&PrincipalId(ALICE.into()));
+    let runs = |at| {
+        scheduler.update_job_after_run(&id, "success", at).unwrap();
+        fx.job(ALICE, &id).next_run
+    };
+
+    // The next one.
+    let out = fx.ok(ALICE, skip(json!([day(first)]))).await;
+    assert_eq!(out["next_run_at"], shown(first + week));
+    let listed = &fx.ok(ALICE, json!({"action":"list"})).await["jobs"][0];
+    assert_eq!(listed["next_run_at"], shown(first + week));
+    assert!(listed["skip"][0].as_str().unwrap().starts_with(&day(first)));
+
+    // Not the next one, but the one after: this week's still comes.
+    let out = fx.ok(ALICE, skip(json!([day(first + week)]))).await;
+    assert_eq!(out["next_run_at"], shown(first));
+    assert_eq!(runs(first + week), first + week * 2);
+
+    // A stretch, with both its days, and then taken back.
+    let away = format!("{}/{}", day(first), day(first + week * 2));
+    let out = fx.ok(ALICE, skip(json!([away]))).await;
+    assert_eq!(out["next_run_at"], shown(first + week * 3));
+    let out = fx.ok(ALICE, skip(json!([]))).await;
+    assert_eq!(
+        (&out["next_run_at"], &out["skip"]),
+        (&json!(shown(first)), &json!([]))
+    );
+
+    // A stretch that is over is dropped.
+    fx.ok(ALICE, skip(json!(["2026-01-01"]))).await;
+    assert!(fx.job(ALICE, &id).skip.is_empty());
+
+    // An interval keeps its grid.
+    let every = fx
+        .create(ALICE, json!({"message":"tick", "interval_ms":3_600_000}))
+        .await;
+    let slot = fx.job(ALICE, &every).next_run;
+    let to = (slot + chrono::Duration::minutes(90)).to_rfc3339();
+    let span = format!("{}/{to}", slot.to_rfc3339());
+    fx.ok(
+        ALICE,
+        json!({"action":"update", "id": every, "skip": [span]}),
+    )
+    .await;
+    assert_eq!(
+        fx.job(ALICE, &every).next_run,
+        slot + chrono::Duration::hours(2)
+    );
+
+    // Refused: a job that does not repeat at set times, a stretch that
+    // ends before it begins, and what is not a date.
+    for schedule in [json!({"delay":"2h"}), json!({"idle_ms":600_000})] {
+        let mut job = schedule.clone();
+        job["message"] = json!("once");
+        let id = fx.create(ALICE, job).await;
+        let call = json!({"action":"update", "id": id, "skip":["2030-01-01"]});
+        let error = fx.err(ALICE, call).await;
+        assert!(
+            error.contains("repeats at set times"),
+            "{schedule}: {error}"
+        );
+    }
+    let error = fx.err(ALICE, skip(json!(["2030-02-02/2030-02-01"]))).await;
+    assert!(error.contains("ends before it begins"), "{error}");
+    let error = fx.err(ALICE, skip(json!(["next Thursday"]))).await;
+    assert!(error.contains("is not a time"), "{error}");
+}

@@ -145,6 +145,10 @@ impl CronScheduler {
         let mut db = self.read_db()?;
         let (out, changed) = change(&mut db)?;
         if changed {
+            let now = Utc::now();
+            for job in db.jobs.iter_mut().filter(|job| !job.skip.is_empty()) {
+                job.leave_out_skipped(now)?;
+            }
             self.write_db(&db)?;
         }
         Ok(out)
@@ -720,6 +724,16 @@ fn apply_patch(job: &mut CronJob, patch: &tools::JobPatch, now: DateTime<Utc>) -
         job.schedule = schedule.clone();
         job.next_run = tools::calculate_next_run(schedule, now)?;
     }
+    if let Some(skip) = &patch.skip {
+        // From the next regular time, so an earlier skip can be taken back.
+        job.next_run = match &job.schedule {
+            ScheduleKind::Every { every_ms } if *every_ms > 0 => {
+                tools::interval_slot_after(job.next_run, *every_ms, now)
+            }
+            schedule => tools::calculate_next_run(schedule, now)?,
+        };
+        job.skip.clone_from(skip);
+    }
     if patch.model.is_some() || patch.when.is_some() || patch.message.is_some() {
         let CronJobAction::Send {
             message: message_slot,
@@ -824,6 +838,7 @@ mod tests {
             last_status: None,
             run_count: 7,
             consecutive_failures: 0,
+            skip: Vec::new(),
             max_retries: None,
             origin_session: None,
             created_by: Some(peko_tools_core::ActingFor::runtime()),
@@ -991,6 +1006,7 @@ mod tests {
             last_status: None,
             run_count: 0,
             consecutive_failures: 0,
+            skip: Vec::new(),
             max_retries: None,
             origin_session: None,
             created_by: None,
@@ -1035,6 +1051,7 @@ mod tests {
             last_status: None,
             run_count: 1,
             consecutive_failures: 0,
+            skip: Vec::new(),
             max_retries: None,
             origin_session: None,
             created_by: None,
@@ -1090,6 +1107,7 @@ mod tests {
             last_status: None,
             run_count: 0,
             consecutive_failures: 0,
+            skip: Vec::new(),
             max_retries: None,
             origin_session: None,
             created_by: None,
@@ -1163,6 +1181,7 @@ mod tests {
             last_status: None,
             run_count: 0,
             consecutive_failures: 0,
+            skip: Vec::new(),
             max_retries: None,
             origin_session: None,
             created_by: None,
@@ -1187,6 +1206,7 @@ mod tests {
             last_status: None,
             run_count: 0,
             consecutive_failures: 0,
+            skip: Vec::new(),
             max_retries: None,
             origin_session: None,
             created_by: None,
@@ -1272,6 +1292,7 @@ mod tests {
             last_status: None,
             run_count: 0,
             consecutive_failures: 0,
+            skip: Vec::new(),
             max_retries,
             origin_session: None,
             created_by: None,
@@ -1761,6 +1782,7 @@ mod tests {
             last_status: None,
             run_count: 0,
             consecutive_failures: 0,
+            skip: Vec::new(),
             max_retries: None,
             origin_session: None,
             created_by: None,
@@ -1846,6 +1868,7 @@ mod tests {
                 last_status: None,
                 run_count: 42,
                 consecutive_failures: 0,
+                skip: Vec::new(),
                 max_retries: None,
                 origin_session: None,
                 created_by: None,
