@@ -50,6 +50,9 @@ All notable changes to Peko.
 - **A peko says at once when it cannot do something.** Asked to book a taxi,
   order food or phone the dentist, it wanted the address, the date and the time
   before it said that it can't. It now says so first and offers what it can do.
+- **One bad moment no longer takes all your pekos offline.** When a file could
+  not be read for an instant, the part of Peko that sends messages stopped, and
+  every connection to PekoHub closed at once until Peko was restarted.
 - **A reminder says what is true when it comes.** Asked to remind you to buy
   what is on your list, a peko named the eggs you had bought since and left out
   the tofu you had added.

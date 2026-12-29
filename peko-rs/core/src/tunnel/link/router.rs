@@ -18,10 +18,10 @@ use std::sync::{Arc, Mutex, RwLock};
 use std::time::{Duration, Instant};
 
 use ed25519_dalek::SigningKey;
-use futures::StreamExt;
+use futures::{FutureExt, StreamExt};
 use tokio::sync::{mpsc, Notify};
 use tokio_util::sync::CancellationToken;
-use tracing::{debug, info, warn};
+use tracing::{debug, error, info, warn};
 
 use super::addresses::{self, DirectAddresses};
 use super::conn::{self, Link};
@@ -379,7 +379,17 @@ impl Router {
             let Some(msg) = msg else { break };
             self.track(&msg);
             let frames = match &self.inner.sealer {
-                Some(sealer) => sealer.outbound_routed(msg).await,
+                // Everything the runtime sends goes through this loop. When
+                // it ended with a panic, each new connection to PekoHub
+                // closed at once, and every peko here was offline until the
+                // runtime restarted (2026-12-29). One message is lost now.
+                Some(sealer) => std::panic::AssertUnwindSafe(sealer.outbound_routed(msg))
+                    .catch_unwind()
+                    .await
+                    .unwrap_or_else(|_| {
+                        error!("a message for another computer could not be prepared; not sent");
+                        Vec::new()
+                    }),
                 None => match msg.to_bytes() {
                     Ok(bytes) => vec![plain(bytes)],
                     Err(e) => {
