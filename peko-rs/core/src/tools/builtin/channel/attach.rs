@@ -59,7 +59,7 @@ impl Tool for AttachTool {
 
 An `.html` file shows as a page (a chart, a table, a mockup): one self-contained file up to 2 MB; nothing loads from the network. The `peko` skill's `pages-in-chat` page says how to write one, with buttons that answer you; its `mods` page does so for a Peko Chat theme (`mod.toml`).
 
-Up to 8 files per call, each up to 20 MB — or, when someone in the conversation is on another computer, each up to 10 MB and 25 MB in all. Only in a conversation (not in cron or internal work). In the result, `path` is your copy."#
+Up to 8 files per call, each up to 20 MB — or, when someone in the conversation is on another computer, each up to 10 MB and 25 MB in all. Only in a conversation (not in cron or internal work). In the result, `path` is your copy, and `reads_as` is how a PDF's text begins for whoever opens it: if that is not what you wrote, its font lacks those characters."#
             .to_string()
     }
 
@@ -182,21 +182,43 @@ Up to 8 files per call, each up to 20 MB — or, when someone in the conversatio
             .await
             .map_err(|e| anyhow::anyhow!("Attach to {} failed: {e}", channel.as_str()))?;
 
+        let mut sent = Vec::new();
+        for a in &copies {
+            let path = attachments::absolute(&workspace, a);
+            let mut file = json!({
+                "name": a.name,
+                "path": path.display().to_string(),
+                "mime": a.mime,
+                "size": a.size,
+            });
+            if let Some(text) = pdf_opening(&path).await {
+                file["reads_as"] = json!(text);
+            }
+            sent.push(file);
+        }
         Ok(json!({
             "success": true,
             "channel": channel.as_str(),
             "id": id,
-            "attachments": copies
-                .iter()
-                .map(|a| json!({
-                    "name": a.name,
-                    "path": attachments::absolute(&workspace, a).display().to_string(),
-                    "mime": a.mime,
-                    "size": a.size,
-                }))
-                .collect::<Vec<_>>(),
+            "attachments": sent,
         }))
     }
+}
+
+/// How the text of the PDF at `path` begins, or why it has none; `None`
+/// for any other file. A peko without a PDF tool writes one by hand, and
+/// text its font lacks turns into other characters without an error.
+async fn pdf_opening(path: &Path) -> Option<String> {
+    const SHOWN: usize = 300;
+    let bytes = tokio::fs::read(path).await.ok()?;
+    if !crate::common::pdf::is_pdf(&bytes) {
+        return None;
+    }
+    let text = match crate::common::pdf::text(bytes).await {
+        Ok(text) => text,
+        Err(why) => format!("({why})"),
+    };
+    Some(text.chars().take(SHOWN).collect())
 }
 
 #[cfg(test)]
@@ -218,6 +240,29 @@ mod tests {
             origin: Origin::Ingress { channel: None },
             owner_request: false,
         })
+    }
+
+    /// A PDF's result shows the text its reader sees, so a peko notices
+    /// when that is not what it wrote.
+    #[tokio::test]
+    async fn a_pdf_shows_how_its_text_reads() {
+        let h = ToolHarness::new().await;
+        let channel = h.channel(PRINCIPAL, "chat").await;
+        let pdf = crate::common::pdf::sample(&["奈良 日帰りプラン"]);
+        std::fs::write(h.workspace().join("plan.pdf"), pdf).unwrap();
+        h.write("plan.md", "# Nara");
+        let value = h
+            .call_as(
+                &in_conversation(channel.as_str(), Trust::Owner),
+                "Attach",
+                json!({"paths": ["plan.pdf", "plan.md"]}),
+            )
+            .await
+            .ok();
+        let sent = value["attachments"].as_array().unwrap();
+        let reads_as = sent[0]["reads_as"].as_str().unwrap();
+        assert!(reads_as.contains("奈良 日帰りプラン"), "{reads_as}");
+        assert!(sent[1].get("reads_as").is_none(), "{}", sent[1]);
     }
 
     /// The files are copied into the workspace and posted on the run's

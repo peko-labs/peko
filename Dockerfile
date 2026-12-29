@@ -39,9 +39,13 @@ COPY dist/${TARGETARCH}/peko dist/${TARGETARCH}/peko-daemon /out/
 FROM ${BINARIES} AS binaries
 
 FROM debian:bookworm-slim
-# What a peko's own work usually needs: a shell, git, curl, and TLS roots.
+# What a peko's own work usually needs: a shell, git, curl, TLS roots, and
+# Python with ReportLab and a Japanese font, which make a PDF someone can
+# read. Without them a peko writes the PDF by hand, and Japanese in it
+# comes out as unrelated symbols.
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates bash git curl tini \
+        python3-reportlab fontconfig fonts-ipafont-gothic \
     && rm -rf /var/lib/apt/lists/* \
     && useradd --uid 10001 --create-home --shell /bin/bash peko \
     && mkdir -p /data /seeds /opt/peko/bin \
