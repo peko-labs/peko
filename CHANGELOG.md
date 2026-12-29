@@ -49,6 +49,8 @@ All notable changes to Peko.
   total. `Attach` also calculates the formulas of a workbook and saves their values in it,
   so a phone shows the totals instead of 0, and shows your peko the sheet. A file it
   changed and sent again keeps its name, and a calendar file opens as one.
+- **Several `peko` commands can start at once on a Mac.** One of them sometimes got no
+  answer from the engine, and a message it carried was not sent.
 - **In a group, a peko knows what "do you agree?" is about and repeats others less.** A
   person's message there now carries what another member said just before it. The list of
   missed messages names their authors and keeps the newest five, not the oldest.
