@@ -3058,6 +3058,80 @@ async fn follow_ups_for_a_busy_session_run_in_order() {
     );
 }
 
+/// Stopping a helper stops the command it started, which would otherwise
+/// go on and wake the helper when it ended.
+#[tokio::test]
+async fn a_stopped_helper_takes_its_commands_with_it() {
+    use crate::async_exec::executor::types::{AsyncTaskStatus, AsyncToolConfig};
+    peko_identity::init_test_env();
+    let (session_manager, registry, agent_name) = create_test_components().await;
+    create_linked_session(&session_manager, &agent_name, "root-sess", None, "user").await;
+    let parent = Some("root-sess");
+    create_linked_session(&session_manager, &agent_name, "spawn-a", parent, "spawn").await;
+    let (provider, mock) = mock_provider();
+    mock.queue_text("never said");
+    let release = mock.hold_last();
+    let executor = Arc::new(
+        SubagentExecutor::with_registry(
+            registry.clone(),
+            session_manager.clone(),
+            agent_name,
+            peko_subject::PrincipalId::generate(),
+            crate::tools::runtime::ToolingRuntime::standalone(),
+        )
+        .with_provider(provider),
+    );
+    let cancel = tokio_util::sync::CancellationToken::new();
+    let (exec, stop) = (Arc::clone(&executor), cancel.clone());
+    let run = tokio::spawn(async move {
+        let config = streaming_test_config();
+        exec.resume_and_wait(
+            "watch",
+            path!("spawn-a"),
+            &sid("root-sess"),
+            config,
+            0,
+            Some(stop),
+        )
+        .await
+    });
+    while !executor.is_busy(path!("spawn-a"), &sid("root-sess")).await {
+        sleep(Duration::from_millis(5)).await;
+    }
+    for (id, session) in [("Bash:helpers", "spawn-a"), ("Bash:other", "root-sess")] {
+        let entry = crate::async_exec::executor::registry::AsyncTaskEntry::new(
+            id.to_string(),
+            "Bash".to_string(),
+            serde_json::json!({}),
+            sid(session),
+            AsyncToolConfig::default(),
+        );
+        registry.write().await.register(entry);
+    }
+    cancel.cancel();
+    sleep(Duration::from_millis(100)).await;
+    // While the run itself still waits for the model.
+    let status = |id: &'static str| {
+        let registry = registry.clone();
+        async move {
+            registry
+                .read()
+                .await
+                .get(&id.to_string())
+                .unwrap()
+                .status
+                .clone()
+        }
+    };
+    assert!(matches!(
+        status("Bash:helpers").await,
+        AsyncTaskStatus::Cancelled
+    ));
+    assert!(!status("Bash:other").await.is_terminal());
+    release.notify_one();
+    let _ = run.await.unwrap();
+}
+
 /// A follow-up stopped while it waits never runs.
 #[tokio::test(flavor = "multi_thread")]
 #[serial_test::serial]

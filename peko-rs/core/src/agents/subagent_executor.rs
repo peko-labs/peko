@@ -2434,6 +2434,11 @@ impl SubagentExecutor {
         // what it asks travels back with its result. A conversation turn
         // replies in its conversation instead, so it is not marked.
         let asks_session = (!conversation_for_closure).then(|| child_session_id.clone());
+        // A stopped helper's own commands and helpers stop with it. A
+        // person who stops an answer has not called off the work it
+        // started, so a conversation's go on.
+        let stops_work_of = (!conversation_for_closure).then(|| child_session_id.clone());
+        let registry_for_stop = self.registry().clone();
         // ADR-141 D8: a visitor's budget gate rides into the spawned task
         // (task-locals don't cross `tokio::spawn`), so the run and what it
         // starts ask it before each model call.
@@ -2541,6 +2546,30 @@ impl SubagentExecutor {
                         peer_surface_for_task,
                         stamps_for_task,
                     ));
+                    let stop_work = || async {
+                        if let Some(id) = &stops_work_of {
+                            registry_for_stop
+                                .write()
+                                .await
+                                .cancel_work_of(&child_session_key_clone, id);
+                        }
+                    };
+                    // At once, not when the run next looks: it may be
+                    // waiting for the very command that has to stop.
+                    let exec_fut = async {
+                        tokio::pin!(exec_fut);
+                        let stopped = async {
+                            match &child_cancel_for_closure {
+                                Some(cancel) => cancel.cancelled().await,
+                                None => std::future::pending().await,
+                            }
+                        };
+                        tokio::select! {
+                            result = &mut exec_fut => return result,
+                            () = stopped => stop_work().await,
+                        }
+                        exec_fut.await
+                    };
                     let result = if timeout > 0 {
                         match tokio::time::timeout(
                             tokio::time::Duration::from_secs(timeout),
@@ -2581,6 +2610,8 @@ impl SubagentExecutor {
                         Option<(usize, usize, usize)>,
                     ) = if cancelled {
                         info!("Subagent cancelled by parent: run_id={}", run_id_clone);
+                        // What it still started before it saw the stop.
+                        stop_work().await;
                         (AsyncTaskStatus::Cancelled, None, None, None)
                     } else {
                         match result {

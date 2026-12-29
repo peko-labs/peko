@@ -40,6 +40,9 @@ All notable changes to Peko.
 
 - **A peko says at once when it cannot hear a voice memo.** With a model that takes no
   audio it offered to transcribe one, and `Read` said its sound would follow.
+- **A stopped helper really stops.** When your peko stopped a helper, a command the
+  helper had started ran on, and woke the helper again when it ended. Its commands and
+  its own helpers now stop with it.
 - **Asked to keep an eye on something, your peko keeps looking.** "Look every
   minute and tell me when it's delivered" could end after one look, because nothing
   told your peko that the job repeats by itself. It is now told.
