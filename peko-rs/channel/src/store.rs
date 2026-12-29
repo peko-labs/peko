@@ -822,6 +822,10 @@ pub enum StoreSignal {
     },
     /// The person's read mark on `channel` moved to `msg_id`.
     PersonRead { channel: ChannelId, msg_id: String },
+    /// Someone invited to `channel` from this computer accepted or
+    /// declined. Accepting appends nothing: they were a member of the
+    /// signed roster since the invitation.
+    InvitationAnswered { channel: ChannelId },
 }
 
 /// What moving the person's read mark did (ADR-108 D5).
@@ -4619,7 +4623,13 @@ impl ChannelStore {
         } else {
             members.invited.retain(|p| p != person);
         }
-        members.save(&chan_dir).await
+        members.save(&chan_dir).await?;
+        if !waiting {
+            let _ = self.all_events.send(StoreSignal::InvitationAnswered {
+                channel: channel.clone(),
+            });
+        }
+        Ok(())
     }
 
     /// A remote principal is one member even when its host changes
