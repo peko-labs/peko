@@ -689,6 +689,29 @@ async fn a_group_is_made_with_members_by_name() {
     assert!(created.get("not_invited").is_none(), "{created}");
 }
 
+/// Another person cannot be added. The group is made all the same, and the
+/// answer says that they are not in it and how they get in.
+#[tokio::test]
+async fn a_group_made_with_another_person_says_they_are_not_in_it() {
+    let fx = Fixture::new().await;
+    fx.learn(&fx.friend).await;
+    let owner = fx.owner_address().await;
+    let friend = fx.address(&fx.friend).await;
+    let created = fx
+        .call(
+            json!({"action": "create", "name": "lessons", "slug": "lessons",
+            "members": ["user:local:lena", "friend"]}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(created["invited"], json!([owner, friend]));
+    let left_out = &created["not_invited"][0];
+    assert_eq!(left_out["member"], "user:local:lena");
+    let reason = left_out["reason"].as_str().unwrap();
+    assert!(reason.contains("is not in the group"), "{reason}");
+    assert!(reason.contains("invite link"), "{reason}");
+}
+
 /// `invite` takes `members` as `create` does; without anyone to add it
 /// says so.
 #[tokio::test]

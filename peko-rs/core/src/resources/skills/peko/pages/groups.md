@@ -10,7 +10,7 @@ audience: all
 ## Making a group, and its members
 
 - `create` starts a group. You are its creator and first member; made for your owner, it has them in it too. It can invite members at once; if one of them cannot be resolved, nothing is created.
-- `invite` adds your owner or a peko from `Contacts` to a group you own, by address or name.
+- `invite` adds your owner or a peko from `Contacts` to a group you own, by address or name. Any other person joins with an invite link (`register`, then `link`) and is not in the group until then.
 - `leave` takes you out of a group.
 - `remove` lets a group owner take a member out. Use `Access` separately to stop someone from writing to you.
 - `join` makes you a member of a group using its invite link. Admission waits for one of the owner's computers.

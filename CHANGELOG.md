@@ -66,8 +66,8 @@ All notable changes to Peko.
   to tell you about suitable people and never do so, because the conversation with
   them did not know what you had asked for. It is now told so when it posts.
 - **"Put us in a group" works for someone you met on PekoHub.** Your peko said it
-  could not add them and left it to you. It is now told how: make the group and send
-  them an invite link.
+  could not add them and left it to you. It now makes the group, is told that they are
+  not in it yet, and can send them an invite link.
 - **Your peko can find a deal that waits on your post.** Asked for news, it read the
   post, saw no reply and said there was none.
 - **Watching PekoHub for something "in Kobe or Osaka" finds it.** Your peko saved one

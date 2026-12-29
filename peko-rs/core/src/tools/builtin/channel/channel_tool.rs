@@ -231,20 +231,23 @@ impl ChannelTool {
     }
 
     /// The canonical actor for `reference`, if `principal` may invite
-    /// it: its owner, or a principal it learned (ADR-082 D5).
-    async fn invitee(&self, principal: &Principal, reference: &str) -> anyhow::Result<ActorRef> {
+    /// it: its owner, or a principal it learned (ADR-082 D5). `None` for
+    /// any other person, who joins with an invite link.
+    async fn invitee(
+        &self,
+        principal: &Principal,
+        reference: &str,
+    ) -> anyhow::Result<Option<ActorRef>> {
         let subject =
             ActorRef::parse_scoped(reference).map_err(|_| anyhow::anyhow!("{NAME_SOMEONE}"))?;
         let key = self.port.key_of(&subject);
         let owner = principal.config.read().await.owner.clone();
         if self.port.key_of(&owner) == key {
-            return Ok(self.port.actor_info(&owner).await.subject());
+            return Ok(Some(self.port.actor_info(&owner).await.subject()));
         }
-        anyhow::ensure!(
-            matches!(subject, ActorRef::Principal(_)),
-            "a peko can add only its owner among people. {reference} joins with an invite link: \
-             `create` the group without them, `register` it, make a `link` and send it to them"
-        );
+        if !matches!(subject, ActorRef::Principal(_)) {
+            return Ok(None);
+        }
         let runtime = self.manager()?.runtime_did().to_string();
         let learned = crate::principal::contacts::ContactBook::of(principal)
             .list()?
@@ -255,25 +258,29 @@ impl ChannelTool {
             learned,
             "{reference} is not in your contacts; learn it with Contacts resolve first"
         );
-        Ok(self.port.resolve_actor(reference).await?.subject())
+        Ok(Some(self.port.resolve_actor(reference).await?.subject()))
     }
 
     /// Everyone `params` asks to add, in `members` and `actor`, once each.
-    /// The first who may not be added refuses the call.
+    /// People other than the owner cannot be added: they come back apart,
+    /// as `not_invited` lists them. The first other one who may not be added
+    /// refuses the call.
     async fn invitees(
         &self,
         principal: &Principal,
         params: &Value,
-    ) -> anyhow::Result<Vec<ActorRef>> {
+    ) -> anyhow::Result<(Vec<ActorRef>, Vec<Value>)> {
         let mut out: Vec<ActorRef> = Vec::new();
+        let mut by_link: Vec<Value> = Vec::new();
         let members = params["members"].as_array().into_iter().flatten();
         for reference in members.chain(params.get("actor")).filter_map(Value::as_str) {
-            let invitee = self.invitee(principal, reference).await?;
-            if !out.contains(&invitee) {
-                out.push(invitee);
+            match self.invitee(principal, reference).await? {
+                Some(invitee) if out.contains(&invitee) => {}
+                Some(invitee) => out.push(invitee),
+                None => by_link.push(json!({"member": reference, "reason": JOINS_BY_LINK})),
             }
         }
-        Ok(out)
+        Ok((out, by_link))
     }
 
     /// Invite each of `invitees`; the addresses added, and who was not
@@ -629,6 +636,11 @@ fn sit_in_json(channel: &ChannelId, view: &crate::principal::sit_in::SitInView) 
     })
 }
 
+/// Why a person other than the owner is not added, and how they get in.
+const JOINS_BY_LINK: &str = "is not in the group and sees nothing posted there: among people, a \
+    peko can add only its owner. They join with an invite link: `register` the group, make a \
+    `link` and send it to them";
+
 /// What `create` and `invite` answer.
 fn invited_json(channel: &ChannelId, invited: &[String], not_invited: &[Value]) -> Value {
     let mut out = json!({"channel": channel.as_str(), "invited": invited});
@@ -762,7 +774,7 @@ impl Tool for ChannelTool {
             }
             Some("create") => {
                 let principal = self.principal(&id).await?;
-                let mut invitees = self
+                let (mut invitees, by_link) = self
                     .invitees(&principal, &params)
                     .await
                     .map_err(|e| anyhow::anyhow!("Channel: create: nothing was created. {e}"))?;
@@ -788,24 +800,26 @@ impl Tool for ChannelTool {
                 let manager = self.manager()?;
                 manager.ensure_group_binding(&principal, &channel).await?;
                 manager.ensure_channel_subscriber(&id, &channel);
-                let (invited, not_invited) =
+                let (invited, mut not_invited) =
                     self.invite_all(&principal, &channel, invitees).await?;
+                not_invited.extend(by_link);
                 Ok(invited_json(&channel, &invited, &not_invited))
             }
             Some("invite") => {
                 let channel = self.channel_arg(&params, &stamp).await?;
                 self.require_group(&channel).await?;
                 let principal = self.principal(&id).await?;
-                let invitees = self
+                let (invitees, by_link) = self
                     .invitees(&principal, &params)
                     .await
                     .map_err(|e| anyhow::anyhow!("Channel: invite: {e}"))?;
                 anyhow::ensure!(
-                    !invitees.is_empty(),
+                    !invitees.is_empty() || !by_link.is_empty(),
                     "Channel: invite: name who to add in `members`"
                 );
-                let (invited, not_invited) =
+                let (invited, mut not_invited) =
                     self.invite_all(&principal, &channel, invitees).await?;
+                not_invited.extend(by_link);
                 if let (true, Some(failed)) = (invited.is_empty(), not_invited.first()) {
                     anyhow::bail!(
                         "Channel: invite {}: {}",
