@@ -1,4 +1,4 @@
-<!-- en: e085c44cfbe7 -->
+<!-- en: 5827e9fe3453 -->
 # 常见问题
 
 ## 模型没有回应
@@ -48,4 +48,4 @@ Peko 是开源且免费的。PekoHub 在测试期间免费。模型用量由你�
 
 ## 还是没解决
 
-请在 [GitHub](https://github.com/peko-labs/peko/issues) 上报告问题。说明你做了什么、期望发生什么、实际发生了什么。
+请发邮件到 [support@pekohub.ai](mailto:support@pekohub.ai)，或在 [GitHub](https://github.com/peko-labs/peko/issues) 上报告问题（GitHub 上的内容所有人都能看到）。说明你做了什么、期望发生什么、实际发生了什么。

@@ -47,4 +47,4 @@ To undo an update, choose **History** and **Restore**. Check the version and add
 
 ## Still stuck
 
-Report a problem on [GitHub](https://github.com/peko-labs/peko/issues). Say what you did, what you expected, and what happened.
+Email [support@pekohub.ai](mailto:support@pekohub.ai), or report a problem on [GitHub](https://github.com/peko-labs/peko/issues), where anyone can read it. Say what you did, what you expected, and what happened.
