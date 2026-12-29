@@ -79,6 +79,10 @@ struct ActorRecord {
     /// promotion and unlinking. They are not public routing aliases.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     historical_aliases: BTreeSet<String>,
+    /// A peko its owner removed from this computer. Unset once it is known
+    /// to run again, here or on another computer.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    removed: bool,
 }
 impl ActorRecord {
     fn unhost(&mut self) {
@@ -1073,6 +1077,16 @@ impl ChannelStore {
         }
         *self.actors.lock().expect("actor registry mutex") = actor_index(records);
         Ok(())
+    }
+
+    /// Whether `address` is a peko its owner removed from this computer and
+    /// that is not known to run anywhere since.
+    pub fn is_removed(&self, address: &str) -> bool {
+        self.actors
+            .lock()
+            .expect("actor registry mutex")
+            .get(address)
+            .is_some_and(|r| r.removed)
     }
 
     /// The local ID this runtime gave the principal with `identity_key`,
@@ -5559,13 +5573,14 @@ impl ChannelPort for ChannelStore {
             .map_err(|e| ChannelError::Adapter(e.to_string()))?;
         let mut records = load_actors(&path)?;
         let Some(record) = records.iter_mut().find(|r| {
-            r.info.kind == "principal"
-                && r.info.local_id.as_deref() == Some(id.0.as_str())
-                && r.info.hub_id.is_some()
+            r.info.kind == "principal" && r.info.local_id.as_deref() == Some(id.0.as_str())
         }) else {
             return Ok(());
         };
-        record.unhost();
+        record.removed = true;
+        if record.info.hub_id.is_some() {
+            record.unhost();
+        }
         let temp = path.with_extension(format!("{}.tmp", uuid::Uuid::new_v4()));
         fs::write(&temp, serde_json::to_vec_pretty(&records)?).await?;
         fs::rename(temp, path).await?;
@@ -5682,6 +5697,7 @@ impl ChannelPort for ChannelStore {
                 info,
                 signing_did: signing_did.map(str::to_owned),
                 historical_aliases: BTreeSet::new(),
+                removed: false,
             });
         if record.info.address != updated_info.address || record.info.hub_id != updated_info.hub_id
         {
@@ -5696,6 +5712,8 @@ impl ChannelPort for ChannelStore {
         }
         if let Some(did) = signing_did {
             record.signing_did = Some(did.into());
+            // Its host or the directory vouches for it: it runs somewhere.
+            record.removed = false;
         }
         record.info.registration = registration;
         let answer = record.info();
