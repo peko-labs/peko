@@ -1044,7 +1044,7 @@ pub fn seed_default_roles(workspace: &std::path::Path) -> Result<Vec<&'static st
 const CURRENT_ROOT_SEED: &str = "f46e9ee76a7288c63055fd4682b44b1420543d358515e758f7e40ccf2e70e21f";
 #[cfg(test)]
 const CURRENT_CONVERSATION_SEED: &str =
-    "a31c2b0c4df72c0fd195dfb1423e2c85765f9c5e80357cc8ea38232e2738dcaf";
+    "1b1b276c9524898a984e8082fef03fae2d8a5eef51f84379d2b54bff4d0eaec8";
 #[cfg(test)]
 const CURRENT_GROUP_SEED: &str = "44f787ffb154ded8b563aa64f564a89d68fa61d8aa7a6596b0cbe3682c279536";
 /// Earlier `group` seeds (see [`PREVIOUS_ROOT_SEEDS`]).
@@ -1112,6 +1112,7 @@ const PREVIOUS_ROOT_SEEDS: &[&str] = &[
     "f9521c330b366a6346d1bb7f7dbcd5a1dc0fdd4fd532800d796553ab9cd89f1e",
 ];
 const PREVIOUS_CONVERSATION_SEEDS: &[&str] = &[
+    "a31c2b0c4df72c0fd195dfb1423e2c85765f9c5e80357cc8ea38232e2738dcaf",
     "288139008d6b1c67895180de075e39a4e3b4d56444465e53b9b0d24d2fa70f6c",
     "e0a45963069786fa29b5121c920a8a94ff69ce5504781fc36969e41fadb067c7",
     "69140ccb8f57d7bf467f27b4c4863010891b5c2b140e9f5589647d40012d3798",
