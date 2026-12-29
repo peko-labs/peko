@@ -99,9 +99,10 @@ pub trait AgentView: Send + Sync + 'static {
     /// non-conversation runs (Agent-tool spawns, trunk turns).
     fn conversation_channel(&self) -> Option<&str>;
 
-    /// Whether this run sits in on [`Self::conversation_channel`] (ADR-155
-    /// D4): it is not a member there, so it answers nobody.
-    fn sits_in(&self) -> bool {
+    /// Whether the final text of the run in `session` is posted nowhere,
+    /// as when it sits in on [`Self::conversation_channel`] (ADR-155 D4):
+    /// nobody there waits for it.
+    fn final_text_unposted(&self, _session: &str) -> bool {
         false
     }
 

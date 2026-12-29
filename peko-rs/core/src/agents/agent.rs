@@ -1507,13 +1507,8 @@ impl peko_engine::AgentView for Agent {
         Agent::conversation_channel(self)
     }
 
-    fn sits_in(&self) -> bool {
-        Agent::conversation_channel(self).is_some_and(|channel| {
-            crate::principal::sit_in::sits_in_on(
-                peko_engine::AgentView::principal_id(self),
-                channel,
-            )
-        })
+    fn final_text_unposted(&self, session: &str) -> bool {
+        crate::agents::unposted_turns::is_unposted(session)
     }
 
     fn acting_for(&self) -> Option<&peko_tools_core::ActingFor> {
