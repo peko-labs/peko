@@ -140,6 +140,10 @@ impl WriteTool {
             }
         }
 
+        if mode != "append" {
+            super::check_peko_toml(&resolved, &decoded_content)?;
+        }
+
         // Create parent directories if needed
         if let Some(parent) = resolved.parent() {
             fs::create_dir_all(parent)

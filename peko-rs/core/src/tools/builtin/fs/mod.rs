@@ -19,6 +19,17 @@ pub use grep::GrepTool;
 pub use read::ReadTool;
 pub use write::WriteTool;
 
+/// A `peko.toml` that is no TOML would leave its peko out after a restart:
+/// it is not saved, and whoever wrote it reads why.
+pub(crate) fn check_peko_toml(path: &std::path::Path, content: &[u8]) -> anyhow::Result<()> {
+    if path.file_name() == Some(crate::common::paths::PEKO_CONFIG_FILE.as_ref()) {
+        if let Err(e) = std::str::from_utf8(content)?.parse::<toml::Table>() {
+            anyhow::bail!("Not saved, the file is as it was: this is not valid TOML. {e}");
+        }
+    }
+    Ok(())
+}
+
 /// A compiled glob: `*` and `?` stay inside one path segment, `**` crosses
 /// them, `{a,b}` is either.
 pub(crate) fn glob_matcher(pattern: &str) -> Result<globset::GlobMatcher, globset::Error> {

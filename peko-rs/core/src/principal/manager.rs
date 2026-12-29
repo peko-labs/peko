@@ -1433,7 +1433,9 @@ impl PrincipalManager {
         )
         .await
         .map_err(|error| PrincipalManagerError::Config(error.to_string()))?;
-        let _seen = principal.config_file_stamp.lock().await;
+        let mut seen = principal.config_file_stamp.lock().await;
+        // A first turn may have saved it without its name.
+        principal.reload_config_locked(&mut seen).await;
         let mut config = principal.config.write().await;
         let mut current: PrincipalConfig = toml::from_str(&tokio::fs::read_to_string(&path).await?)
             .map_err(|error| PrincipalManagerError::Config(error.to_string()))?;
@@ -1459,19 +1461,11 @@ impl PrincipalManager {
         workspace_path: &Path,
         config: &PrincipalConfig,
     ) -> Result<(), PrincipalManagerError> {
-        let toml =
-            toml::to_string(config).map_err(|e| PrincipalManagerError::Config(e.to_string()))?;
-        // Write-then-rename: turns re-read peko.toml when it
-        // changes (`Principal::reload_config_if_changed`) and must
-        // never see a half-written file.
-        let path = crate::common::paths::peko_config_path(workspace_path);
-        let temp_path = path.with_extension(format!("{}.tmp", uuid::Uuid::new_v4()));
-        tokio::fs::write(&temp_path, toml).await?;
-        if let Err(error) = tokio::fs::rename(&temp_path, &path).await {
-            let _ = tokio::fs::remove_file(&temp_path).await;
-            return Err(error.into());
-        }
-        Ok(())
+        write_config(
+            &crate::common::paths::peko_config_path(workspace_path),
+            config,
+        )
+        .await
     }
 
     /// Mint the principal's DID identity. Returns the DID string.
@@ -2716,6 +2710,23 @@ async fn discover_role_prompts(
     }
 
     Ok(prompts)
+}
+
+/// Write `config` to `path` by write-then-rename: turns re-read peko.toml
+/// when it changes ([`Principal::reload_config_if_changed`]) and must never
+/// see a half-written file.
+pub(super) async fn write_config(
+    path: &Path,
+    config: &PrincipalConfig,
+) -> Result<(), PrincipalManagerError> {
+    let toml = toml::to_string(config).map_err(|e| PrincipalManagerError::Config(e.to_string()))?;
+    let temp_path = path.with_extension(format!("{}.tmp", uuid::Uuid::new_v4()));
+    tokio::fs::write(&temp_path, toml).await?;
+    if let Err(error) = tokio::fs::rename(&temp_path, path).await {
+        let _ = tokio::fs::remove_file(&temp_path).await;
+        return Err(error.into());
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -6180,6 +6191,49 @@ mod tests {
             .await
             .expect("missing roles must not fail the turn");
         assert!(last_request_contains(&adapter, marker));
+    }
+
+    /// A new peko that saved only its description and values keeps its
+    /// name, id, owner and model, in the file too: it is loaded from there
+    /// after a restart.
+    #[tokio::test(flavor = "multi_thread")]
+    #[serial_test::serial]
+    async fn a_peko_toml_saved_without_its_identity_gets_it_back() {
+        use super::super::config::BootState;
+        let (_temp, manager, _adapter, id) = setup().await;
+        let principal = manager.get(id).await.unwrap();
+        let path = principal.workspace_path.join("peko.toml");
+        let loaded = principal.config.read().await.clone();
+        let own = "[identity]\ndescription = \"Steady\"\n\n[intent]\nvalues = [\"Be useful\"]\n";
+
+        tokio::fs::write(&path, own).await.unwrap();
+        principal.reload_config_if_changed().await;
+        let on_disk = || async {
+            let text = tokio::fs::read_to_string(&path).await.unwrap();
+            toml::from_str::<PrincipalConfig>(&text).unwrap()
+        };
+        for config in [on_disk().await, principal.config.read().await.clone()] {
+            assert_eq!(config.name, loaded.name);
+            assert_eq!(config.id, loaded.id);
+            assert_eq!(config.did, loaded.did);
+            assert_eq!(config.actor_key, loaded.actor_key);
+            assert_eq!(config.owner, loaded.owner);
+            assert_eq!(config.preferred_model_id, loaded.preferred_model_id);
+            assert_eq!(config.identity.description.as_deref(), Some("Steady"));
+            assert_eq!(config.intent.values, ["Be useful"]);
+        }
+
+        // The end of the first turn stamps the file, before any other turn.
+        tokio::fs::write(&path, format!("{own}# again\n"))
+            .await
+            .unwrap();
+        manager
+            .persist_boot_state("stressy", BootState::Organized)
+            .await
+            .unwrap();
+        let config = on_disk().await;
+        assert_eq!(config.id, loaded.id);
+        assert_eq!(config.boot_state(), BootState::Organized);
     }
 
     /// A `peko.toml` that no longer parses keeps the loaded config.

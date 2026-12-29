@@ -121,6 +121,7 @@ impl EditTool {
             apply_edit(&content, old_string, new_string, replace_all, &resolved)?;
 
         // Write modified content
+        super::check_peko_toml(&resolved, modified_content.as_bytes())?;
         fs::write(&resolved, modified_content)
             .await
             .with_context(|| format!("Failed to write file: {}", resolved.display()))?;
@@ -342,6 +343,26 @@ mod tests {
             error.contains(&format!("'{}...'", "天".repeat(16))),
             "{error}"
         );
+    }
+
+    #[tokio::test]
+    async fn a_peko_toml_that_would_not_parse_is_not_saved() {
+        let temp_dir = TempDir::new().unwrap();
+        let path = temp_dir.path().join("peko.toml");
+        let before = "name = \"ada\"\n";
+        fs::write(&path, before).await.unwrap();
+        let edit = EditTool::new().with_workspace(temp_dir.path());
+        let write = super::super::WriteTool::new().with_workspace(temp_dir.path());
+        for result in [
+            edit.execute(json!({"file_path": "peko.toml", "old_string": "\"ada\"", "new_string": "\"a\"da\""}))
+                .await,
+            write
+                .execute(json!({"file_path": "peko.toml", "content": "name = \"a\"da\""}))
+                .await,
+        ] {
+            assert!(result.unwrap_err().to_string().starts_with("Not saved"));
+            assert_eq!(fs::read_to_string(&path).await.unwrap(), before);
+        }
     }
 
     #[tokio::test]

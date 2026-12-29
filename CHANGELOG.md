@@ -44,6 +44,10 @@ All notable changes to Peko.
 
 ### Fixed
 
+- **A new peko no longer loses itself.** Describing itself in its first turn, a peko could
+  save `peko.toml` without its name, id, owner and model. It worked until the engine
+  restarted, and then it was gone. They are now put back in the file, and a peko cannot
+  save a `peko.toml` that does not parse.
 - **Your peko does a job once.** When it looked around while a conversation was at work
   on something, it could take that for forgotten and start the same work again.
 - **Excel and Word files a peko makes on a server are right.** The server image now has
