@@ -279,7 +279,7 @@ fn media_result(
     let fits = size <= kind.max_block_bytes();
     let content = if fits {
         format!(
-            "{} file ({mime}, {size} bytes); its content follows for you to {}.",
+            "{} file ({mime}, {size} bytes); its content follows if your model can {} it.",
             kind.as_str(),
             if kind == peko_message::media::MediaKind::Image {
                 "view"
@@ -332,8 +332,8 @@ async fn scan_result(
     std::fs::write(picture.path(), &scan.picture)?;
     let mut result = serde_json::json!({
         "content": format!(
-            "page {page} of {} of a scanned PDF, which has no text; its picture follows for you \
-             to view.",
+            "page {page} of {} of a scanned PDF, which has no text; its picture follows if \
+             your model can view it.",
             scan.pages
         ),
         "path": path.display().to_string(),

@@ -38,6 +38,8 @@ All notable changes to Peko.
 
 ### Fixed
 
+- **A peko says at once when it cannot hear a voice memo.** With a model that takes no
+  audio it offered to transcribe one, and `Read` said its sound would follow.
 - **A scanned PDF can be read.** `Read` refused a PDF whose pages are pictures, such as
   a paper form scanned with a phone. It now shows them, one page at a time.
 - **A small job is one message, not two.** Asked to take eggs off a list, a peko said
