@@ -172,13 +172,15 @@ impl AppState {
     /// phone.
     async fn as_local_user(&self, request: RequestPacket) -> Result<ResponsePacket, String> {
         let sink = Collect(Mutex::new(Vec::new()));
-        crate::ipc::handlers::RequestDispatcher::dispatch(
+        // Boxed: every verb here would otherwise carry the whole
+        // dispatcher's future in its own.
+        Box::pin(crate::ipc::handlers::RequestDispatcher::dispatch(
             self.clone(),
             request,
             &CallerContext::local(),
             &sink,
             &crate::ipc::server::PeerAddr::Ip(([127, 0, 0, 1], 0).into()),
-        )
+        ))
         .await
         .map_err(|e| format!("{e:#}"))?;
         match sink.0.into_inner().expect("collect sink").pop() {

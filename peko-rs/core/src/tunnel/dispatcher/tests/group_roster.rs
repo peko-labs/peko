@@ -524,7 +524,7 @@ async fn phones_invite_answer_remove_and_leave() {
             .expect_err("only the owner's phone may");
     }
 
-    // C declines, and is then taken out.
+    // C declines, which is told to the group.
     a.app
         .device_verb_for_test("group_add", add(&pc))
         .await
@@ -545,11 +545,6 @@ async fn phones_invite_answer_remove_and_leave() {
     assert_eq!(listed["invitations"], json!([]));
     assert_eq!(listed["conversations"], json!([]));
     relay(&mut a, &mut c).await;
-    a.app
-        .device_verb_for_test("group_remove", add(&pc))
-        .await
-        .unwrap();
-    settle(&mut [&mut a, &mut b], &channel).await;
     let addresses = |info: serde_json::Value| -> Vec<String> {
         info["members"]
             .as_array()
@@ -558,6 +553,40 @@ async fn phones_invite_answer_remove_and_leave() {
             .map(|m| m["address"].as_str().unwrap().to_string())
             .collect()
     };
+    let info = a
+        .app
+        .device_verb_for_test("group_info", json!({ "channel": ch }))
+        .await
+        .unwrap();
+    assert!(!addresses(info).contains(&pc));
+
+    // Asked again, C accepts, and the owner takes C out.
+    a.app
+        .device_verb_for_test("group_add", add(&pc))
+        .await
+        .unwrap();
+    relay(&mut a, &mut c).await;
+    c.app
+        .device_verb_for_test(
+            "group_invitation_answer",
+            json!({ "channel": ch, "accept": true }),
+        )
+        .await
+        .unwrap();
+    settle(&mut [&mut a, &mut b, &mut c], &channel).await;
+    let info = a
+        .app
+        .device_verb_for_test("group_info", json!({ "channel": ch }))
+        .await
+        .unwrap();
+    assert!(addresses(info).contains(&pc));
+    let removed = a
+        .app
+        .device_verb_for_test("group_remove", add(&pc))
+        .await
+        .unwrap();
+    assert_eq!(removed, json!({ "channel": ch, "removed": pc }));
+    settle(&mut [&mut a, &mut b], &channel).await;
     let info = a
         .app
         .device_verb_for_test("group_info", json!({ "channel": ch }))
