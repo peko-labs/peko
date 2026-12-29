@@ -13,6 +13,7 @@ pub(crate) mod media;
 pub mod paths;
 pub(crate) mod pdf;
 pub mod process;
+pub(crate) mod sheet;
 // `registry` was moved to `peko-extension-host` in Phase 8. The
 // shim keeps `crate::extensions::framework::registry::*` paths working until
 // Phase 10 deletes it (the only non-framework consumer is

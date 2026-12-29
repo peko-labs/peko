@@ -52,6 +52,8 @@ pub(crate) async fn mime_of(path: &Path) -> String {
         "txt" | "log" => "text/plain",
         "md" | "markdown" => "text/markdown",
         "csv" => "text/csv",
+        "ics" => "text/calendar",
+        "vcf" => "text/vcard",
         "html" | "htm" => "text/html",
         "json" => "application/json",
         "xml" => "application/xml",

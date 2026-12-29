@@ -59,7 +59,7 @@ impl Tool for AttachTool {
 
 An `.html` file shows as a page (a chart, a table, a mockup): one self-contained file up to 2 MB; nothing loads from the network. The `peko` skill's `pages-in-chat` page says how to write one, with buttons that answer you; its `mods` page does so for a Peko Chat theme (`mod.toml`).
 
-Up to 8 files per call, each up to 20 MB — or, when someone in the conversation is on another computer, each up to 10 MB and 25 MB in all. Only in a conversation (not in cron or internal work). In the result, `path` is your copy, and `reads_as` is how a PDF's text begins for whoever opens it: if that is not what you wrote, its font lacks those characters."#
+Up to 8 files per call, each up to 20 MB — or, when someone in the conversation is on another computer, each up to 10 MB and 25 MB in all. Only in a conversation (not in cron or internal work). In the result, `path` is your copy, and `reads_as` is how a PDF's text begins for whoever opens it: if that is not what you wrote, its font lacks those characters. For an `.xlsx` it is the first sheet as a phone preview shows it: check that every row and total is there."#
             .to_string()
     }
 
@@ -191,7 +191,7 @@ Up to 8 files per call, each up to 20 MB — or, when someone in the conversatio
                 "mime": a.mime,
                 "size": a.size,
             });
-            if let Some(text) = pdf_opening(&path).await {
+            if let Some(text) = opening(&path).await {
                 file["reads_as"] = json!(text);
             }
             sent.push(file);
@@ -203,6 +203,21 @@ Up to 8 files per call, each up to 20 MB — or, when someone in the conversatio
             "attachments": sent,
         }))
     }
+}
+
+/// How the PDF or workbook at `path` begins for whoever opens it; `None` for
+/// any other file.
+async fn opening(path: &Path) -> Option<String> {
+    if path
+        .extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("xlsx"))
+    {
+        let path = path.to_path_buf();
+        return tokio::task::spawn_blocking(move || crate::common::sheet::preview(&path))
+            .await
+            .ok()?;
+    }
+    pdf_opening(path).await
 }
 
 /// How the text of the PDF at `path` begins, or why it has none; `None`
@@ -251,11 +266,13 @@ mod tests {
         let pdf = crate::common::pdf::sample(&["奈良 日帰りプラン"]);
         std::fs::write(h.workspace().join("plan.pdf"), pdf).unwrap();
         h.write("plan.md", "# Nara");
+        let sheet = crate::common::sheet::sample("<row><c><f>1+1</f></c></row>", "");
+        std::fs::write(h.workspace().join("costs.xlsx"), sheet).unwrap();
         let value = h
             .call_as(
                 &in_conversation(channel.as_str(), Trust::Owner),
                 "Attach",
-                json!({"paths": ["plan.pdf", "plan.md"]}),
+                json!({"paths": ["plan.pdf", "plan.md", "costs.xlsx"]}),
             )
             .await
             .ok();
@@ -263,6 +280,8 @@ mod tests {
         let reads_as = sent[0]["reads_as"].as_str().unwrap();
         assert!(reads_as.contains("奈良 日帰りプラン"), "{reads_as}");
         assert!(sent[1].get("reads_as").is_none(), "{}", sent[1]);
+        let reads_as = sent[2]["reads_as"].as_str().unwrap();
+        assert!(reads_as.starts_with("0 (=1+1)\n(1 formulas"), "{reads_as}");
     }
 
     /// The files are copied into the workspace and posted on the run's

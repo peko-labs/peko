@@ -145,14 +145,35 @@ pub(crate) async fn ingest_into(
     let named: Vec<(PathBuf, String)> = sources
         .into_iter()
         .map(|source| {
-            let name = source
-                .file_name()
-                .map(|n| n.to_string_lossy().into_owned())
-                .unwrap_or_else(|| "file".to_string());
+            let name = own_name(&source);
             (source, name)
         })
         .collect();
     copy_into(workspace, dir, &named).await
+}
+
+/// The name of the file at `source`. A copy [`copy_into`] made is sent under
+/// the name it had: a peko that changed the copy and sent it again sent
+/// "d5def1a0-budget.xlsx".
+fn own_name(source: &Path) -> String {
+    let Some(name) = source.file_name().map(|n| n.to_string_lossy()) else {
+        return "file".to_string();
+    };
+    let in_day = source
+        .parent()
+        .and_then(Path::file_name)
+        .is_some_and(|day| day.to_string_lossy().parse::<chrono::NaiveDate>().is_ok());
+    match name.split_once('-') {
+        Some((id, own))
+            if in_day
+                && id.len() == 8
+                && id.bytes().all(|b| b.is_ascii_hexdigit())
+                && !own.is_empty() =>
+        {
+            own.to_string()
+        }
+        _ => name.into_owned(),
+    }
 }
 
 /// Copy each `(source, name)` into the workspace under `base`
@@ -541,6 +562,11 @@ mod tests {
             PNG
         );
         assert_eq!(got[1].mime, "text/markdown");
+
+        // A copy sent again goes under the name it had.
+        let copy = workspace.path().join(&got[1].path).display().to_string();
+        let again = ingest(workspace.path(), &[copy]).await.unwrap();
+        assert_eq!(again[0].name, "notes.md");
 
         let media = media(workspace.path(), &got);
         assert_eq!(media.len(), 1);
