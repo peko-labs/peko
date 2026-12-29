@@ -652,7 +652,7 @@ Result: `id` of the post, usable as `parent`; `delivery: queued` means the other
                 },
                 "edit": {
                     "type": "string",
-                    "description": "The message of yours to change, by its `id` or `msg_id`, instead of posting a new one; `text` is then its whole new text. With `to` left out or a conversation id."
+                    "description": "The message of yours to change, by the `id` its ChannelSend returned or its `msg_id`, instead of posting a new one; `text` is then its whole new text. With `to` left out or a conversation id."
                 },
                 "react": {
                     "type": "string",

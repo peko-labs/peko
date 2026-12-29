@@ -5284,11 +5284,31 @@ impl ChannelStore {
         else {
             return refuse(format!("{to} is not a message"));
         };
-        let same = by == author
-            || matches!((by.parse::<ActorRef>(), author.parse::<ActorRef>()),
-                (Ok(a), Ok(b)) if self.key_of(&a) == self.key_of(&b));
-        if !same {
-            return refuse(format!("{to} is someone else's message"));
+        let own = |by: &str| {
+            by == author
+                || matches!((by.parse::<ActorRef>(), author.parse::<ActorRef>()),
+                    (Ok(a), Ok(b)) if self.key_of(&a) == self.key_of(&b))
+        };
+        if !own(by) {
+            // A turn has the id of the message that started it before its
+            // eyes, and takes it for its own message's.
+            let tail = ChannelPort::peek_tail(self, channel, 50, None).await?;
+            let newest = tail.events.iter().rev().find_map(|(_, ev)| match ev {
+                ChannelEvent::Posted {
+                    author: by, text, ..
+                } if ev.is_message() && own(by) => {
+                    let start: String = text.chars().take(60).collect();
+                    Some(format!(
+                        "; your newest one here is {} ({start:?})",
+                        ev.msg_id()?
+                    ))
+                }
+                _ => None,
+            });
+            return refuse(format!(
+                "{to} is someone else's message{}",
+                newest.unwrap_or_default()
+            ));
         }
         if !held.is_message() || board.is_some() || notice.is_some() {
             return refuse(format!("{to} is not a message with a text of your own"));
@@ -9695,6 +9715,23 @@ mod tests {
             .await;
         assert!(
             matches!(&refused, Err(ChannelError::Adapter(e)) if e.contains("cannot be replied to")),
+            "{refused:?}"
+        );
+
+        // Whoever takes another's message for their own is told of theirs.
+        let (_, asked) = store
+            .post_attributed_with_event(&channel, &alice, maya, PostMsg::root("so?"))
+            .await
+            .unwrap();
+        let refused = store
+            .post_with_event(
+                &channel,
+                &alice,
+                PostMsg::edit(posted_msg_id(&asked).unwrap(), "x"),
+            )
+            .await;
+        assert!(
+            matches!(&refused, Err(ChannelError::Adapter(e)) if e.contains(&target)),
             "{refused:?}"
         );
     }
