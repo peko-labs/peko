@@ -165,10 +165,10 @@ pub(crate) fn allowance(
         "ChannelRead" if named("channel") == Some(here.as_str()) => Allowance::Allowed,
         "Annotate" if named("channel").is_none_or(|c| c == here) => Allowance::Allowed,
         "ChannelSend" => {
-            let react = !params.get("react").is_none_or(serde_json::Value::is_null);
+            let note = params["react"].is_null() && params["edit"].is_null();
             match named("to") {
                 Some(to)
-                    if !react
+                    if note
                         && (to.eq_ignore_ascii_case("owner")
                             || crate::security::owners::owner_of(principal).as_deref()
                                 == Some(to)) =>

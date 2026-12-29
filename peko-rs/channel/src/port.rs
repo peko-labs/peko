@@ -925,6 +925,15 @@ pub trait ChannelPort: Send + Sync + 'static {
         ))
     }
 
+    /// The conversation's edited messages. Its readers already give each
+    /// message its newest text; this says which were edited, and when.
+    async fn edits(&self, channel: &ChannelId) -> Result<std::sync::Arc<crate::Edits>> {
+        let events = self.peek_with_ids(channel, &Checkpoint::default()).await?;
+        let mut edits = crate::Edits::default();
+        edits.add(events.iter().map(|(_, ev)| ev));
+        Ok(std::sync::Arc::new(edits))
+    }
+
     /// ADR-100 + ADR-101: the board item an approved owner task of
     /// `member` serves in group `channel`, and what already covers its work
     /// ([`crate::board::Board::covered`]). `item` names the item (its id or
@@ -1340,7 +1349,8 @@ fn portable(event: ChannelEvent, author: String, proofs: bool) -> ChannelEvent {
             let proven = proofs && from.is_some() && proof.is_some();
             ChannelEvent::Posted {
                 acted_for: acted_for.filter(|_| proven),
-                notice: notice.filter(|_| proven),
+                // An edit stays one: without it, it would be a new message.
+                notice: notice.filter(|n| proven || n.edits().is_some()),
                 channel,
                 author,
                 parent: parent.filter(|_| proven),
@@ -1554,6 +1564,11 @@ impl PostMsg {
             remove,
         });
         msg
+    }
+
+    /// A new text for the poster's own message `to`.
+    pub fn edit(to: impl Into<String>, text: impl Into<String>) -> Self {
+        Self::root(text).with_notice(Some(peko_protocol::channel::Notice::edit(to)))
     }
 
     /// Make a board change with the post (ADR-101).
@@ -1930,7 +1945,7 @@ pub struct SearchPage {
 }
 
 /// Shared match predicate: `ev` must be a message ([`ChannelEvent::is_message`],
-/// so not a reaction) whose `text`
+/// so not a reaction or an edit) whose `text`
 /// contains `needle` (already lowercased; case-insensitive) and whose
 /// `author` equals `author`. `None` predicates match everything.
 pub(crate) fn query_matches(ev: &ChannelEvent, needle: Option<&str>, author: Option<&str>) -> bool {

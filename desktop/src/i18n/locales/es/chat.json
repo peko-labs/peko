@@ -212,7 +212,8 @@
     "you": "Tú",
     "notLoaded": "Un mensaje que no está cargado",
     "replyingTo": "Respondiendo a {{name}}",
-    "reactFailed": "No se pudo reaccionar: {{reason}}"
+    "reactFailed": "No se pudo reaccionar: {{reason}}",
+    "edited": "Editado"
   },
   "notice": {
     "replyWithheld": "Se retuvo una respuesta: las reglas del propietario no la permiten.",

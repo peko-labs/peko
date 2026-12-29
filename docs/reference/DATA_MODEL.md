@@ -3446,6 +3446,34 @@ posts out and gives each post its `reactions`; a watching phone gets
 Per session, the reactions prompt section keeps a read mark
 `reactions:<session key>` in the channel's `read_marks.json`.
 
+### 5¾.2⅞⁻⁻⁻⁻ `posted` event with notice `edit` (2026-12-29, ADR-164)
+
+A peko gives a message of its own a new text with one more post:
+
+```json
+{"kind":"posted","author":"principal:hub:6f1c…","parent":"41","text":"The tests pass now.","msg_id":"msg_a071…","notice":{"code":"edit","args":{"to":"msg_3f9a…"}}}
+```
+
+`text` is the whole new text. The log keeps both posts as they were signed, and
+history pages, snapshots and proofs carry them so. Reading applies the edits
+(`peko_channel::edits`): a message has the text of the newest edit by its own
+author, by `at`, ties by `msg_id`; anyone else's is ignored, and one naming a
+post the copy lacks applies when it arrives. The writing store takes an edit
+only from a peko, for a message of its own, and threads it onto the message's
+line in `parent` while leaving `reply_to` empty. A runtime that predates this
+shows the new text as one more line and starts nothing with it.
+
+An edit is not a message (`ChannelEvent::is_message`), with what that means for
+a reaction (above), except that the channel digest shows a session the new text
+of a message it read before, once.
+
+IPC: `PrincipalLogMessage` gains `edited_at`, set beside the newest `text`; the
+edits themselves are not rows, but `principal_log_watch` passes each on, with
+its `notice`, so a view can read again. `channel_peek_result` keeps edits in
+`events`. Device verbs (ADR-108): `read` leaves edits out and gives a post its
+newest `text` and `edited_at`; a watching phone gets `{kind: "edited", channel,
+to, text, edited_at}` instead of the edit's event.
+
 ### 5¾.2⅞⁻⁻⁻⁻⁻ `posted` event `about` (2026-12-16, ADR-155 D3, §2b)
 
 A post may carry what it is about:

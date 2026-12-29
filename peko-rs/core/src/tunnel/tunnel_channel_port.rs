@@ -2297,6 +2297,10 @@ impl ChannelPort for TunnelChannelPort {
         self.local.peek_with_ids(channel, since).await
     }
 
+    async fn edits(&self, channel: &ChannelId) -> Result<Arc<peko_channel::Edits>> {
+        self.local.edits(channel).await
+    }
+
     /// Delegate to the local store's tail read so the default
     /// (full-walk + slice) impl doesn't run — the tunnel wrapper adds
     /// fan-out on writes only; reads are pure pass-throughs.

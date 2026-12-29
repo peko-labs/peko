@@ -208,7 +208,8 @@
     "you": "Du",
     "notLoaded": "Eine Nachricht, die nicht geladen ist",
     "replyingTo": "Antwort an {{name}}",
-    "reactFailed": "Reaktion fehlgeschlagen: {{reason}}"
+    "reactFailed": "Reaktion fehlgeschlagen: {{reason}}",
+    "edited": "Bearbeitet"
   },
   "notice": {
     "replyWithheld": "Eine Antwort wurde zurückgehalten: Die Regeln des Besitzers erlauben sie nicht.",

@@ -471,8 +471,11 @@ pub(crate) async fn posts_from_here(
             continue;
         }
         // A board change (ADR-101) is not the turn speaking, and nor is a
-        // reaction (ADR-126 D5): a turn that reacted still posts its final
-        // text when it has any.
+        // reaction (ADR-126 D5) or an edit: a turn that reacted still posts
+        // its final text when it has any.
+        if !ev.is_message() {
+            continue;
+        }
         let ChannelEvent::Posted {
             author,
             via,
@@ -480,7 +483,6 @@ pub(crate) async fn posts_from_here(
             board: None,
             ask: None,
             answers: None,
-            react: None,
             ..
         } = ev
         else {
@@ -1113,8 +1115,10 @@ async fn unread_events(
 ///   talk to the session bound to that DM).
 fn digest_worthy(ev: &ChannelEvent, own_path: &str, me: &Me<'_>, scope: Scope, kind: Kind) -> bool {
     // ADR-126 D2: a reaction is not a message; reactions on this peko's
-    // posts reach the next turn in their own section.
-    if !ev.is_message() {
+    // posts reach the next turn in their own section. An edit is no message
+    // either, but changes what a session read; it woke no one.
+    let edit = scope == Scope::Bound && ev.edits().is_some();
+    if !ev.is_message() && !edit {
         return false;
     }
     let ChannelEvent::Posted {
@@ -1153,6 +1157,7 @@ fn digest_worthy(ev: &ChannelEvent, own_path: &str, me: &Me<'_>, scope: Scope, k
             // handled twice (2026-11-26 live run: a held question answered
             // early, then delivered again).
             let woke = !by_me
+                && !edit
                 && (peko_channel::mentions(text, me.name)
                     || peko_channel::mentions(text, me.address)
                     || me.hub.is_some_and(|h| peko_channel::mentions(text, h)));
@@ -1190,6 +1195,15 @@ fn sort_new_posts<'a>(
     if kind == Kind::Group {
         waiting.clear();
     }
+    // An edit is shown for a message the session read before: one among
+    // these posts has its newest text already, and of several edits of one
+    // message the last says it all.
+    let posted: std::collections::HashSet<&str> =
+        events.iter().filter_map(|(_, ev)| ev.msg_id()).collect();
+    let last_edit: std::collections::HashMap<&str, &str> = events
+        .iter()
+        .filter_map(|(id, ev)| Some((ev.edits()?, id.as_str())))
+        .collect();
     let mut fresh = Vec::new();
     for event in events {
         let (id, ev) = event;
@@ -1198,11 +1212,26 @@ fn sort_new_posts<'a>(
             text,
             at,
             board,
+            parent,
             ..
         } = ev
         else {
             continue;
         };
+        if let Some(to) = ev.edits() {
+            if posted.contains(to) || last_edit.get(to) != Some(&id.as_str()) {
+                continue;
+            }
+            if let Some(item) = waiting
+                .iter_mut()
+                .find(|w| Some(&w.id) == parent.as_ref() && w.author == *author)
+            {
+                item.preview = truncate_preview(text);
+            } else if digest_worthy(ev, own_path, me, scope, kind) {
+                fresh.push(event);
+            }
+            continue;
+        }
         // A board change of its own is not an answer (ADR-101), and nor
         // is a reaction (ADR-126 D2).
         if board.is_none() && ev.is_message() && (author == me.id || author == me.address) {
@@ -1334,6 +1363,11 @@ fn render_channel_block(
                     }
                     _ => author.clone(),
                 },
+            };
+            let prefix = match (ev.edits(), own) {
+                (Some(_), true) => "you changed an earlier message here to this".to_string(),
+                (Some(_), false) => format!("{prefix}, changed an earlier message to this"),
+                (None, _) => prefix,
             };
             out.push_str(&format!("  - [{prefix}] \"{}\"\n", truncate_preview(text)));
         }
@@ -1939,6 +1973,65 @@ mod tests {
         assert!(posts_from_here(&port, &me, &dm, tip.as_deref(), None)
             .await
             .is_empty());
+    }
+
+    /// A session is told once of an edit to a message it read before, and
+    /// not of one it made itself, one replaced by a later edit, or one of a
+    /// message that is new to it (which shows its newest text). An edit
+    /// never waits for an answer.
+    #[test]
+    fn an_edit_is_shown_once_for_a_message_read_before() {
+        let edit = |to: &str, via: Option<&str>, author: &str, text: &str| {
+            let mut ev = posted(author, Some("1"), via, text);
+            if let ChannelEvent::Posted { notice, .. } = &mut ev {
+                *notice = Some(peko_protocol::channel::Notice::edit(to));
+            }
+            ev
+        };
+        let mut fresh_post = posted("prin_bob", None, None, "new");
+        if let ChannelEvent::Posted { msg_id, .. } = &mut fresh_post {
+            *msg_id = Some("msg_new".into());
+        }
+        let here = "sess:/group-team";
+        let events: Vec<_> = [
+            edit("msg_old", None, "prin_bob", "@self first change"),
+            edit("msg_old", None, "prin_bob", "@self done"),
+            edit("msg_mine", Some(here), ME.id, "my own"),
+            edit("msg_else", Some("sess:/user-a"), ME.id, "from elsewhere"),
+            fresh_post,
+            edit("msg_new", None, "prin_bob", "newer"),
+        ]
+        .into_iter()
+        .enumerate()
+        .map(|(i, ev)| ((i + 5).to_string(), ev))
+        .collect();
+        let sorted = |scope, kind| sort_new_posts(&events, Vec::new(), here, &ME, scope, kind);
+        let (fresh, waiting) = sorted(Scope::Bound, Kind::Group);
+        let ids: Vec<&str> = fresh.iter().map(|(id, _)| id.as_str()).collect();
+        assert_eq!(ids, ["6", "8", "9"]);
+        assert!(waiting.is_empty());
+        let block = render_channel_block("team", &fresh, &[ME.id], &[]);
+        assert!(
+            block.contains("[prin_bob, changed an earlier message to this] \"@self done\""),
+            "{block}"
+        );
+        assert!(
+            block.contains("[you changed an earlier message here to this] \"from elsewhere\""),
+            "{block}"
+        );
+        // A DM's waiting post is shown with what it says now.
+        let held = AttentionItem {
+            id: "1".into(),
+            author: "prin_bob".into(),
+            at: String::new(),
+            preview: "was".into(),
+        };
+        let (fresh, waiting) =
+            sort_new_posts(&events[..2], vec![held], here, &ME, Scope::Bound, Kind::Dm);
+        assert!(fresh.is_empty());
+        assert_eq!(waiting[0].preview, "@self done");
+        let (fresh, _) = sorted(Scope::Elsewhere, Kind::Group);
+        assert_eq!(fresh.len(), 1, "only the message");
     }
 
     /// ADR-126 D5: a reaction is not the turn speaking. A turn that

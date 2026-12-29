@@ -164,7 +164,7 @@ impl TurnPromptContext {
 }
 
 /// Whether `call` posts or reacts in the conversation `channel` of a run
-/// acting for `by`.
+/// acting for `by`. An edit notifies no one, so it is not heard.
 #[must_use]
 pub fn posts_here(
     call: &peko_message::ContentBlock,
@@ -179,6 +179,7 @@ pub fn posts_here(
     };
     let to = arguments.get("to").and_then(|to| to.as_str()).unwrap_or("");
     name == "ChannelSend"
+        && arguments.get("edit").is_none_or(|edit| edit.is_null())
         && (to.is_empty()
             || channel == Some(to)
             || by.is_some_and(|by| by.actor == to || (to == "owner" && by.is_owner())))
@@ -213,6 +214,8 @@ mod tests {
         assert!(!here(&call("Bash", json)));
         let react = serde_json::json!({"react": "👀", "parent": "msg_1"});
         assert!(here(&call("ChannelSend", react)));
+        let edit = serde_json::json!({"edit": "msg_1", "text": "Done."});
+        assert!(!here(&call("ChannelSend", edit)));
         for (to, heard) in [("dm_1", true), ("owner", true), ("chan_2", false)] {
             let args = serde_json::json!({"to": to, "text": "Hi", "brief": "none"});
             assert_eq!(here(&call("ChannelSend", args)), heard, "{to}");

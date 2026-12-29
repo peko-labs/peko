@@ -42,6 +42,7 @@ import {
   useUnreadCounts,
   type KnownPeko,
 } from "../lib/unread";
+import { editOf } from "../lib/edits";
 import { noticeText } from "../lib/notice";
 import type { PostNotice } from "../types";
 import { newestLogCursor, useCallerSubject, usePrincipals } from "./usePrincipals";
@@ -109,7 +110,8 @@ function follow(opts: {
   const seen = new Set<string>();
   const onRow = (raw: unknown) => {
     const row = raw as Row;
-    if (!row.timestamp) return;
+    // An edit of an earlier message is not a new one.
+    if (!row.timestamp || editOf(row.notice) !== undefined) return;
     // Live rows and their later replays carry different ids.
     const id = `${row.timestamp}|${row.text ?? ""}`;
     if (seen.has(id)) return;
@@ -210,7 +212,7 @@ export function useDmActivity() {
           const events = await channelEvents(channel);
           for (let i = events.length - 1; i >= 0; i--) {
             const e = events[i];
-            if (e.kind !== "posted" || e.react || e.author !== person.peer) continue;
+            if (e.kind !== "posted" || e.react || editOf(e.notice) !== undefined || e.author !== person.peer) continue;
             void notify(personLabel(person), e.text ?? "");
             return;
           }

@@ -1487,8 +1487,15 @@ impl AppState {
         // conversation's `last` does (ADR-108 D12).
         let mut names: HashMap<String, String> = HashMap::new();
         let mut out = Vec::new();
-        for ev in events.into_iter().filter(ChannelEvent::is_message) {
+        // An edited post reads as its newest text, with when that was.
+        let edits = self.channel_port.edits(&channel).await.unwrap_or_default();
+        let keys = peko_channel::PortKeys(self.channel_port.as_ref());
+        for mut ev in events.into_iter().filter(ChannelEvent::is_message) {
+            edits.apply(&mut ev, &keys);
             let mut value = with_reactions(&ev, &reactions);
+            if let Some(at) = edits.edited_at(&ev, &keys) {
+                value["edited_at"] = json!(at);
+            }
             if let ChannelEvent::Posted { author, .. } = &ev {
                 if !names.contains_key(author) {
                     names.insert(author.clone(), self.display_name(author).await);
@@ -2560,6 +2567,14 @@ impl AppState {
             }
             return;
         }
+        // An edit reaches it as the new text of its post, and is never
+        // notified either.
+        if let Some(to) = event.edits() {
+            if self.devices.gate.has_watchers() {
+                self.tell_edited(&channel, to).await;
+            }
+            return;
+        }
         if self.devices.gate.has_watchers() {
             let mut value = serde_json::to_value(&event).unwrap_or(Value::Null);
             if let ChannelEvent::Posted { author, .. } = &event {
@@ -2632,6 +2647,27 @@ impl AppState {
             notification.msg_id = Some(msg_id);
             state.notify_devices(channel.as_str(), notification).await;
         });
+    }
+
+    /// Tell watching phones what post `to` of `channel` says now.
+    async fn tell_edited(&self, channel: &ChannelId, to: &str) {
+        let Ok(Some((_, post))) = self.channel_port.find_post(channel, to).await else {
+            return;
+        };
+        let edits = self.channel_port.edits(channel).await.unwrap_or_default();
+        let keys = peko_channel::PortKeys(self.channel_port.as_ref());
+        let (Some(at), ChannelEvent::Posted { text, .. }) = (edits.edited_at(&post, &keys), &post)
+        else {
+            return;
+        };
+        self.emit_device_event(json!({
+            "kind": "edited",
+            "channel": channel.as_str(),
+            "to": to,
+            "text": text,
+            "edited_at": at,
+        }))
+        .await;
     }
 
     /// The person's read mark moved, here or on another computer.
@@ -3740,6 +3776,50 @@ mod tests {
             .await
             .unwrap();
         assert!(page["events"][0].get("reactions").is_none(), "{page}");
+    }
+
+    /// A phone reads an edited post with its newest text and when that
+    /// was, is told of the edit live, and counts nothing new.
+    #[tokio::test]
+    async fn a_phone_reads_and_is_told_of_edits() {
+        let mut rig = Rig::new().await;
+        let (group, peko) = rig.group().await;
+        let first = rig.peer_posts(&group, &peko, "Looking into it.").await;
+        rig.ask("watch", json!({})).await.unwrap();
+        rig.app
+            .store()
+            .post(&group, &peko, PostMsg::edit(&first, "Fixed."))
+            .await
+            .unwrap();
+        let page = rig
+            .ask("read", json!({ "channel": group.as_str() }))
+            .await
+            .unwrap();
+        let events = page["events"].as_array().unwrap();
+        assert_eq!(events.len(), 1, "the edit is not an event: {page}");
+        assert_eq!(events[0]["text"], "Fixed.");
+        assert!(events[0]["edited_at"].is_string(), "{page}");
+        let listed = rig.ask("conversations", json!({})).await.unwrap();
+        let row = &listed["conversations"][0];
+        assert_eq!(row["unread"], 1, "{row}");
+        assert_eq!(row["last"]["text"], "Fixed.");
+
+        let sent = rig.sent_within(Duration::from_millis(400)).await;
+        let live: Vec<Value> = sent
+            .iter()
+            .filter_map(|m| match m {
+                TunnelMessage::TunnelDeviceEvent { signature, .. } => {
+                    Some(TestDevice::read::<DeviceEventPayload>(&rig.runtime, signature).unwrap())
+                }
+                _ => None,
+            })
+            .map(|e| e.event)
+            .filter(|e| e["kind"] == "edited" || e["kind"] == "event")
+            .collect();
+        assert_eq!(live.len(), 1, "{live:?}");
+        assert_eq!(live[0]["to"], first.as_str());
+        assert_eq!(live[0]["text"], "Fixed.");
+        assert_eq!(live[0]["edited_at"], events[0]["edited_at"]);
     }
 
     /// ADR-108 D12: a post the phone reads, or is told of live, names its

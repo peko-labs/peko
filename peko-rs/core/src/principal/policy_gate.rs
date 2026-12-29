@@ -935,13 +935,9 @@ async fn channel_excerpt(
     // (event id, passage)
     let posts: Vec<(String, Passage)> = events
         .into_iter()
+        .filter(|(_, event)| event.is_message())
         .filter_map(|(id, event)| match event {
-            peko_protocol::channel::ChannelEvent::Posted {
-                author,
-                text,
-                react: None,
-                ..
-            } => {
+            peko_protocol::channel::ChannelEvent::Posted { author, text, .. } => {
                 let by_owner = author
                     .parse::<ActorRef>()
                     .is_ok_and(|actor| keys.same_actor(&actor, &owner));

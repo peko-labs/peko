@@ -430,6 +430,12 @@ mod tests {
                 "{react}"
             );
         }
+        // An edit here is reviewed by its new text.
+        let edit = serde_json::json!({"edit": "msg_1", "text": "the new answer"});
+        assert_eq!(
+            own_conversation_post(&stamp(Trust::Untrusted), "ChannelSend", &edit),
+            Some("the new answer")
+        );
         let elsewhere = serde_json::json!({"to": "user:local:someone", "text": "hi"});
         assert!(
             own_conversation_post(&stamp(Trust::Untrusted), "ChannelSend", &elsewhere).is_none()

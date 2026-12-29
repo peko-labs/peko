@@ -9,6 +9,7 @@ import { PersonFace, PersonFaceButton } from "../PersonFace";
 import { aboutOf, type AboutRef } from "../../lib/about";
 import AboutLine from "./AboutLine";
 import HubLinkCards, { mayHoldLinks } from "./HubLinkCards";
+import EditedMark from "./EditedMark";
 import RunTime from "./RunTime";
 import { type PekoIdentity } from "../../lib/pekoIdentity";
 import { messageTime } from "../../lib/format";
@@ -59,6 +60,8 @@ export interface ChatItem {
   replyTo?: string;
   /** The emoji on the message (runtime ADR-126). */
   reactions?: Reaction[];
+  /** When the peko last gave the message a new text. */
+  editedAt?: string;
   /** Set on a line the runtime wrote in the peko's place: drawn as a notice. */
   notice?: PostNotice;
 }
@@ -281,6 +284,7 @@ export function ChatMessage({
           )}
           {(isUser || isError) && item.attachments && <MessageAttachments attachments={item.attachments} />}
         </div>
+        <EditedMark at={item.editedAt} />
         {/* What its links to PekoHub name, as cards (hub ADR-016). */}
         {!isError && mayHoldLinks(text) && <HubLinkCards text={text} />}
         {waitingFor && (
@@ -472,6 +476,7 @@ export function chatLogMessagesToChatItems(
       ...(answers && { answers }),
       ...(m.replyTo && { replyTo: m.replyTo }),
       ...(m.reactions && m.reactions.length > 0 && { reactions: m.reactions }),
+      ...(m.editedAt && { editedAt: m.editedAt }),
       ...(!isUser && m.notice && { notice: m.notice }),
     });
   }

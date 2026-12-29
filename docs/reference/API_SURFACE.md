@@ -1169,6 +1169,8 @@ pub struct PrincipalLogMessage {
     /// ADR-126: the message it answers, and the reactions on it.
     pub reply_to: Option<String>,
     pub reactions: Vec<peko_channel::Reaction>,
+    /// ADR-164: when `text` last replaced what the message said.
+    pub edited_at: Option<String>,
     /// ADR-148: set on what the runtime posts in the peko's place.
     pub notice: Option<Notice>,
     /// ADR-155: the message the owner wrote it about.

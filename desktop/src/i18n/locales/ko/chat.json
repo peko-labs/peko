@@ -204,7 +204,8 @@
     "you": "나",
     "notLoaded": "불러오지 않은 메시지",
     "replyingTo": "{{name}}님에게 답장",
-    "reactFailed": "반응하지 못했어요: {{reason}}"
+    "reactFailed": "반응하지 못했어요: {{reason}}",
+    "edited": "수정됨"
   },
   "notice": {
     "replyWithheld": "답장이 보류되었습니다. 소유자의 규칙에서 허용하지 않습니다.",

@@ -81,6 +81,7 @@ pub mod board;
 pub mod cli_handlers;
 pub mod cost;
 pub mod cursors;
+pub mod edits;
 pub mod fs;
 pub mod port;
 pub mod reactions;
@@ -100,6 +101,7 @@ pub use board::{Authority, Board, BoardItem, Covered};
 pub use cli_handlers::ChannelCliRouter;
 pub use cost::{AuditChannelMeter, ChannelMeter, NoopChannelMeter};
 pub use cursors::ChannelCursors;
+pub use edits::Edits;
 pub use port::{
     dm_channel_id, local_principal, portable_post, portable_proven_post, short_name_unambiguous,
     ActorInfo, Binding, CoveredBy, MemberRemoval, OwnerTaskItem, PortKeys, Registration,

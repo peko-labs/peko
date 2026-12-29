@@ -5864,6 +5864,7 @@ pub(super) fn map_posted_to_log_message(
         answers: card.answers,
         reply_to: card.reply_to,
         reactions: card.reactions,
+        edited_at: card.edited_at,
         notice: card.notice,
         about: card.about,
     }
@@ -5881,6 +5882,8 @@ pub(super) struct PostCard {
     /// ADR-126: the message it replies to, and the reactions on it.
     pub reply_to: Option<String>,
     pub reactions: Vec<peko_channel::Reaction>,
+    /// When its author last gave it a new text.
+    pub edited_at: Option<String>,
     /// ADR-148: the runtime's notice this post shows.
     pub notice: Option<peko_protocol::channel::Notice>,
     /// ADR-155 D3: what the message is about.
@@ -5974,6 +5977,8 @@ async fn read_principal_log(
     const MAX_FILL_PAGES: usize = 10;
     // ADR-126: the reactions on the thread's messages, folded once.
     let reactions = port.reactions(&channel).await.unwrap_or_default();
+    let edits = port.edits(&channel).await.unwrap_or_default();
+    let keys = peko_channel::PortKeys(port.as_ref());
     let mut collected: Vec<(u64, PrincipalLogMessage)> = Vec::new();
     let mut older_available = false;
     for _ in 0..MAX_FILL_PAGES {
@@ -5990,6 +5995,10 @@ async fn read_principal_log(
         // doesn't parse rather than failing the whole page.
         let mut rows: Vec<(u64, PrincipalLogMessage)> = Vec::new();
         for (line, event) in page.events {
+            if !event.is_message() {
+                continue;
+            }
+            let edited_at = edits.edited_at(&event, &keys);
             let ChannelEvent::Posted {
                 author,
                 text,
@@ -6002,7 +6011,6 @@ async fn read_principal_log(
                 reply_to,
                 notice,
                 about,
-                react: None,
                 ..
             } = event
             else {
@@ -6041,6 +6049,7 @@ async fn read_principal_log(
                     reply_to,
                     notice,
                     about,
+                    edited_at,
                 },
                 &me,
             );
@@ -6252,7 +6261,8 @@ async fn run_principal_log_watch(
     let mut replayed: Vec<(String, String, String)> = Vec::new();
     for (line, event) in events {
         // ADR-126 D2: a reaction is never a row; the thread's next read
-        // shows it on its message.
+        // shows it on its message. An edit is one here, with its `notice`:
+        // what follows the stream learns the new text from it.
         let ChannelEvent::Posted {
             author,
             text,

@@ -632,6 +632,7 @@ impl Tool for ChannelSendTool {
 - `to` a person or peko, by address: your direct message with them (`dm_channel` in the result). A peko answers there in a turn of its own, usually within minutes: read the answer later with ChannelRead, or wait with its `watch`. With a person you must already have a conversation; their answer arrives there.
 - `to` a conversation you are a member of: a post there; `parent` makes it a reply. In a group a post reaches a peko when it mentions it (`@<name>`) or replies to one of its posts, and its answer reaches you the same way. A post that addresses no one starts no turn.
 - In a group turn another peko's post started, your final message is posted nowhere: only what you send with this tool reaches the group.
+- `edit` with `text` gives a message you posted a new text. It shows there as edited and notifies no one.
 - `react` with `parent` and no `text` puts an emoji on a message; `remove: true` takes yours off. It wakes no one.
 - A message outside this conversation needs `brief`.
 For work in your own sessions use Agent.
@@ -648,6 +649,10 @@ Result: `id` of the post, usable as `parent`; `delivery: queued` means the other
                 "text": {
                     "type": "string",
                     "description": "Message body. Omit with `react`."
+                },
+                "edit": {
+                    "type": "string",
+                    "description": "The message of yours to change, by its `id` or `msg_id`, instead of posting a new one; `text` is then its whole new text. With `to` left out or a conversation id."
                 },
                 "react": {
                     "type": "string",
@@ -737,7 +742,8 @@ Result: `id` of the post, usable as `parent`; `delivery: queued` means the other
             }
         }
         // A post in the turn's own conversation is part of its reply.
-        let here = params.get("react").is_none_or(serde_json::Value::is_null)
+        let here = params["react"].is_null()
+            && params["edit"].is_null()
             && match params.get("to").and_then(|to| to.as_str()) {
                 None => true,
                 Some(to) => ctx
@@ -809,6 +815,13 @@ const FINAL_UNPOSTED_NOTE: &str = "Posted. Your final message is not posted in t
 const FINAL_REPORTED_NOTE: &str = "Posted. Your final message goes to the run that started you, \
      not to this conversation.";
 
+/// What an edit says: nobody is told of it.
+const EDITED_NOTE: &str = "Edited: the message shows the new text. No one is notified of it.";
+/// ... in the turn's own conversation, where its final message is posted.
+const EDITED_HERE_NOTE: &str = "Edited: the message shows the new text. No one is notified of it. \
+     Your final message is still posted here, as one more message: write only what the edited one \
+     does not say, or exactly NO_REPLY.";
+
 const NEEDS_TO: &str = "ChannelSend: this run is not in a conversation, so it needs 'to' (string)";
 const NEEDS_BRIEF: &str =
     "ChannelSend: nothing was sent. A message to another conversation needs `brief`: what the \
@@ -853,8 +866,26 @@ fn check_body(params: &serde_json::Value) -> anyhow::Result<()> {
     if params["react"].is_null() {
         let text = text.ok_or_else(|| anyhow::anyhow!("ChannelSend requires 'text' (string)"))?;
         anyhow::ensure!(!text.is_empty(), "ChannelSend requires non-empty 'text'");
+        if !params["edit"].is_null() {
+            anyhow::ensure!(
+                params["edit"]
+                    .as_str()
+                    .is_some_and(|m| !m.trim().is_empty()),
+                "ChannelSend: 'edit' must be the message, by its `id` or `msg_id`"
+            );
+            for field in ["parent", "options"] {
+                anyhow::ensure!(
+                    params[field].is_null(),
+                    "ChannelSend: an edit changes only the text; it takes no '{field}'"
+                );
+            }
+        }
         return Ok(());
     }
+    anyhow::ensure!(
+        params["edit"].is_null(),
+        "ChannelSend: 'edit' or 'react', not both"
+    );
     anyhow::ensure!(
         text.is_none_or(|t| t.trim().is_empty()),
         "ChannelSend: a reaction takes no 'text'; post the words separately"
@@ -1012,7 +1043,10 @@ impl ChannelSendTool {
             _ => false,
         };
         anyhow::ensure!(
-            !elsewhere || !params["react"].is_null() || !params["brief"].is_null(),
+            !elsewhere
+                || !params["react"].is_null()
+                || !params["edit"].is_null()
+                || !params["brief"].is_null(),
             NEEDS_BRIEF
         );
         Ok(())
@@ -1106,6 +1140,11 @@ impl ChannelSendTool {
                 .await;
         }
         let text = params["text"].as_str().unwrap_or_default();
+        if let Some(message) = params["edit"].as_str() {
+            return self
+                .execute_edit(&channel_id, channel_str, message, text, ctx)
+                .await;
+        }
         // A send into another conversation says what the turns there need
         // to know that the message does not: asked for on every such send,
         // whoever sends and whoever is there, and added to that
@@ -1636,6 +1675,74 @@ impl ChannelSendTool {
                 anyhow::bail!("ChannelSend to {channel_str} failed: channel not found")
             }
             Err(e) => anyhow::bail!("ChannelSend react: {e}"),
+        }
+    }
+
+    /// Give the calling principal's own message `message` a new text.
+    async fn execute_edit(
+        &self,
+        channel_id: &ProtoChannelId,
+        channel_str: &str,
+        message: &str,
+        text: &str,
+        ctx: &peko_tools_core::exec::ToolContext,
+    ) -> anyhow::Result<serde_json::Value> {
+        anyhow::ensure!(
+            matches!(
+                channel_id.kind(),
+                ProtoChannelKind::Bare | ProtoChannelKind::Group
+            ),
+            "ChannelSend: edit in a conversation, by its channel ID, not an actor address"
+        );
+        let principal_str = ctx
+            .principal_id
+            .clone()
+            .ok_or_else(|| anyhow::anyhow!("ChannelSend requires a peko context"))?;
+        let to =
+            super::msg_id_of(self.port.as_ref(), channel_id, "ChannelSend: edit", message).await?;
+        let here = self.is_own_conversation(channel_id, ctx).await;
+        let acted_for = acted_for_now();
+        if acted_for.as_deref() != Some("owner") {
+            // A run for someone else changes nothing outside their
+            // conversation, and nothing said there on the owner's word.
+            anyhow::ensure!(
+                here,
+                "ChannelSend: only a turn for your owner edits a message in another conversation"
+            );
+            if let Some((_, peko_channel::ChannelEvent::Posted { acted_for, .. })) =
+                self.port.find_post(channel_id, &to).await?
+            {
+                anyhow::ensure!(
+                    acted_for.as_deref() != Some("owner"),
+                    "ChannelSend: that message was sent for your owner; only a turn for them \
+                     edits it. Post what is new as a message of its own."
+                );
+            }
+        }
+        let mut msg = PostMsg::edit(to, text);
+        msg.via = via_for_ctx(ctx).await;
+        msg.acted_for = acted_for;
+        let sender = ActorRef::from(&PrincipalId(principal_str));
+        match self.port.post(channel_id, &sender, msg).await {
+            Ok(_) => Ok(json!({
+                "success": true,
+                "edited": message.trim(),
+                "channel": channel_id.as_str(),
+                "to": channel_str,
+                "note": match (here, ctx.final_text_unposted) {
+                    (true, false) => EDITED_HERE_NOTE,
+                    _ => EDITED_NOTE,
+                },
+            })),
+            Err(ChannelError::NotMember) => {
+                anyhow::bail!(
+                    "ChannelSend to {channel_str} failed: caller is not a member of this channel"
+                )
+            }
+            Err(ChannelError::NotFound(_)) => {
+                anyhow::bail!("ChannelSend to {channel_str} failed: channel not found")
+            }
+            Err(e) => anyhow::bail!("ChannelSend edit: {e}"),
         }
     }
 
@@ -2794,6 +2901,84 @@ mod tests {
         let group = ProtoChannelId::parse("group:eng-standup").unwrap();
         assert_eq!(group.kind(), ProtoChannelKind::Group);
     }
+    /// `edit` gives one of the caller's messages a new text, by either id;
+    /// no brief is asked for. A run for someone else edits only in their
+    /// conversation, and nothing said there for the owner.
+    #[tokio::test]
+    async fn edit_gives_a_message_of_its_own_a_new_text() {
+        let fx = Fixture::new();
+        let ines = peko_subject::ActorRef::Visitor("ines".into());
+        let dm = fx
+            .port
+            .ensure_dm(&fx.alice, &ines, "/visitor-ines")
+            .await
+            .unwrap();
+        let to = dm.as_str();
+        let sent = fx
+            .send(json!({ "to": to, "text": "looking", "brief": "none" }))
+            .await
+            .unwrap();
+        let id = sent["id"].as_str().unwrap();
+        let got = fx
+            .send(json!({ "to": to, "edit": id, "text": "found it" }))
+            .await
+            .unwrap();
+        assert_eq!(got["success"], true, "{got}");
+        assert_eq!(got["note"], EDITED_NOTE);
+        let first = |posts: Vec<(Option<String>, String)>| posts[0].1.clone();
+        assert_eq!(first(fx.posts(&dm).await), "found it");
+
+        for (params, why) in [
+            (json!({ "to": to, "edit": id }), "requires 'text'"),
+            (
+                json!({ "to": to, "edit": id, "text": "x", "parent": id }),
+                "takes no 'parent'",
+            ),
+            (
+                json!({ "to": to, "edit": id, "react": "👍", "parent": id }),
+                "not both",
+            ),
+            (
+                json!({ "to": "visitor:local:ines", "edit": id, "text": "x" }),
+                "by its channel ID",
+            ),
+            (
+                json!({ "to": to, "edit": id, "text": "found it" }),
+                "says exactly that already",
+            ),
+        ] {
+            let refused = fx.send(params).await.unwrap_err().to_string();
+            assert!(refused.contains(why), "{refused}");
+        }
+
+        let visitor = |channel: &str| {
+            ctx_with(&fx.alice).with_acting_for(peko_tools_core::ActingFor {
+                actor: "visitor:local:ines".into(),
+                trust: peko_tools_core::Trust::Untrusted,
+                compartment: peko_tools_core::Compartment::Conversation {
+                    channel: channel.into(),
+                },
+                ..peko_tools_core::ActingFor::unattributed()
+            })
+        };
+        let me = ActorRef::from(&fx.alice);
+        let post = |owner: bool| {
+            fx.port
+                .post(&dm, &me, PostMsg::root("a price").acting_for(owner))
+        };
+        let (theirs, owners) = (post(false).await.unwrap(), post(true).await.unwrap());
+        let edit = |id: String, ctx: ToolContext| {
+            let params = json!({ "to": to, "edit": id, "text": "another price" });
+            let tool = &fx.tool;
+            async move { tool.execute_with_context(params, &ctx).await }
+        };
+        let got = edit(theirs.clone(), visitor(to)).await.unwrap();
+        assert_eq!(got["note"], EDITED_HERE_NOTE);
+        let refused = edit(owners, visitor(to)).await.unwrap_err().to_string();
+        assert!(refused.contains("sent for your owner"), "{refused}");
+        assert!(edit(theirs, visitor("dm_other")).await.is_err());
+    }
+
     /// ADR-126 D5: `react` with `parent` puts the caller's emoji on the
     /// message, `remove` takes it off; text, actor addresses and a
     /// missing parent are refused.

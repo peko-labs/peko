@@ -294,7 +294,7 @@ function messages(peko: string) {
       p,
       "Done — saved `notes/battery-recycling.md`. I also set a check-in for Friday to look for new preprints.",
       58,
-      { options: ["Show me the summary", "Add two more sources"], replyTo: `m_${peko}_1` },
+      { options: ["Show me the summary", "Add two more sources"], replyTo: `m_${peko}_1`, editedAt: ago(55) },
     ),
     // Runtime ADR-155 §2b: what you asked aria from beside other chats. A
     // message records which chat it was about, and so does its reply.
@@ -440,6 +440,17 @@ function channelEvents(channelId: string) {
       attachments: [
         { name: "release-plan.pdf", path: "C:\\peko\\files\\release-plan.pdf", mime: "application/pdf", size: 48_213 },
       ],
+    },
+    // Bolt changed that message since.
+    {
+      kind: "posted",
+      channel: ch.channelId,
+      author: "principal:local:prin_bolt",
+      parent: null,
+      text: "The release build is ready, and the changelog is in the plan.",
+      at: ago(12),
+      msg_id: "m4",
+      notice: { code: "edit", args: { to: "m3" } },
     },
     ...mockGroupReacts.filter((e) => e.channel === ch.channelId),
   ];

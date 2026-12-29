@@ -819,10 +819,12 @@ async fn peek_group_posted_rows(
         if !id.is_empty() {
             last_raw_id = Some(id.clone());
         }
+        let edited = super::edited_mark(ev.notice());
         if let ChannelEvent::Posted {
             author, text, at, ..
         } = ev
         {
+            let text = format!("{edited}{text}");
             rows.push((id, at, author, text));
         }
     }
@@ -893,11 +895,15 @@ fn format_chat_message(message: &PrincipalLogMessage) -> String {
         None => super::shown_address(&message.sender.to_string()),
     };
     let mut line = format!(
-        "[{}] {}: {}",
+        "[{}] {}: {}{}",
         timestamp_short(&message.timestamp.to_rfc3339()),
         sender,
+        super::edited_mark(message.notice.as_ref()),
         message.text
     );
+    if message.edited_at.is_some() {
+        line.push_str(" (edited)");
+    }
     for attachment in &message.attachments {
         line.push_str(&format!(
             "\n    📎 {} ({}, {}) {}",
@@ -1035,6 +1041,11 @@ mod tests {
         reply.sender_name = Some("my-peko".to_string());
         let line = format_chat_message(&reply);
         assert!(line.ends_with("] my-peko: Hello!"), "got {line}");
+
+        reply.edited_at = Some("2026-12-29T10:00:00Z".to_string());
+        let line = format_chat_message(&reply);
+        assert!(line.ends_with("] my-peko: Hello! (edited)"), "got {line}");
+        reply.edited_at = None;
 
         let user = PrincipalLogMessage::new(peko_auth::ActorRef::User("local".into()), "hi", None);
         let line = format_chat_message(&user);
