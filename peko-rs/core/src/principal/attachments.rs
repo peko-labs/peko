@@ -517,6 +517,32 @@ pub(crate) fn safe_file_name(name: &str) -> String {
     }
 }
 
+/// One note per file of a message in a conversation the peko is not in:
+/// what was sent, and no path, since it has none to open.
+pub(crate) fn named(files: &[Attachment]) -> String {
+    files
+        .iter()
+        .map(|a| {
+            format!(
+                "[attached: {} ({}, {})]",
+                a.name,
+                a.mime,
+                human_size(a.size)
+            )
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// `text` with [`named`] below it.
+pub(crate) fn with_named(text: &str, files: &[Attachment]) -> String {
+    match (text.trim().is_empty(), files.is_empty()) {
+        (_, true) => text.to_string(),
+        (true, false) => named(files),
+        (false, false) => format!("{text}\n{}", named(files)),
+    }
+}
+
 fn human_size(bytes: u64) -> String {
     const KB: f64 = 1024.0;
     let b = bytes as f64;

@@ -47,6 +47,16 @@ All notable changes to Peko.
 
 ### Fixed
 
+- **A peko sitting in on a chat handles each message once.** After the model was
+  away for a while, or the engine restarted in the middle of a turn, it went
+  through the same message a second time. It also stops sitting in once it joins
+  the group, where it used to read every message twice.
+- **A peko sitting in sees that a photo or a file was sent**, also one without
+  words. It still cannot open it. What it tells you is marked in Peko Chat with
+  the chat it is about.
+- **"What did I miss?" beside a long chat covers all of it.** The peko is told how
+  many messages are new to you. Before, it could read the last screenful and
+  answer as if that were everything.
 - **A group's page on your phone shows at once that someone joined.** It went on
   saying "invited" until you left the page and opened it again. This needs the
   next version of the phone app.

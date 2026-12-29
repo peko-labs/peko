@@ -1208,7 +1208,7 @@ impl AgenticLoop {
                     &session_id,
                     focus_dir.as_deref(),
                 );
-                ctx.unheard = !heard && ctx.answers_a_person();
+                ctx.unheard = !heard && !self.agent.sits_in() && ctx.answers_a_person();
                 let renderer = PromptRenderer::new(Arc::clone(&iteration_tooling));
 
                 // Freeze `messages[0]` on iteration 1. F36: the prompt

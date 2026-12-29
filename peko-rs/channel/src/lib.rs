@@ -121,7 +121,7 @@ pub use store::{
     is_post_id, member_row, new_msg_id, post_order, BlockDecision, ChannelConfig, ChannelStore,
     DeviceHead, DmRequest, GroupHome, GroupInfo, GroupInvitation, GroupRosterView, GroupVisibility,
     HubGroup, InviteLink, PekoJoinRequest, PersonMarkMove, PersonRead, PostProver, StoreSignal,
-    MAX_HEAD_DEVICES, MAX_HEAD_RANGES,
+    MAX_HEAD_DEVICES, MAX_HEAD_RANGES, PERSON_MARK_KEY,
 };
 pub use subscription::{ChannelSubscriber, SubscriptionConfig};
 

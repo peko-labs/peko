@@ -99,6 +99,12 @@ pub trait AgentView: Send + Sync + 'static {
     /// non-conversation runs (Agent-tool spawns, trunk turns).
     fn conversation_channel(&self) -> Option<&str>;
 
+    /// Whether this run sits in on [`Self::conversation_channel`] (ADR-155
+    /// D4): it is not a member there, so it answers nobody.
+    fn sits_in(&self) -> bool {
+        false
+    }
+
     /// Whom this run acts for (ADR-078). Rendered into the `identity`
     /// section and forwarded with every tool call. `None` only in
     /// standalone contexts; the dispatcher then treats calls as

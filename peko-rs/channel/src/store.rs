@@ -851,7 +851,7 @@ pub struct PersonRead {
 
 /// `read_marks.json` key of the person's read mark: a `msg_id`, not a
 /// line number, because copies of a conversation order lines differently.
-const PERSON_MARK_KEY: &str = "person";
+pub const PERSON_MARK_KEY: &str = "person";
 /// `read_marks.json` key of a mark naming a post this copy lacks.
 const PERSON_PENDING_KEY: &str = "person_pending";
 
