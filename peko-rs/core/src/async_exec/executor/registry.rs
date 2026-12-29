@@ -526,6 +526,28 @@ impl AsyncTaskRegistry {
         })
     }
 
+    /// Stop what a run that was stopped had going in the background: the
+    /// commands and helpers of its session, `key` or `id`. Nothing is
+    /// delivered for them, since a result would wake a session whose work
+    /// was called off.
+    pub fn cancel_work_of(&mut self, key: &str, id: &str) {
+        let going: Vec<AsyncTaskId> = self
+            .tasks
+            .values()
+            .filter(|e| {
+                !e.status.is_terminal()
+                    && (e.parent_session_key == key || e.parent_session_key == id)
+            })
+            .map(|e| e.task_id.clone())
+            .collect();
+        for task_id in going {
+            if let Some(entry) = self.tasks.get_mut(&task_id) {
+                entry.config.deliver_completion = false;
+            }
+            self.cancel(&task_id);
+        }
+    }
+
     /// Cancel a task by ID: its body is told to stop, and it counts as
     /// cancelled from here on.
     pub fn cancel(&mut self, task_id: &AsyncTaskId) -> CancelResult {
