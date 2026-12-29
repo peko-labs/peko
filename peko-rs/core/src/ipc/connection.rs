@@ -435,6 +435,10 @@ impl Drop for ReplySocketFile {
 #[cfg(unix)]
 const MAX_SOCKET_PATH: usize = 100;
 
+/// How old a reply socket is before it can count as left behind.
+#[cfg(unix)]
+const DEAD_AFTER: Duration = Duration::from_mins(1);
+
 /// Remove the reply sockets of commands that are gone.
 ///
 /// A command that exits through `std::process::exit`, or is killed, never
@@ -443,8 +447,12 @@ const MAX_SOCKET_PATH: usize = 100;
 /// its pid (it may be another container's); connecting to it can: the
 /// kernel refuses a connection to a socket file nobody holds. Connecting
 /// a datagram socket sends nothing.
+///
+/// It refuses one to a socket still being bound as well (macOS), so a new
+/// file is left alone: a command that started in the same instant lost its
+/// socket, and never heard back (13 of 2,160 commands, 12 at a time).
 #[cfg(unix)]
-fn remove_dead_reply_sockets(dir: &std::path::Path) {
+fn remove_dead_reply_sockets(dir: &std::path::Path, after: Duration) {
     let Ok(entries) = std::fs::read_dir(dir) else {
         return;
     };
@@ -452,6 +460,13 @@ fn remove_dead_reply_sockets(dir: &std::path::Path) {
         let name = entry.file_name();
         let name = name.to_string_lossy();
         if !(name.starts_with("cli-") && name.ends_with(".sock")) {
+            continue;
+        }
+        let old = entry
+            .metadata()
+            .and_then(|m| m.modified())
+            .is_ok_and(|at| at.elapsed().is_ok_and(|age| age > after));
+        if !old {
             continue;
         }
         let path = entry.path();
@@ -491,7 +506,7 @@ fn bind_reply_socket(
         .filter(|p| p.as_os_str().len() <= MAX_SOCKET_PATH);
     if let Some(path) = beside {
         if let Some(dir) = path.parent() {
-            remove_dead_reply_sockets(dir);
+            remove_dead_reply_sockets(dir, DEAD_AFTER);
         }
         if let Ok(socket) = UnixDatagram::bind(&path) {
             return Ok((socket, ReplySocketFile(path)));
@@ -610,7 +625,10 @@ mod tests {
         let other = dir.path().join("daemon.pid");
         std::fs::write(&other, "1").unwrap();
 
-        remove_dead_reply_sockets(dir.path());
+        remove_dead_reply_sockets(dir.path(), DEAD_AFTER);
+        assert!(dead.exists(), "a new one may still be on its way");
+        std::thread::sleep(Duration::from_millis(5));
+        remove_dead_reply_sockets(dir.path(), Duration::ZERO);
 
         assert!(!dead.exists());
         assert!(live_path.exists());
