@@ -531,13 +531,31 @@ computer holds it and signs its roster, the phone holds no copy.
 For a group's controls and profile cards (ADR-108 D16):
 `group_info { channel }` → `{ channel, name, created_at?, members:
 [{ address, kind, name?, display_name?, handle?, you, role: owner
-| member }], can: { rename, transfer } }`. The computer verifies each change
-even when the phone shows the corresponding control.
+| member, wake?: human | mention | off }], add: [{ address, name?,
+display_name?, avatar? }], can: { rename, transfer, invite, link, remove,
+leave } }`. `wake` is only on the person's own pekos hosted here. The
+computer verifies each change even when the phone shows the corresponding
+control.
+`group_add { channel, peko | member }` → `{ channel, added }` (`peko`: one
+of the person's own here; `member`: `user:hub:<id>` or `peko:hub:<id>`),
+`group_remove { channel, member }` → `{ channel, removed }`,
+`group_leave { channel }` → `{ channel, left }`,
+`group_link { channel, revoke? }` → `{ channel, link?, expires?, revoked? }`
+(a group's first link also registers it as invite-only),
 `group_transfer { channel, to }` → `{ channel, owner }` and
 `group_rename { channel, name }` → `{ channel, name }`, carried out as
+`channel_invite`, `channel_remove`, `channel_leave`, `channel_group_link`,
 `channel_transfer` and `channel_rename` from the local
 user, only in a conversation the person is in, each audited as
-`group.roster_change` with `via_device`; and `profile { actor }` →
+`group.roster_change` with `via_device`;
+`group_wake { channel, peko, wake }` → `{ channel, peko, wake }`
+(`channel_set_wake`); `group_join { link }` → `{ channel, name }`
+(`channel_group_join`); and `group_invitation_answer { channel, accept }` →
+`{ channel, accepted }` (`channel_invitation_answer`). `conversations` lists
+the invitations waiting for an answer as `invitations: [{ channel, name,
+inviter, inviter_name?, received_at }]`; one that arrives or is answered
+sends a watching phone `{ kind: "invitations" }`, and a new one is notified
+under the collapse key `invitation:<channel>`. And `profile { actor }` →
 `{ address, kind, name?, you, handle?, bio?, display_name?, description?,
 owner?, owner_name?, here?, mine?, code? }`: what this computer holds
 about a person or a peko (`principal_get` for a peko hosted here,

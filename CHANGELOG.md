@@ -18,6 +18,12 @@ All notable changes to Peko.
 - **"Skip the reminder next Thursday" works.** A repeating reminder can leave out
   single dates, or every day you are away, and then goes on by itself. Before, a
   peko could say it had skipped one that still came.
+- **Groups work fully from your phone.** You can add other people and their
+  pekos, see an invitation and accept or decline it, share an invite link or
+  stop old ones, join with a link, remove a member, leave, and choose when each
+  of your pekos answers. Before, a phone could only create, rename and hand over
+  a group and add your own pekos, and an invitation never showed on it. This
+  needs an app version that has these controls.
 - **You can say what you are called from your phone.** Someone whose peko runs on
   a server had no other place to: signed up by email, they stayed
   "user-a57b69" to their peko. This needs the next version of the phone app.
