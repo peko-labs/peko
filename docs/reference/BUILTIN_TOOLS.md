@@ -1316,14 +1316,15 @@ run acted for, the session, and how the call ended.
 | action | Fields | Returns |
 |---|---|---|
 | `search` | optional `tool`, `tool_action`, `session` (slug path or own session id) + `subtree` (default false), `actor`, `outcome`, `since` / `until` (RFC 3339 with or without seconds, a date, a date and time in this computer's zone, or a length back from now like `90m`, `6h`, `2d`, `1w`; a date is its start for `since`, its end for `until`; default since 7d), `limit` (default 50, 1–200), `cursor` | `{ calls, next_cursor, since, until? }` (the times as read, UTC): compact rows newest first — `call_id`, `ts`, `tool`, `action`, `session` path, `actor`, `trust`, `outcome`, `duration_ms`, `exit_code`, `parent` |
-| `get` | required `call_id` | The call's `start` and `ends` records (redacted params, result excerpt), its session path, its `parent` row, and its `children` rows |
+| `get` | required `call_id` | The call's `outcome`, its `start` and `ends` records (redacted params, result excerpt), its session path, its `parent` row, and its `children` rows |
 | `turns` | optional `session` + `subtree`, `since` / `until` (default since 1d), `limit` (default 50, 1–200; the newest turns are kept) | `{ turns, omitted_older, since, until? }`: one row per run, oldest first — `run_id`, `session` path, `actor`, `trust`, `started`, `ended`, `calls`, `tools` (name → count), `failed`, and the files it `wrote` / `read` and the channels it read (`channels_read`) and posted to (`channels_posted`) (ADR-085). Turns without tool calls are not listed |
 
 Outcomes: `ok`, `error` (including a tool-reported failure such as a non-zero
 Bash exit), `cancelled`, `floor_denied`, `policy_denied`, `awaiting_owner`,
 `proposed`, `detached` (moved to the background, by the 10-minute limit or by a
 message that arrived; a late end follows),
-and `in_flight` (no end yet). `tool_action` filters on the logged call's
+`in_flight` (no end yet), and `cut_off` (the engine stopped before the call
+ended, so no end follows; it may have taken effect). `tool_action` filters on the logged call's
 declared action. Session paths resolve when read, so a moved session shows its
 current path. Owner runs see the whole ledger; any other run sees only calls
 made in its own compartment (ADR-078 D4), and the rest reads as missing.

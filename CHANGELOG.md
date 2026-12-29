@@ -44,6 +44,9 @@ All notable changes to Peko.
 
 ### Fixed
 
+- **A command that ended with the engine is no longer shown as running.** After a
+  restart your peko's tool log still listed it as under way, and a helper could wait
+  for it. It is now listed as cut off.
 - **A peko says at once when it cannot hear a voice memo.** With a model that takes no
   audio it offered to transcribe one, and `Read` said its sound would follow.
 - **A stopped helper really stops.** When your peko stopped a helper, a command the

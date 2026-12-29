@@ -462,6 +462,8 @@ impl Daemon {
             info!("📨 Peer messenger port installed (PrincipalPeerMessenger)");
         }
 
+        crate::security::ledger::read::engine_starts();
+
         // ADR-078 D7: the policy reviewer and the owner's approval desk.
         app_state.principal_manager().install_policy_gate();
         info!("🛡️ Policy gate installed (reviewer + owner approvals)");
