@@ -14,6 +14,7 @@ pub(crate) mod continuations;
 pub(crate) mod cron_engine;
 pub(crate) mod cron_runtime;
 pub(crate) mod lending;
+mod lost_work;
 pub(crate) mod scheduled;
 pub(crate) mod session_leftovers;
 pub(crate) mod sit_in;
@@ -481,6 +482,8 @@ impl Daemon {
         // Wi-Fi, Tailscale, a system proxy): model calls, parked runs and
         // the PekoHub tunnel take the new way out without a restart.
         peko_providers::net::start();
+
+        lost_work::tell(app_state.principal_manager(), &app_state.inbox_registry).await;
 
         // ADR-089 D3: parked runs continue on their own when their next
         // attempt comes.
