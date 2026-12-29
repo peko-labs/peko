@@ -13,6 +13,8 @@ pub const PEKO_LIMIT: &str = "peko_limit";
 pub const PROVIDER_QUOTA: &str = "provider_quota";
 /// The provider can't be reached, or is overloaded.
 pub const PROVIDER_UNREACHABLE: &str = "provider_unreachable";
+/// The engine stopped (a restart, an update, a crash) during the turn.
+pub const ENGINE_STOPPED: &str = "engine_stopped";
 /// A failure waiting will not fix.
 pub const FAILED: &str = "failed";
 /// What a visitor may spend through the peko is spent (ADR-141 D8): only

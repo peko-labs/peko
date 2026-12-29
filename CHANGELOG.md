@@ -43,6 +43,10 @@ All notable changes to Peko.
   keeps the opening line for longer work.
 - **"This weekend" is this weekend.** The clock a peko reads had a date and no weekday,
   and one that worked it out while doing something else was a day off.
+- **A message is answered even when the engine restarts in the middle.** An
+  update or a crash while your peko was working on something ended that work
+  without a word, and what you had written meanwhile was lost too. It now goes on
+  by itself a few seconds after the restart.
 - **A PDF in Japanese can be read.** On a server a peko had nothing to make a PDF
   with and wrote the file by hand, so Japanese came out as unrelated symbols, and
   it said the file was fine. The server image now has a PDF tool and a Japanese
