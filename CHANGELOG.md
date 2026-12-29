@@ -78,6 +78,9 @@ All notable changes to Peko.
 - **Several short messages get one answer.** "Remind me tomorrow at 9", "to call the
   bank", "actually 10", sent while a peko was still writing, were answered one by one,
   each answer unaware of the next message. What is waiting is now answered together.
+- **A used-up ChatGPT plan makes a peko wait, not give up.** When the plan's limit was
+  reached, the message was dropped as a failure. It is now kept and answered once the
+  plan has room again, as with other providers' limits.
 - **"Add milk to my shopping list" works before there is a list.** A peko without one
   said it had no access to the list, or asked which app it was in. Lists like that are
   now files it keeps, started with their first item.

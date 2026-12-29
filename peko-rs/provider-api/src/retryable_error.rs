@@ -426,7 +426,9 @@ impl RetryClassification {
     fn from_msg_substring(msg: &str) -> Self {
         // Per the docstring, most-specific vendor body codes win
         // over generic status codes.
-        if msg.contains("usage_limit_reached") {
+        // The second is what a ChatGPT plan shared with this app says:
+        // `subscription_sharing_usage_limit_exceeded`, with status 400.
+        if contains_any(msg, &["usage_limit_reached", "usage_limit_exceeded"]) {
             return Self::UsageLimitReached;
         }
         if msg.contains("usage_not_included") {
@@ -695,6 +697,14 @@ mod classification_tests {
                 Some(ProviderQuota),
             ),
             ("HTTP error 402: Payment Required", Some(ProviderQuota)),
+            // Verbatim, 2026-12-30.
+            (
+                "HTTP error 400: subscription_sharing_usage_limit_exceeded: \
+                 invalid_request_error: The ChatGPT user has reached their Subscription \
+                 Sharing usage limit. Ask the user to try again after their usage limit \
+                 resets or use an API key instead.",
+                Some(ProviderQuota),
+            ),
             (
                 "HTTP error 429: your credit balance is too low",
                 Some(ProviderQuota),
