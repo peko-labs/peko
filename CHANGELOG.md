@@ -48,6 +48,9 @@ All notable changes to Peko.
   save `peko.toml` without its name, id, owner and model. It worked until the engine
   restarted, and then it was gone. They are now put back in the file, and a peko cannot
   save a `peko.toml` that does not parse.
+- **A reminder does not tell you again what you were already told.** You asked to hear when
+  something comes, or else in the evening; it came, your peko told you, and in the evening
+  it told you once more. A reminder now sees what your peko wrote to you since it was set.
 - **Your peko does a job once.** When it looked around while a conversation was at work
   on something, it could take that for forgotten and start the same work again.
 - **Excel and Word files a peko makes on a server are right.** The server image now has
