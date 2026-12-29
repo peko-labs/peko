@@ -100,6 +100,9 @@ All notable changes to Peko.
   save `peko.toml` without its name, id, owner and model. It worked until the engine
   restarted, and then it was gone. They are now put back in the file, and a peko cannot
   save a `peko.toml` that does not parse.
+- **"Tomorrow" is your tomorrow at any hour.** Between midnight and 9:00 in Japan, some
+  pekos counted days from the UTC date, a day behind: a reminder for "the day after
+  tomorrow" was set a day early, and "yesterday" was noted wrong.
 - **A reminder does not tell you again what you were already told.** You asked to hear when
   something comes, or else in the evening; it came, your peko told you, and in the evening
   it told you once more. A reminder now sees what your peko wrote to you since it was set.

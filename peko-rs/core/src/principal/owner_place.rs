@@ -129,17 +129,14 @@ pub fn parse_when(
 /// The clock line of a run of `stamp`, to the minute; `None` leaves the
 /// renderer's own, which calls this computer's time local. It names the
 /// weekday: left to work it out, a small model put "this weekend" a day late.
+/// It leaves out the UTC time, whose date differs from the owner's for part of
+/// every day: a small model counted "tomorrow" from it.
 fn clock(place: Option<&Place>, stamp: &ActingFor, now: DateTime<Utc>) -> Option<String> {
     const MINUTE: &str = "%A %Y-%m-%dT%H:%M%:z";
     let here = now.with_timezone(&Local);
-    let utc = now.format("%Y-%m-%dT%H:%MZ");
     let Some(place) = place else {
-        return (!stamp.is_owner()).then(|| {
-            format!(
-                "Current time: {} (this computer) / {utc} (UTC)",
-                here.format(MINUTE)
-            )
-        });
+        return (!stamp.is_owner())
+            .then(|| format!("Current time: {} (this computer)", here.format(MINUTE)));
     };
     let phone = match place.device.as_str() {
         "" => "their phone".to_string(),
@@ -147,7 +144,7 @@ fn clock(place: Option<&Place>, stamp: &ActingFor, now: DateTime<Utc>) -> Option
     };
     let Some(zone) = place.zone() else {
         return Some(format!(
-            "Current time: {} (this computer) / {utc} (UTC). Your owner writes from {phone}; \
+            "Current time: {} (this computer). Your owner writes from {phone}; \
              its time zone is not known.",
             here.format(MINUTE)
         ));
@@ -162,7 +159,6 @@ fn clock(place: Option<&Place>, stamp: &ActingFor, now: DateTime<Utc>) -> Option
     if offset != there.offset().fix() && offset.local_minus_utc() != 0 {
         line.push_str(&format!(" / {} (this computer)", here.format(MINUTE)));
     }
-    line.push_str(&format!(" / {utc} (UTC)"));
     Some(line)
 }
 
@@ -219,7 +215,8 @@ mod tests {
                 ),
                 "{line}"
             );
-            assert!(line.ends_with(" / 2026-12-28T11:34Z (UTC)"), "{line}");
+            // No second date to count "tomorrow" from.
+            assert!(!line.contains("UTC"), "{line}");
         }
         // They travel: the next message says so.
         on_phone(dir.path(), Some("7"), "Ada's iPhone", Some("Asia/Shanghai"));
