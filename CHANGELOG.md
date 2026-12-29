@@ -38,6 +38,10 @@ All notable changes to Peko.
 
 ### Fixed
 
+- **A PDF in Japanese can be read.** On a server a peko had nothing to make a PDF
+  with and wrote the file by hand, so Japanese came out as unrelated symbols, and
+  it said the file was fine. The server image now has a PDF tool and a Japanese
+  font (about 80 MB more), and a peko that sends a PDF sees how its text reads.
 - **A peko that goes round in circles is told so.** One that had no way to do what
   it was asked changed the same reminder over a hundred times in a few minutes.
   From the fifth time it makes the very same call in one turn, the result says
