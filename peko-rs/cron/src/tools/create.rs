@@ -177,7 +177,7 @@ impl Tool for CronCreateAction {
                 },
                 "delay": {
                     "type": "string",
-                    "description": "One-shot in this long: \"90s\", \"5m\", \"1h\", \"1d\""
+                    "description": "One-shot this long from now, for a request that names a length of time: \"90s\", \"5m\", \"1h\", \"1d\". A time of day goes in `at`"
                 },
                 "interval_ms": {
                     "type": "integer",
