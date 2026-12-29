@@ -288,7 +288,12 @@ pub(crate) async fn wake_turns(
             port,
             principal,
             session,
-            WAKE_TURN_MARKER,
+            &wake_note(
+                port.as_ref(),
+                turns.session_channel(session).await,
+                principal,
+            )
+            .await,
             origin,
             None,
         )
@@ -301,6 +306,75 @@ pub(crate) async fn wake_turns(
             return;
         }
     }
+}
+
+/// Characters of the peko's own message quoted in [`wake_note`].
+const OWN_MESSAGE_CHARS: usize = 160;
+
+/// What a wake turn is given: why it runs and, when the newest message in
+/// its conversation is the peko's own ("I've started the build"), that
+/// message with its id. The turn can then change it instead of adding
+/// one: a turn's last message is posted after it ended, so the peko never
+/// saw its id.
+pub(crate) async fn wake_note(
+    port: &dyn peko_channel::ChannelPort,
+    channel: Option<peko_channel::ChannelId>,
+    principal: &peko_subject::PrincipalId,
+) -> String {
+    let own = match &channel {
+        Some(channel) => own_newest_message(port, channel, principal).await,
+        None => None,
+    };
+    own.map_or_else(
+        || WAKE_TURN_MARKER.to_string(),
+        |own| {
+            format!(
+                "{WAKE_TURN_MARKER}\n\
+                 The newest message there is yours, {own}\n\
+                 `ChannelSend` with `edit` changes its text: they see it as edited and get no \
+                 notification. Your reply is a new message, which notifies them; `NO_REPLY` \
+                 posts none."
+            )
+        },
+    )
+}
+
+/// The newest message in `channel` as `<id> (<time>): “<start>”`, if it is
+/// `principal`'s and has a text it can change.
+async fn own_newest_message(
+    port: &dyn peko_channel::ChannelPort,
+    channel: &peko_channel::ChannelId,
+    principal: &peko_subject::PrincipalId,
+) -> Option<String> {
+    // Reactions, edits and joins follow a message without being one.
+    let page = port.peek_tail(channel, 50, None).await.ok()?;
+    let newest = page.events.iter().rev().find(|(_, ev)| ev.is_message())?;
+    let peko_channel::ChannelEvent::Posted {
+        author,
+        text,
+        at,
+        msg_id: Some(id),
+        board: None,
+        notice: None,
+        ..
+    } = &newest.1
+    else {
+        return None;
+    };
+    let me = port.key_of(&peko_subject::ActorRef::from(principal));
+    let mine = *author == principal.0
+        || author
+            .parse::<peko_subject::ActorRef>()
+            .is_ok_and(|by| port.key_of(&by) == me);
+    if !mine || text.trim().is_empty() {
+        return None;
+    }
+    let at = at.parse::<chrono::DateTime<chrono::Utc>>().ok()?;
+    Some(format!(
+        "{id} ({}): “{}”",
+        at.format("%Y-%m-%d %H:%M UTC"),
+        peko_channel::reactions::excerpt(text, OWN_MESSAGE_CHARS)
+    ))
 }
 
 /// How a turn that did not fail ended.
@@ -778,5 +852,54 @@ mod tests {
         t.until_posted(2).await;
         wake::uninstall_completion_wake_handler();
         assert_eq!(t.posts().await, ["Any rain?", "No, no rain."]);
+    }
+
+    /// A turn a finished job starts is told of the peko's own message when
+    /// nothing was said since, by its id and with the text it has now.
+    #[tokio::test]
+    async fn a_wake_turn_is_told_of_the_pekos_own_newest_message() {
+        use super::{wake_note, WAKE_TURN_MARKER};
+        use peko_channel::{ChannelPort as _, PostMsg};
+        use peko_subject::{ActorRef, PrincipalId};
+        let tmp = tempfile::tempdir().unwrap();
+        let store = peko_channel::ChannelStore::new(peko_channel::ChannelConfig {
+            runtime_dir: tmp.path().into(),
+            shared_dir: None,
+        });
+        let me = PrincipalId("prin_ada".into());
+        let (ada, sam) = (ActorRef::from(&me), ActorRef::User("sam".into()));
+        let dm = store.ensure_dm(&me, &sam, "/user-sam").await.unwrap();
+        let note = || wake_note(&store, Some(dm.clone()), &me);
+
+        store
+            .post(&dm, &sam, PostMsg::root("Build it"))
+            .await
+            .unwrap();
+        assert_eq!(note().await, WAKE_TURN_MARKER);
+
+        store
+            .post(&dm, &ada, PostMsg::root("I've started the build."))
+            .await
+            .unwrap();
+        let page = store.peek_tail(&dm, 1, None).await.unwrap();
+        let id = page.events[0].1.msg_id().unwrap().to_string();
+        let told = note().await;
+        assert!(told.starts_with(WAKE_TURN_MARKER), "{told}");
+        assert!(told.contains(&format!("yours, {id} (")), "{told}");
+        assert!(told.contains("“I've started the build.”"), "{told}");
+
+        // After an edit it is still that message, with its new text.
+        store
+            .post(&dm, &ada, PostMsg::edit(&id, "Built; the tests run now."))
+            .await
+            .unwrap();
+        let told = note().await;
+        assert!(told.contains(&format!("yours, {id} (")), "{told}");
+        assert!(told.contains("“Built; the tests run now.”"), "{told}");
+
+        // Someone wrote since: a changed message further up is easily missed.
+        store.post(&dm, &sam, PostMsg::root("And?")).await.unwrap();
+        assert_eq!(note().await, WAKE_TURN_MARKER);
+        assert_eq!(wake_note(&store, None, &me).await, WAKE_TURN_MARKER);
     }
 }

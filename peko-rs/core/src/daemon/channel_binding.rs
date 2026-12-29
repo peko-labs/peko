@@ -770,15 +770,13 @@ impl ResponderInner {
                 break;
             }
             chained += 1;
-            match self
-                .driver
-                .drive_turn(
-                    session_id,
-                    crate::async_exec::executor::wake::WAKE_TURN_MARKER,
-                    None,
-                )
-                .await
-            {
+            let note = super::session_leftovers::wake_note(
+                self.port.as_ref(),
+                Some(self.channel.clone()),
+                &self.principal,
+            )
+            .await;
+            match self.driver.drive_turn(session_id, &note, None).await {
                 Ok(reply) => self.post_root(session_id, &reply).await,
                 Err(e) => {
                     warn!(
