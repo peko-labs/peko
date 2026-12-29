@@ -47,6 +47,9 @@ All notable changes to Peko.
 
 ### Fixed
 
+- **A reminder says what is true when it comes.** Asked to remind you to buy
+  what is on your list, a peko named the eggs you had bought since and left out
+  the tofu you had added.
 - **"Is my list finished?" gets the whole answer.** When the last job of a list came
   through, a peko could say that all were complete, though one had failed or stopped
   halfway. It now names that one again.
