@@ -2367,11 +2367,24 @@ impl CronEngine {
                 "session {session} is not in a conversation compartment; not running it"
             ));
         }
-        let message = crate::principal::genesis::keepalive_conversation_message_for(
+        let mut message = crate::principal::genesis::keepalive_conversation_message_for(
             !conversation.waiting.is_empty(),
             conversation.check_ins.len(),
             &follow_ups,
         );
+        if let Some(port) = &channels {
+            if crate::principal::channel_digest::owner_watched(
+                port,
+                &principal.id.0,
+                &conversation.channel,
+                &conversation.waiting,
+            )
+            .await
+            {
+                message.push(' ');
+                message.push_str(crate::principal::genesis::owner_turn_has_them_message());
+            }
+        }
         let ran = self
             .drive_session_turn(
                 pm,
@@ -7947,7 +7960,7 @@ pub(crate) mod tests {
             .ensure_dm(&principal.id, &bo, "/principal-bo")
             .await
             .unwrap();
-        store
+        let line = store
             .post(
                 &dm,
                 &bo,
@@ -7958,6 +7971,14 @@ pub(crate) mod tests {
             )
             .await
             .unwrap();
+        // The owner's turn was waiting for this post, and this turn is told.
+        port.advance_read_mark(
+            &dm,
+            &crate::principal::channel_digest::owner_watch_key(&principal.id.0),
+            line,
+        )
+        .await
+        .unwrap();
 
         // The model obliges, as ada's did.
         adapter.queue_tool_call(
@@ -7990,6 +8011,10 @@ pub(crate) mod tests {
             scheduler.get_run_history(KEEPALIVE_JOB_ID, 10).unwrap()
         );
         let seen = format!("{:?}", requests.last().unwrap().messages);
+        assert!(
+            seen.contains("waiting for these posts and has read them"),
+            "{seen}"
+        );
         assert!(
             seen.contains("call_read"),
             "the Read's result reached the model"

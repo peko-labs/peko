@@ -575,6 +575,29 @@ pub(crate) async fn own_posts_from_elsewhere(
     posted
 }
 
+/// The reader under which a channel's read marks keep how far a turn acting
+/// for the owner has waited for posts there (`ChannelRead` `watch`).
+pub(crate) fn owner_watch_key(principal_id: &str) -> String {
+    format!("{principal_id}/owner-watch")
+}
+
+/// Whether a turn acting for the owner was waiting for all of `posts` and
+/// got them.
+pub(crate) async fn owner_watched(
+    port: &Arc<dyn ChannelPort>,
+    principal_id: &str,
+    channel: &peko_channel::ChannelId,
+    posts: &[peko_channel::port::TaskId],
+) -> bool {
+    let Ok(Some(mark)) = port
+        .read_mark(channel, &owner_watch_key(principal_id))
+        .await
+    else {
+        return false;
+    };
+    !posts.is_empty() && posts.iter().all(|id| !strictly_after(id, &mark))
+}
+
 /// After a conversation's keepalive turn (ADR-096 D1), the posts it was
 /// run for are handled whether or not it answered them: drop them from
 /// `session_id`'s waiting list on `channel`, and mark them observed.

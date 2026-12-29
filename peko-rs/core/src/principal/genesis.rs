@@ -269,6 +269,16 @@ it twice."
         .to_string()
 }
 
+/// Added to [`keepalive_conversation_message`] when a turn acting for the
+/// owner waited for the posts and has them. Both told the owner: the same
+/// news came two or three times (2026-12-29).
+#[must_use]
+pub fn owner_turn_has_them_message() -> &'static str {
+    "Your owner hears what these posts say from your turn in their conversation: it was \
+waiting for these posts and has read them. Sent to your owner from here, the same news reaches \
+them twice."
+}
+
 /// What a conversation turn is told when its peko posted in the same
 /// conversation from another session while the turn was writing its
 /// reply: the reply was held back, and the turn answers again knowing it.

@@ -489,6 +489,9 @@ Returns `{channel, kind, participants, wake, events, has_more, next_cursor}` (`h
         // bounded backward scan; `since` is a forward catch-up walk;
         // the default path is the tail read — the newest `limit`
         // events, parsed at the store without decoding the whole log.
+        //
+        // A watch not narrowed to some posts returns every one it passes.
+        let watched_all = watch && query_text.is_none() && reply_to.is_none();
         let (events, has_more, next_cursor) = if watch {
             let filter = WatchFilter {
                 principal: peko_subject::PrincipalId(principal_str.clone()),
@@ -705,6 +708,18 @@ Returns `{channel, kind, participants, wake, events, has_more, next_cursor}` (`h
             )
             .await;
             let session_key = peko_session::principal_session_key(&principal_str, &session_id);
+            // The DM's own turn answers these posts too: it is told that the
+            // owner's turn has them (`channel_digest::owner_watched`).
+            if watched_all && ctx.acting_for().is_owner() {
+                let key = crate::principal::channel_digest::owner_watch_key(&principal_str);
+                if let Err(e) = self
+                    .port
+                    .advance_read_mark(&channel_id, &key, mark.clone())
+                    .await
+                {
+                    tracing::debug!("ChannelRead: owner watch not marked: {e}");
+                }
+            }
             if let Err(e) = self
                 .port
                 .advance_read_mark(&channel_id, &session_key, mark)
@@ -1350,6 +1365,44 @@ mod tests {
         .await
         .unwrap();
         assert_eq!(texts(&page), ["a note from another peko"]);
+    }
+
+    /// The DM's own turn is told of the posts a turn acting for the owner
+    /// waited for; of later ones, and of what a watch for only some posts
+    /// got, it is not.
+    #[tokio::test]
+    async fn an_owner_turn_that_waited_is_marked() {
+        use peko_tools_core::{ActingFor, Trust};
+        let fx = Fixture::new().await;
+        let bob = ActorRef::User("bob".into());
+        let dyn_port = Arc::clone(&fx.store) as Arc<dyn ChannelPort>;
+        let marked = |line: String| {
+            let port = Arc::clone(&dyn_port);
+            let (me, channel) = (fx.alice.0.clone(), fx.channel.clone());
+            async move {
+                crate::principal::channel_digest::owner_watched(&port, &me, &channel, &[line]).await
+            }
+        };
+        let owner = ActingFor {
+            trust: Trust::Owner,
+            ..ActingFor::runtime()
+        };
+        for (narrowed, told) in [(true, false), (false, true)] {
+            let before = fx.post(&bob, "before").await;
+            let line = fx.post(&bob, "the quote is 5,200").await;
+            let mut params = json!({
+                "channel": fx.channel.as_str(), "watch": true, "since": before
+            });
+            if narrowed {
+                params["query"] = json!("quote");
+            }
+            let ctx = fx.ctx(Some("sess-w")).with_acting_for(owner.clone());
+            let page = fx.tool.execute_with_context(params, &ctx).await.unwrap();
+            assert_eq!(texts(&page), ["the quote is 5,200"]);
+            assert_eq!(marked(line).await, told);
+        }
+        let later = fx.post(&bob, "one more thing").await;
+        assert!(!marked(later).await);
     }
 
     /// Aborting the call ends the watch with an error.
