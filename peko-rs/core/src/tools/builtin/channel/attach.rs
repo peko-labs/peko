@@ -59,7 +59,7 @@ impl Tool for AttachTool {
 
 An `.html` file shows as a page (a chart, a table, a mockup): one self-contained file up to 2 MB; nothing loads from the network. The `peko` skill's `pages-in-chat` page says how to write one, with buttons that answer you; its `mods` page does so for a Peko Chat theme (`mod.toml`).
 
-Up to 8 files per call, each up to 20 MB — or, when someone in the conversation is on another computer, each up to 10 MB and 25 MB in all. Only in a conversation (not in cron or internal work). In the result, `path` is your copy, and `reads_as` is how a PDF's text begins for whoever opens it: if that is not what you wrote, its font lacks those characters."#
+Up to 8 files per call, each up to 20 MB — or, when someone in the conversation is on another computer, each up to 10 MB and 25 MB in all. Only in a conversation (not in cron or internal work). In the result, `path` is your copy, and `reads_as` is how a PDF's text begins for whoever opens it: if that is not what you wrote, its font lacks those characters. An `.xlsx` is calculated before it is sent, so its formulas need no saved values, and `reads_as` is its first sheet as a phone shows it: take the totals you mention from there, and check that every row is there."#
             .to_string()
     }
 
@@ -153,9 +153,17 @@ Up to 8 files per call, each up to 20 MB — or, when someone in the conversatio
                 .await
                 .map_err(|e| anyhow::anyhow!("Attach: {e}"))?;
         }
-        let copies = attachments::ingest(&workspace, &paths)
+        let mut copies = attachments::ingest(&workspace, &paths)
             .await
             .map_err(|e| anyhow::anyhow!("Attach: {e}"))?;
+        for copy in copies
+            .iter_mut()
+            .filter(|c| is_workbook(Path::new(&c.path)))
+        {
+            let path = attachments::absolute(&workspace, copy);
+            calculate(&path).await?;
+            copy.size = tokio::fs::metadata(&path).await?.len();
+        }
         // ADR-094: the bytes go to the channel's file store, where the
         // other runtimes pull them from.
         let posted = if remote {
@@ -191,7 +199,7 @@ Up to 8 files per call, each up to 20 MB — or, when someone in the conversatio
                 "mime": a.mime,
                 "size": a.size,
             });
-            if let Some(text) = pdf_opening(&path).await {
+            if let Some(text) = opening(&path).await {
                 file["reads_as"] = json!(text);
             }
             sent.push(file);
@@ -201,8 +209,38 @@ Up to 8 files per call, each up to 20 MB — or, when someone in the conversatio
             "channel": channel.as_str(),
             "id": id,
             "attachments": sent,
+            "note": super::channel_send::final_message_note(self.port.as_ref(), ctx).await,
         }))
     }
+}
+
+fn is_workbook(path: &Path) -> bool {
+    path.extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("xlsx"))
+}
+
+/// Save the values of a workbook's formulas in it. One that cannot be
+/// calculated, or takes too long, goes out as it is.
+async fn calculate(path: &Path) -> std::io::Result<()> {
+    const PATIENCE: std::time::Duration = std::time::Duration::from_secs(10);
+    let file = path.to_path_buf();
+    let work = tokio::task::spawn_blocking(move || crate::common::sheet::calculate(&file));
+    if let Ok(Ok(Some(bytes))) = tokio::time::timeout(PATIENCE, work).await {
+        tokio::fs::write(path, bytes).await?;
+    }
+    Ok(())
+}
+
+/// How the PDF or workbook at `path` begins for whoever opens it; `None` for
+/// any other file.
+async fn opening(path: &Path) -> Option<String> {
+    if is_workbook(path) {
+        let path = path.to_path_buf();
+        return tokio::task::spawn_blocking(move || crate::common::sheet::preview(&path))
+            .await
+            .ok()?;
+    }
+    pdf_opening(path).await
 }
 
 /// How the text of the PDF at `path` begins, or why it has none; `None`
@@ -251,11 +289,14 @@ mod tests {
         let pdf = crate::common::pdf::sample(&["奈良 日帰りプラン"]);
         std::fs::write(h.workspace().join("plan.pdf"), pdf).unwrap();
         h.write("plan.md", "# Nara");
+        let sheet =
+            crate::common::sheet::sample(r#"<row r="1"><c r="A1"><f>1+1</f></c></row>"#, "");
+        std::fs::write(h.workspace().join("costs.xlsx"), sheet).unwrap();
         let value = h
             .call_as(
                 &in_conversation(channel.as_str(), Trust::Owner),
                 "Attach",
-                json!({"paths": ["plan.pdf", "plan.md"]}),
+                json!({"paths": ["plan.pdf", "plan.md", "costs.xlsx"]}),
             )
             .await
             .ok();
@@ -263,6 +304,9 @@ mod tests {
         let reads_as = sent[0]["reads_as"].as_str().unwrap();
         assert!(reads_as.contains("奈良 日帰りプラン"), "{reads_as}");
         assert!(sent[1].get("reads_as").is_none(), "{}", sent[1]);
+        let reads_as = sent[2]["reads_as"].as_str().unwrap();
+        assert_eq!(reads_as, "2 (=1+1)");
+        assert!(value["note"].is_string(), "{value}");
     }
 
     /// The files are copied into the workspace and posted on the run's
