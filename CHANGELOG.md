@@ -95,6 +95,9 @@ All notable changes to Peko.
 - **A reminder does not tell you again what you were already told.** You asked to hear when
   something comes, or else in the evening; it came, your peko told you, and in the evening
   it told you once more. A reminder now sees what your peko wrote to you since it was set.
+- **A peko that told you a call has moved no longer reminds you of the old time.**
+  The reminder set before the change could still come as if nothing had happened,
+  minutes after the peko itself had told you.
 - **Your peko does a job once.** When it looked around while a conversation was at work
   on something, it could take that for forgotten and start the same work again.
 - **Excel and Word files a peko makes on a server are right.** The server image now has

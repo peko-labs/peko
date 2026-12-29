@@ -292,9 +292,9 @@ of what you posted there, without repeating or contradicting it."
 pub fn said_since_message(own_posts: &[String]) -> String {
     format!(
         "Since this was set, you also wrote here from another of your sessions:\n\n{}\n\n\
-Leave out what that already told them. If it says the very thing this was set to tell them, \
-answer exactly `NO_REPLY`. If this is about anything else, they have not been told: write it now, \
-as it was set.",
+Leave out what that already told them, and go by it where it changes what this is about: a \
+reminder of something since moved or called off is not sent. If nothing is left to say, answer \
+exactly `NO_REPLY`. If this is about anything else, they have not been told: write it now.",
         quoted_posts(own_posts)
     )
 }
