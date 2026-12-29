@@ -44,6 +44,9 @@ All notable changes to Peko.
 
 ### Fixed
 
+- **A command that ended with the engine is no longer shown as running.** After a
+  restart your peko's tool log still listed it as under way, and a helper could wait
+  for it. It is now listed as cut off.
 - **A peko says at once when it cannot hear a voice memo.** With a model that takes no
   audio it offered to transcribe one, and `Read` said its sound would follow.
 - **A stopped helper really stops.** When your peko stopped a helper, a command the
@@ -54,6 +57,9 @@ All notable changes to Peko.
   told your peko that the job repeats by itself. It is now told.
 - **A scanned PDF can be read.** `Read` refused a PDF whose pages are pictures, such as
   a paper form scanned with a phone. It now shows them, one page at a time.
+- **A helper's result survives a restart.** One that came in just before the engine
+  stopped, while your peko was busy with something else, was lost. The next engine
+  now hands it over.
 - **Work in the background no longer vanishes when the engine restarts.** Your
   peko promised "I'll let you know", an update or a crash ended the helper or the
   command, and you never heard of it again. It now learns what was cut off, and

@@ -6,7 +6,8 @@ use crate::ToolResult;
 pub type AsyncTaskId = String;
 
 /// Status of an async task
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum AsyncTaskStatus {
     Pending,
     Running,

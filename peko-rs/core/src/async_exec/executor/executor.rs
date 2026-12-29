@@ -291,10 +291,20 @@ impl AsyncExecutor {
                 .inbox_registry
                 .get_or_create(&peko_session::inbox_key(principal, &parent_session_key))
                 .await;
+            // The inbox is memory. The result stays on disk until the
+            // session has it in its record, so an engine that stops in
+            // between does not lose it.
+            self.registry.read().await.save_promised();
+            let read = peko_session::receipts::expect(&task_id);
+            let (registry, id) = (self.registry.clone(), task_id.clone());
+            tokio::spawn(async move {
+                if read.await.is_ok() {
+                    registry.write().await.mark_read(&id);
+                }
+            });
             inbox.push(InboxItem::Completion(event).into()).await;
             (parent_session_key, false)
         };
-        self.registry.read().await.save_promised();
 
         if claimed.config.wake_on_completion {
             notify_completion_wake(CompletionWakeNotice {
@@ -308,8 +318,9 @@ impl AsyncExecutor {
         }
     }
 
-    /// Tell a session that `task` ended with the last engine, as a failed
-    /// result. `wake` starts a turn for it when the session is idle.
+    /// Give a session what it did not get from the last engine: how `task`
+    /// ended, or that it ended with the engine, as a failed result. `wake`
+    /// starts a turn for it when the session is idle.
     pub(crate) async fn deliver_lost(
         &self,
         task: super::registry::PromisedTask,
@@ -345,7 +356,9 @@ impl AsyncExecutor {
         );
         entry.created_at = task.started_at;
         entry.completed_at = Some(chrono::Utc::now());
-        entry.status = AsyncTaskStatus::Failed { error };
+        (entry.status, entry.result) = task
+            .ended
+            .unwrap_or((AsyncTaskStatus::Failed { error }, None));
         self.registry.write().await.register(entry);
         self.deliver_terminal_outcome(&task.task_id).await;
     }
@@ -1364,7 +1377,21 @@ mod consolidation_tests {
             panic!("{:?}", told.status);
         };
         assert!(error.contains("sess:/a/merge"), "{error}");
-        assert!(open().await.registry().write().await.take_lost().is_empty());
+
+        // In the inbox is not in the session's record: an engine that stops
+        // now leaves it for the next one, this time with how it ended.
+        let mut left = open().await.registry().write().await.take_lost();
+        assert_eq!(left.len(), 1, "{left:?}");
+        let (status, _) = left.remove(0).ended.unwrap();
+        assert_eq!(status, told.status);
+        peko_session::receipts::written("Agent:lost");
+        for _ in 0..100 {
+            tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+            if open().await.registry().write().await.take_lost().is_empty() {
+                return;
+            }
+        }
+        panic!("still kept after the session wrote it down");
     }
 
     /// Runs of the peko take no slot, so the commands they wait for run

@@ -45,7 +45,7 @@ impl ToolLogTool {
         let outcomes: Vec<&str> = ledger::Outcome::ALL
             .iter()
             .map(|o| o.as_str())
-            .chain(["in_flight"])
+            .chain(read::OPEN_OUTCOMES)
             .collect();
         // The model sees one text per field, so `search` and `turns` share
         // these.
@@ -62,7 +62,7 @@ impl ToolLogTool {
                     "session":{"type":"string", "minLength":1, "description":"A session slug path ('/user-x/research') or your own session id."},
                     "subtree":{"type":"boolean", "default":false, "description":"Include the session's descendants."},
                     "actor":{"type":"string", "minLength":1, "description":"Whom the call was for, e.g. user:hub:<id>."},
-                    "outcome":{"type":"string", "enum":outcomes, "description":"floor_denied: never open to whom it was for. policy_denied: by the reviewer. detached: went on in the background. in_flight: no end yet."},
+                    "outcome":{"type":"string", "enum":outcomes, "description":"floor_denied: never open to whom it was for. policy_denied: by the reviewer. detached: went on in the background. in_flight: no end yet. cut_off: the engine stopped before it ended, so nothing more comes; it may have taken effect."},
                     "since":since,
                     "until":until,
                     "limit":limit,
@@ -242,6 +242,7 @@ impl ToolLogTool {
         Ok(defuse(json!({
             "call_id": call.call_id,
             "session": session,
+            "outcome": call.shown_outcome(),
             "start": call.start,
             "ends": call.ends,
             "parent": parent,

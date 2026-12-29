@@ -3636,10 +3636,11 @@ are not listed.
 
 A JSON array, one entry per background task (a helper's run, a command) whose
 result a session is waiting for: `{ task_id, tool, session, started_at, label?,
-wake, compartment, from_memory_run? }`. Written when the task starts, removed
-when its session has the result or it is stopped. What an engine finds here
-when it starts ended with the last one: the session gets it as a failed result
-that says so and how to go on, and a turn if it is idle. A helper's session
+wake, compartment, from_memory_run?, ended? }`. Written when the task starts,
+removed when its session has the result in its record or it is stopped; `ended`
+holds the result in between. What an engine finds here when it
+starts, the session gets: the result, or a failed one that says the engine stopped
+and how to go on, and a turn if it is idle. A helper's session
 gets no turn of its own; it reads of its lost work when whoever sent it lets
 it go on. Work a cron job started is not listed: the job runs again.
 
