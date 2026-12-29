@@ -779,7 +779,7 @@ Result: `id` of the post, usable as `parent`; `delivery: queued` means the other
             )
             .await?;
         if here && out.get("success") == Some(&json!(true)) && out["note"].is_null() {
-            let note = self.final_message_note(ctx).await;
+            let note = final_message_note(self.port.as_ref(), ctx).await;
             out["note"] = match self.named_unreached(&said.0, said.1.as_deref(), ctx).await {
                 Some(unreached) => json!(format!("{unreached} {note}")),
                 None => json!(note),
@@ -883,33 +883,33 @@ fn acted_for_now() -> Option<String> {
     ACTED_FOR.try_with(Clone::clone).ok().flatten()
 }
 
-impl ChannelSendTool {
-    /// What becomes of the final message of a turn that just posted in the
-    /// conversation it is in.
-    async fn final_message_note(&self, ctx: &peko_tools_core::ToolContext) -> &'static str {
-        let stamp = ctx.acting_for();
-        let channel = stamp
-            .compartment
-            .channel()
-            .and_then(peko_channel::ChannelId::parse);
-        let own = match (channel, ctx.principal_id.clone()) {
-            (Some(channel), Some(id)) => super::suggest::is_conversation_session(
-                self.port.as_ref(),
-                &channel,
-                &PrincipalId(id),
-                ctx,
-            )
-            .await
-            .unwrap_or(true),
-            _ => false,
-        };
-        match (own, ctx.final_text_unposted) {
-            (false, _) => FINAL_REPORTED_NOTE,
-            (true, true) => FINAL_UNPOSTED_NOTE,
-            (true, false) => FINAL_POSTED_NOTE,
+/// What becomes of the final message of a turn that just posted in the
+/// conversation it is in.
+pub(super) async fn final_message_note(
+    port: &dyn ChannelPort,
+    ctx: &peko_tools_core::ToolContext,
+) -> &'static str {
+    let stamp = ctx.acting_for();
+    let channel = stamp
+        .compartment
+        .channel()
+        .and_then(peko_channel::ChannelId::parse);
+    let own = match (channel, ctx.principal_id.clone()) {
+        (Some(channel), Some(id)) => {
+            super::suggest::is_conversation_session(port, &channel, &PrincipalId(id), ctx)
+                .await
+                .unwrap_or(true)
         }
+        _ => false,
+    };
+    match (own, ctx.final_text_unposted) {
+        (false, _) => FINAL_REPORTED_NOTE,
+        (true, true) => FINAL_UNPOSTED_NOTE,
+        (true, false) => FINAL_POSTED_NOTE,
     }
+}
 
+impl ChannelSendTool {
     /// What a post in the turn's own group says when it speaks to pekos
     /// there that it does not reach (ADR-128 D1): "Mio, could you ...?" wakes no
     /// one, and the model took it for asked.

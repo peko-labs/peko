@@ -77,6 +77,10 @@ Up to 8 files per call, each up to 20 MB — or, when someone in the conversatio
                 "text": {
                     "type": "string",
                     "description": "Optional caption posted with the files."
+                },
+                "as_is": {
+                    "type": "boolean",
+                    "description": "Send a workbook even though its formulas show 0 in a phone preview."
                 }
             },
             "required": ["paths"]
@@ -148,6 +152,9 @@ Up to 8 files per call, each up to 20 MB — or, when someone in the conversatio
             .iter()
             .map(|raw| resolve(raw, &workspace).display().to_string())
             .collect();
+        if !params["as_is"].as_bool().unwrap_or(false) {
+            refuse_unsaved_totals(&paths).await?;
+        }
         if remote {
             attachments::validate(&paths, attachments::Limits::REMOTE)
                 .await
@@ -201,21 +208,49 @@ Up to 8 files per call, each up to 20 MB — or, when someone in the conversatio
             "channel": channel.as_str(),
             "id": id,
             "attachments": sent,
+            "note": super::channel_send::final_message_note(self.port.as_ref(), ctx).await,
         }))
     }
+}
+
+async fn sheet_preview(path: &Path) -> Option<crate::common::sheet::Preview> {
+    if !path
+        .extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("xlsx"))
+    {
+        return None;
+    }
+    let path = path.to_path_buf();
+    tokio::task::spawn_blocking(move || crate::common::sheet::preview(&path))
+        .await
+        .ok()?
+}
+
+/// A workbook whose totals would read 0 on the person's phone is not sent.
+/// Told of it after sending, a peko left it so or sent a second file.
+async fn refuse_unsaved_totals(paths: &[String]) -> anyhow::Result<()> {
+    for path in paths {
+        let Some(sheet) = sheet_preview(Path::new(path)).await else {
+            continue;
+        };
+        anyhow::ensure!(
+            sheet.unsaved == 0,
+            "Attach: nothing was sent. {} formulas in {path} have no saved value, so a phone \
+             preview shows 0 for them until Excel opens the file. Write it with Python's \
+             XlsxWriter, which saves the value too: `write_formula(cell, formula, format, \
+             value)`. To send it as it is, pass `as_is: true`. A phone would show:\n{}",
+            sheet.unsaved,
+            sheet.rows
+        );
+    }
+    Ok(())
 }
 
 /// How the PDF or workbook at `path` begins for whoever opens it; `None` for
 /// any other file.
 async fn opening(path: &Path) -> Option<String> {
-    if path
-        .extension()
-        .is_some_and(|e| e.eq_ignore_ascii_case("xlsx"))
-    {
-        let path = path.to_path_buf();
-        return tokio::task::spawn_blocking(move || crate::common::sheet::preview(&path))
-            .await
-            .ok()?;
+    if let Some(sheet) = sheet_preview(path).await {
+        return Some(sheet.rows);
     }
     pdf_opening(path).await
 }
@@ -266,7 +301,7 @@ mod tests {
         let pdf = crate::common::pdf::sample(&["奈良 日帰りプラン"]);
         std::fs::write(h.workspace().join("plan.pdf"), pdf).unwrap();
         h.write("plan.md", "# Nara");
-        let sheet = crate::common::sheet::sample("<row><c><f>1+1</f></c></row>", "");
+        let sheet = crate::common::sheet::sample("<row><c><f>1+1</f><v>2</v></c></row>", "");
         std::fs::write(h.workspace().join("costs.xlsx"), sheet).unwrap();
         let value = h
             .call_as(
@@ -281,7 +316,35 @@ mod tests {
         assert!(reads_as.contains("奈良 日帰りプラン"), "{reads_as}");
         assert!(sent[1].get("reads_as").is_none(), "{}", sent[1]);
         let reads_as = sent[2]["reads_as"].as_str().unwrap();
-        assert!(reads_as.starts_with("0 (=1+1)\n(1 formulas"), "{reads_as}");
+        assert_eq!(reads_as, "2 (=1+1)");
+        assert!(value["note"].is_string(), "{value}");
+    }
+
+    /// A workbook whose totals would read 0 on a phone goes back to the peko
+    /// first, and goes out when it says so.
+    #[tokio::test]
+    async fn a_workbook_without_saved_totals_is_not_sent_unless_asked() {
+        let h = ToolHarness::new().await;
+        let channel = h.channel(PRINCIPAL, "chat").await;
+        let sheet = crate::common::sheet::sample("<row><c><f>1+1</f></c></row>", "");
+        std::fs::write(h.workspace().join("costs.xlsx"), sheet).unwrap();
+        let run = in_conversation(channel.as_str(), Trust::Owner);
+        let error = h
+            .call_as(&run, "Attach", json!({"paths": ["costs.xlsx"]}))
+            .await
+            .err("nothing was sent");
+        assert!(
+            error.contains("nothing was sent") && error.ends_with("\n0 (=1+1)"),
+            "{error}"
+        );
+        assert!(!h.workspace().join("attachments").exists());
+        h.call_as(
+            &run,
+            "Attach",
+            json!({"paths": ["costs.xlsx"], "as_is": true}),
+        )
+        .await
+        .ok();
     }
 
     /// The files are copied into the workspace and posted on the run's

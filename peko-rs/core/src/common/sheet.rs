@@ -15,9 +15,17 @@ const ROWS: usize = 25;
 /// Characters shown.
 const SHOWN: usize = 700;
 
-/// The first rows of the first sheet as a preview shows them, and what is
-/// wrong with its formulas; `None` when `path` is no `.xlsx` workbook.
-pub(crate) fn preview(path: &Path) -> Option<String> {
+/// The first sheet of a workbook, as a preview shows it.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct Preview {
+    /// Its first rows, with the formulas.
+    pub rows: String,
+    /// How many formulas have no saved value and show 0.
+    pub unsaved: usize,
+}
+
+/// `None` when `path` is no `.xlsx` workbook.
+pub(crate) fn preview(path: &Path) -> Option<Preview> {
     let mut zip = zip::ZipArchive::new(std::fs::File::open(path).ok()?).ok()?;
     let mut part = |name: &str| {
         let mut xml = String::new();
@@ -60,15 +68,10 @@ pub(crate) fn preview(path: &Path) -> Option<String> {
             rows.push(cells.join(" | "));
         }
     }
-    let mut shown: String = rows.join("\n").chars().take(SHOWN).collect();
-    if unsaved > 0 {
-        shown.push_str(&format!(
-            "\n({unsaved} formulas have no saved value, so a phone preview shows 0 there until \
-             Excel opens the file. Write it with XlsxWriter, which takes the value too: \
-             write_formula(cell, formula, format, value).)"
-        ));
-    }
-    Some(shown)
+    Some(Preview {
+        rows: rows.join("\n").chars().take(SHOWN).collect(),
+        unsaved,
+    })
 }
 
 /// The attributes and content of each `<name>` element in `xml`, in order.
@@ -131,7 +134,7 @@ pub(crate) fn sample(rows: &str, strings: &str) -> Vec<u8> {
 mod tests {
     use super::*;
 
-    fn of(rows: &str, strings: &str) -> Option<String> {
+    fn of(rows: &str, strings: &str) -> Option<Preview> {
         let file = tempfile::NamedTempFile::new().unwrap();
         std::fs::write(file.path(), sample(rows, strings)).unwrap();
         preview(file.path())
@@ -146,18 +149,15 @@ mod tests {
             "<si><t>Food</t></si><si><r><t>Rent &amp; </t></r><r><t>家賃</t></r></si>",
         )
         .unwrap();
-        assert!(
-            shown.starts_with(
-                "Rent & 家賃 |  | 85000\nTotal | 0 (=SUM(C1:C1))\n2 (=IF(C1<1,\"a\",2))\n(1 formulas"
-            ),
-            "{shown}"
+        assert_eq!(
+            shown.rows,
+            "Rent & 家賃 |  | 85000\nTotal | 0 (=SUM(C1:C1))\n2 (=IF(C1<1,\"a\",2))"
         );
+        assert_eq!(shown.unsaved, 1);
     }
 
     #[test]
-    fn a_sheet_with_saved_values_has_no_warning_and_other_files_no_preview() {
-        let shown = of(r#"<row><c><f>1+1</f><v>2</v></c></row>"#, "").unwrap();
-        assert_eq!(shown, "2 (=1+1)");
+    fn another_file_has_no_preview() {
         let file = tempfile::NamedTempFile::new().unwrap();
         std::fs::write(file.path(), "PK not a zip").unwrap();
         assert_eq!(preview(file.path()), None);
