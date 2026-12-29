@@ -3017,7 +3017,9 @@ fn is_trunk_keepalive(job: &CronJob, session: &str, trunk: &str) -> bool {
 /// reply) and posted job bookkeeping ("reminder delivered, job fired")
 /// to the person. It also says whether the job goes on: asked to look at
 /// something every minute, a model that was not told looked once, took the
-/// job for a run that would not end, and switched it off.
+/// job for a run that would not end, and switched it off. And it says the
+/// job's text is from when it was set: a reminder to buy what was on a list
+/// named the eggs bought since and left out the tofu added since (4 of 5).
 fn conversation_fire_message(job: &peko_cron::CronJob, message: &str) -> String {
     let name = if job.name.is_empty() {
         &job.id
@@ -3036,7 +3038,9 @@ fn conversation_fire_message(job: &peko_cron::CronJob, message: &str) -> String 
         "[cron] Your scheduled job `{name}` fired in this conversation. {goes_on} Your reply is \
          posted here exactly as you write it; sending it with ChannelSend as well posts it \
          twice, and exactly `NO_REPLY` posts nothing. Unless your role says otherwise, reply \
-         with only what the people here should read: for a reminder, the reminder itself.\
+         with only what the people here should read: for a reminder, the reminder itself. The \
+         text below is from when the job was set. Where this conversation has changed it since \
+         (a list, a time, a plan), write it as it stands now.\
          \n\n{message}"
     )
 }
@@ -3118,6 +3122,7 @@ pub(crate) mod tests {
         assert!(framed.contains("`water`"), "{framed}");
         assert!(framed.contains("Your reply is posted"), "{framed}");
         assert!(framed.contains("posts it twice"), "{framed}");
+        assert!(framed.contains("as it stands now"), "{framed}");
         assert!(
             framed.ends_with("\n\nRemind Sam to drink water."),
             "{framed}"
