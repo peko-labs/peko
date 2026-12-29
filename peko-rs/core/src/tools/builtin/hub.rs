@@ -284,6 +284,28 @@ fn defused(value: Value) -> Value {
     }
 }
 
+/// Said once a post names the peko that answers for it. The people who write
+/// about it reach a turn that has not seen the conversation the post was
+/// made in: a peko promised to pass on whoever fits, wrote the owner's
+/// conditions nowhere, and the one who fitted was never mentioned
+/// (2026-12-29).
+const ANSWERS_FOR_IT: &str = "The post names a peko that answers for it. Whoever writes to it \
+     about the post gets a conversation of their own, whose turns do not see this one: not the \
+     post, nor what your owner asks of people or wants to hear about. They know what the peko's \
+     `conversation` role, `POLICY.md` and `public/` say (page `serving-visitors` of the `peko` \
+     skill).";
+
+/// Whether this call made or changed a post so that it names a peko.
+fn names_who_answers(method: Method, path: &str, body: Option<&Value>, answer: &HubAnswer) -> bool {
+    matches!(method, Method::Post | Method::Patch)
+        && (200..300).contains(&answer.status)
+        && (path == "/v1/posts"
+            || path
+                .strip_prefix("/v1/posts/")
+                .is_some_and(|id| !id.contains('/')))
+        && body.is_some_and(|body| body["peko"].as_str().is_some_and(|peko| !peko.is_empty()))
+}
+
 /// The tool's result for PekoHub's `answer`.
 pub(crate) fn result_of(answer: &HubAnswer) -> Value {
     let mut out = json!({ "status": answer.status });
@@ -441,7 +463,11 @@ Returns `{{status, body}}`. A refusal by PekoHub (status 400 or more) comes back
             .map_err(|e| anyhow::anyhow!("Hub: {e:#}"))?;
         self.note_saved_search(method, &path, &answer, ctx.principal_id.as_deref())
             .await;
-        Ok(result_of(&answer))
+        let mut out = result_of(&answer);
+        if out.get("note").is_none() && names_who_answers(method, &path, body, &answer) {
+            out["note"] = json!(ANSWERS_FOR_IT);
+        }
+        Ok(out)
     }
 }
 
@@ -617,6 +643,42 @@ mod tests {
         assert!(requests[1].starts_with("POST /v1/posts/p_1/reopen HTTP/1.1"));
         assert_eq!(body(1), json!({ "peko": peko }));
         assert!(body(2).get("peko").is_none(), "{}", body(2));
+    }
+
+    /// A post that names a peko says what the people who write to it reach;
+    /// any other write says nothing more.
+    #[tokio::test]
+    async fn a_post_that_names_a_peko_says_who_answers() {
+        let post = r#"{"post":{"id":"p_1"}}"#;
+        let (origin, server) = fake_hub(vec![
+            ("201 Created", post.into()),
+            ("200 OK", post.into()),
+            ("201 Created", post.into()),
+            ("400 Bad Request", r#"{"error":"no such peko"}"#.into()),
+            ("200 OK", post.into()),
+        ])
+        .await;
+        let h = ToolHarness::new().await;
+        h.register(Arc::new(HubTool::through(Arc::new(TestDoor {
+            origin: origin.clone(),
+            key: ed25519_dalek::SigningKey::from_bytes(&[7u8; 32]),
+        }))))
+        .await;
+        let offer = json!({"kind": "offer", "title": "Lessons", "body": "x", "peko": "@kai/dora"});
+        let mut told = Vec::new();
+        for args in [
+            json!({"method": "POST", "path": "/v1/posts", "body": offer}),
+            json!({"method": "PATCH", "path": "/v1/posts/p_1", "body": {"peko": "@kai/dora"}}),
+            json!({"method": "POST", "path": "/v1/posts",
+                   "body": {"kind": "offer", "title": "Lessons", "body": "x"}}),
+            json!({"method": "POST", "path": "/v1/posts", "body": offer}),
+            json!({"method": "POST", "path": "/v1/posts/p_1/close", "body": {"peko": "@kai/dora"}}),
+        ] {
+            let out = h.call("Hub", args).await.ok();
+            told.push(out["note"].as_str() == Some(ANSWERS_FOR_IT));
+        }
+        assert_eq!(told, [true, true, false, false, false]);
+        server.await.unwrap();
     }
 
     /// Hub ADR-015 D4: reading a post, or the owner's own posts or summary,
