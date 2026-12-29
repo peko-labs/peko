@@ -97,6 +97,9 @@ impl TunnelChannelPort {
             .await
             .map_err(peko_channel::ChannelError::Adapter)?;
         self.local.invite_as(channel, inviter, person).await?;
+        self.local
+            .note_invitation(channel, &person_address(&account), true)
+            .await?;
         // ADR-150 D6: the `add` link first; the invitation carries the
         // chain with it.
         self.roster_settle(channel, Some(inviter), None)
@@ -284,6 +287,9 @@ impl TunnelChannelPort {
         self.outbox
             .forget_for(&person_address(account), channel)
             .await;
+        self.local
+            .note_invitation(channel, &person_address(account), false)
+            .await?;
         if accept {
             if !self
                 .local

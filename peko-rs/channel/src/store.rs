@@ -722,6 +722,11 @@ pub struct MembersJson {
     /// as `vec![]` without a migration pass.
     #[serde(default)]
     pub remote_members: Vec<RemoteMember>,
+    /// People invited from this computer who have not answered
+    /// (ADR-092 D2), by canonical address. They are in `members` from
+    /// the invitation on; this only says so to the owner.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub invited: Vec<String>,
 }
 
 impl MembersJson {
@@ -1222,6 +1227,7 @@ impl ChannelStore {
         MembersJson {
             members: vec![member_row(human), member_row(peer)],
             remote_members: Vec::new(),
+            ..Default::default()
         }
         .save(&dir)
         .await?;
@@ -2149,6 +2155,7 @@ impl ChannelStore {
         MembersJson {
             members: vec![me],
             remote_members: routes(),
+            ..Default::default()
         }
         .save(&chan_dir)
         .await?;
@@ -4584,6 +4591,37 @@ impl ChannelStore {
         Ok(())
     }
 
+    /// The people invited to `channel` from this computer who have not
+    /// answered yet.
+    pub async fn unanswered_invitations(&self, channel: &ChannelId) -> Result<Vec<String>> {
+        let tier = self.resolve_tier(channel).await?;
+        let chan_dir = self.channel_dir_for_tier(tier, channel);
+        Ok(MembersJson::load(&chan_dir).await?.invited)
+    }
+
+    /// Note that `person` (a canonical address) was invited to `channel`
+    /// from this computer, or, with `waiting` false, that they answered.
+    pub async fn note_invitation(
+        &self,
+        channel: &ChannelId,
+        person: &str,
+        waiting: bool,
+    ) -> Result<()> {
+        let tier = self.resolve_tier(channel).await?;
+        let chan_dir = self.channel_dir_for_tier(tier, channel);
+        let _guard = self.lock_members(&chan_dir).await?;
+        let mut members = MembersJson::load(&chan_dir).await?;
+        if members.invited.iter().any(|p| p == person) == waiting {
+            return Ok(());
+        }
+        if waiting {
+            members.invited.push(person.to_string());
+        } else {
+            members.invited.retain(|p| p != person);
+        }
+        members.save(&chan_dir).await
+    }
+
     /// A remote principal is one member even when its host changes
     /// (ADR-081 D7): its rows in `channel` now point at `runtime`. Returns
     /// the runtimes it was routed to before, so pending envelopes can
@@ -4791,6 +4829,7 @@ impl ChannelStore {
         let members = MembersJson {
             members: vec![member_row(&ActorRef::from(self_principal))],
             remote_members,
+            ..Default::default()
         };
         members.save(&chan_dir).await?;
 
@@ -5891,6 +5930,7 @@ impl ChannelPort for ChannelStore {
         let members = MembersJson {
             members: vec![member_row(creator)],
             remote_members: Vec::new(),
+            ..Default::default()
         };
         members.save(&chan_dir).await?;
 
@@ -6659,6 +6699,7 @@ mod tests {
         let m = MembersJson {
             members: vec!["prin_alice".into()],
             remote_members: vec![fake_remote("did:key:zRuntimeB", "prin_bob")],
+            ..Default::default()
         };
         let bytes = serde_json::to_vec(&m).unwrap();
         let parsed: MembersJson = serde_json::from_slice(&bytes).unwrap();
@@ -7644,6 +7685,7 @@ mod tests {
         let legacy = MembersJson {
             members: vec!["prin_alice".to_string(), "prin_bob".to_string()],
             remote_members: Vec::new(),
+            ..Default::default()
         };
         legacy.save(&chan_dir).await.unwrap();
 
@@ -7678,6 +7720,7 @@ mod tests {
         let mixed = MembersJson {
             members: vec!["principal:prin_carol".to_string()],
             remote_members: Vec::new(),
+            ..Default::default()
         };
         mixed.save(&chan_dir).await.unwrap();
         store

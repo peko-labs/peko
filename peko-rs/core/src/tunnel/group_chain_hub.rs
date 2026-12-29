@@ -918,6 +918,8 @@ impl TunnelChannelPort {
                 .map_err(|e| anyhow::anyhow!(e))?;
         }
         if peko.is_none() {
+            // They asked to join: an invitation from before is answered.
+            self.local.note_invitation(channel, joiner, false).await?;
             // Their computer is told with the chain, as an invitation
             // they already said yes to: it checks the chain itself.
             if !self
