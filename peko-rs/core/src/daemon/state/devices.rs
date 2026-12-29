@@ -13,6 +13,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use chrono::{DateTime, Utc};
 use peko_auth::caller::CallerContext;
 use peko_channel::{ChannelEvent, ChannelId, ChannelPort as _, ConversationKind, StoreSignal};
 use peko_subject::ActorRef;
@@ -576,6 +577,54 @@ impl AppState {
         out
     }
 
+    /// The conversations where a peko could not answer, as a phone says it
+    /// under the last message: what went wrong last (ADR-089 D5), and when a
+    /// waiting run tries again. The provider's words stay on this computer.
+    async fn failures(&self) -> HashMap<String, Value> {
+        let mut out: HashMap<String, (DateTime<Utc>, Value)> = HashMap::new();
+        for principal in self.principal_manager.list_all().await {
+            let mut last: HashMap<String, (DateTime<Utc>, String, Option<DateTime<Utc>>)> =
+                principal
+                    .run_failures
+                    .all()
+                    .into_iter()
+                    .map(|(channel, failure)| (channel, (failure.at, failure.kind, None)))
+                    .collect();
+            for run in principal.parking.all() {
+                let Some(channel) = run.conversation else {
+                    continue;
+                };
+                let at = last.get(&channel).map_or(run.since, |(at, ..)| *at);
+                last.insert(channel, (at, run.kind, Some(run.next_attempt_at)));
+            }
+            if last.is_empty() {
+                continue;
+            }
+            let actor = ActorRef::from(&principal.id);
+            let address = self.channel_port.actor_info(&actor).await.address;
+            let name = principal.name().await;
+            for (channel, (at, kind, next)) in last {
+                // In a group, the newest of its pekos' failures.
+                if out.get(&channel).is_some_and(|(newer, _)| *newer > at) {
+                    continue;
+                }
+                let mut failure = json!({
+                    "kind": kind,
+                    "at": at.to_rfc3339(),
+                    "actor": address,
+                    "name": name,
+                });
+                if let Some(next) = next {
+                    failure["next_attempt_at"] = json!(next.to_rfc3339());
+                }
+                out.insert(channel, (at, failure));
+            }
+        }
+        out.into_iter()
+            .map(|(channel, (_, failure))| (channel, failure))
+            .collect()
+    }
+
     /// The face of a peko hosted here, as a phone draws it (`garden:fern`).
     async fn hosted_avatar(&self, info: &peko_channel::ActorInfo) -> Option<String> {
         if info.kind != "principal" {
@@ -590,6 +639,7 @@ impl AppState {
     async fn verb_conversations(&self) -> Result<Value, String> {
         let store = self.store();
         let working = self.working_channels().await;
+        let failures = self.failures().await;
         let own = me();
         let account = store.actor_info(&own).await.hub_id;
         // ADR-095 D6: the person's DMs with other people, and whether the
@@ -652,6 +702,7 @@ impl AppState {
                 "unread": read.unread,
                 "read": read.mark,
                 "working": working.contains(channel.as_str()),
+                "failure": failures.get(channel.as_str()),
             });
             if let Some(waiting) = person_dms.get(channel.as_str()) {
                 row["waiting"] = json!(waiting);
@@ -2696,6 +2747,7 @@ impl AppState {
     async fn poll_for_devices(
         &self,
         working: &mut HashSet<String>,
+        failing: &mut HashMap<String, Value>,
         pending: &mut Option<HashMap<String, Value>>,
         requests: &mut Option<HashSet<String>>,
         invitations: &mut Option<HashSet<String>>,
@@ -2756,20 +2808,33 @@ impl AppState {
 
         if !self.devices.gate.has_watchers() {
             working.clear();
+            failing.clear();
             return;
         }
         let now = self.working_channels().await;
-        for channel in now.symmetric_difference(working) {
+        let failures = self.failures().await;
+        let changed: HashSet<&String> = now
+            .symmetric_difference(working)
+            .chain(
+                failures
+                    .keys()
+                    .chain(failing.keys())
+                    .filter(|channel| failures.get(*channel) != failing.get(*channel)),
+            )
+            .collect();
+        for channel in changed {
             if self.person_channel(channel).await.is_ok() {
                 self.emit_device_event(json!({
                     "kind": "run",
                     "channel": channel,
                     "working": now.contains(channel),
+                    "failure": failures.get(channel),
                 }))
                 .await;
             }
         }
         *working = now;
+        *failing = failures;
     }
 
     /// Message requests have no signal either (ADR-095 D6). A new one is
@@ -2946,6 +3011,7 @@ impl AppState {
             let mut tick = tokio::time::interval(POLL);
             tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
             let mut working = HashSet::new();
+            let mut failing = HashMap::new();
             let mut pending = None;
             let mut requests = None;
             let mut invitations = None;
@@ -2974,6 +3040,7 @@ impl AppState {
                         state
                             .poll_for_devices(
                                 &mut working,
+                                &mut failing,
                                 &mut pending,
                                 &mut requests,
                                 &mut invitations,
@@ -4955,6 +5022,77 @@ mod tests {
         // ADR-112: the code this computer holds for it, as the desktop shows.
         let digits = card["code"].as_str().unwrap().replace(' ', "");
         assert_eq!(digits.len(), 30, "{card}");
+    }
+
+    /// A peko that cannot answer: its conversation says what is wrong and
+    /// when it tries again, a watching phone is told when that starts and
+    /// ends, and the provider's own words stay here.
+    #[tokio::test]
+    async fn a_phone_is_told_when_a_peko_cannot_answer() {
+        use crate::common::disruption::{Disrupted, PROVIDER_QUOTA};
+        use crate::principal::run_failure::RunFailure;
+        fn runs(rig: &Rig, sent: &[TunnelMessage]) -> Vec<Value> {
+            sent.iter()
+                .filter_map(|m| match m {
+                    TunnelMessage::TunnelDeviceEvent { signature, .. } => Some(
+                        TestDevice::read::<DeviceEventPayload>(&rig.runtime, signature)
+                            .unwrap()
+                            .event,
+                    ),
+                    _ => None,
+                })
+                .filter(|event| event["kind"] == "run")
+                .collect()
+        }
+        let mut rig = Rig::new().await;
+        let (group, _) = rig.group().await;
+        let peko = hosted_peko(&rig, "mochi").await;
+        let listed = rig.ask("conversations", json!({})).await.unwrap();
+        assert_eq!(listed["conversations"][0]["failure"], Value::Null);
+        rig.ask("watch", json!({})).await.unwrap();
+
+        let error = anyhow::anyhow!("HTTP error 429: insufficient_quota for acct-7");
+        peko.run_failures
+            .record(group.as_str(), RunFailure::new(&error));
+        let run = peko.parking.park(
+            "s1",
+            Some(group.as_str().to_string()),
+            "luna",
+            Disrupted {
+                kind: PROVIDER_QUOTA,
+                message: error.to_string(),
+                resets_at: None,
+            },
+            Utc::now(),
+        );
+        let listed = rig.ask("conversations", json!({})).await.unwrap();
+        let row = listed["conversations"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| row["channel"] == group.as_str())
+            .unwrap();
+        let failure = &row["failure"];
+        assert_eq!(failure["kind"], "provider_quota", "{row}");
+        assert_eq!(failure["name"], "mochi");
+        assert_eq!(
+            failure["next_attempt_at"],
+            run.next_attempt_at.to_rfc3339().as_str()
+        );
+        assert!(!row.to_string().contains("acct-7"), "{row}");
+        let sent = rig.sent_within(POLL * 6).await;
+        let told = runs(&rig, &sent);
+        assert_eq!(told.len(), 1, "told once: {told:?}");
+        assert_eq!(&told[0]["failure"], failure);
+
+        // A run went through.
+        peko.run_failures.clear(group.as_str());
+        peko.parking.unpark("s1");
+        let sent = rig.sent_within(POLL * 6).await;
+        let told = runs(&rig, &sent);
+        assert_eq!(told.len(), 1, "{told:?}");
+        assert_eq!(told[0]["failure"], Value::Null);
+        assert_eq!(told[0]["working"], false);
     }
 
     /// A new message request is told to a watching phone and notified by

@@ -64,6 +64,12 @@ impl RunFailures {
             .remove(session_id);
     }
 
+    /// Every conversation's last failure, by [`conversation_key`].
+    #[must_use]
+    pub fn all(&self) -> HashMap<String, RunFailure> {
+        self.0.lock().expect("run failures lock poisoned").clone()
+    }
+
     #[must_use]
     pub fn get(&self, session_id: &str) -> Option<RunFailure> {
         self.0
