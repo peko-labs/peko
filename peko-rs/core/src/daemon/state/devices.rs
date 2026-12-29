@@ -3870,8 +3870,8 @@ mod tests {
         let told = |text: &str, files: &[peko_protocol::channel::Attachment]| {
             said(text.to_string(), files)
         };
-        assert_eq!(told("Look!", &[cat.clone()]), "Look!");
-        assert_eq!(told(" ", &[doc.clone()]), "a.pdf");
+        assert_eq!(told("Look!", std::slice::from_ref(&cat)), "Look!");
+        assert_eq!(told(" ", std::slice::from_ref(&doc)), "a.pdf");
         assert_eq!(told("", &[cat.clone(), cat.clone()]), "2 photos");
         assert_eq!(told("", &[cat, doc]), "2 files");
         assert_eq!(told("", &[]), "");
