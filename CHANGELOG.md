@@ -24,6 +24,9 @@ All notable changes to Peko.
   of your pekos answers. Before, a phone could only create, rename and hand over
   a group and add your own pekos, and an invitation never showed on it. This
   needs an app version that has these controls.
+- **You can block someone from your phone after accepting them**, and see
+  whom you blocked and take it back. Before, the phone could only block, and only
+  on a message request. This needs the next version of the phone app.
 - **You can say what you are called from your phone.** Someone whose peko runs on
   a server had no other place to: signed up by email, they stayed
   "user-a57b69" to their peko. This needs the next version of the phone app.
