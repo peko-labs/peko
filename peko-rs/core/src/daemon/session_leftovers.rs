@@ -484,6 +484,7 @@ mod tests {
                     &[],
                     None,
                     None,
+                    None,
                     stoppable
                         .as_ref()
                         .map(|s| s as &crate::principal::manager::RunRegistrar),

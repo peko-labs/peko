@@ -181,7 +181,9 @@ pub trait TunnelHost: Send + Sync {
     /// ADR-097 D2: `model` is the model the post asks for; the turn uses
     /// it only when it acts for the peko's owner and the model is enabled
     /// here. ADR-126 D7: a reply starts a turn too; `reply_to` is the post
-    /// it answers, which the turn quotes.
+    /// it answers, which the turn quotes. ADR-155 D3: `about` is the block
+    /// this computer wrote for what its own person pointed at; nothing that
+    /// arrives over the tunnel sets it.
     async fn human_dm_post(
         &self,
         channel: peko_protocol::channel::ChannelId,
@@ -190,6 +192,7 @@ pub trait TunnelHost: Send + Sync {
         attachments: Vec<peko_protocol::channel::Attachment>,
         model: Option<String>,
         reply_to: Option<String>,
+        about: Option<String>,
     );
 
     /// ADR-108: a phone's message that PekoHub relayed

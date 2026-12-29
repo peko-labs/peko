@@ -12,6 +12,10 @@ All notable changes to Peko.
   message shows the new text and is marked "Edited"; an edit sends no
   notification. The phone app shows this from its next version; until then, and
   on computers with an older Peko, the new text may arrive as one more line.
+- **Your phone can show what your pekos keep beside a chat**: their notes on
+  messages, and which peko sits in, which it can also switch on or off. You can
+  ask your peko about a chat or a message from there too. This needs a version of
+  the phone app that has these controls.
 - **Ask your peko about a photo or a file in one of your chats.** Point it at the
   message in Peko Chat and it can open what the message carries. Before, it only
   saw the words. Files in your chats with people stay closed to it otherwise.

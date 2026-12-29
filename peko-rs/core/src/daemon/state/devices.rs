@@ -32,6 +32,8 @@ use crate::tunnel::TunnelMessage;
 const MAX_POST_CHARS: usize = 32_000;
 /// Most posts one `read` returns.
 const MAX_READ: usize = 100;
+/// Most notes one `notes` answer carries (ADR-155 D1).
+const MAX_NOTES: usize = 200;
 /// ADR-108 D8: the most of a file a phone is given at once.
 const FILE_CHUNK_BYTES: usize = 256 * 1024;
 /// The most of a file a phone sends at once: signed and encoded, it
@@ -175,6 +177,20 @@ fn said(text: String, attachments: &[peko_protocol::channel::Attachment]) -> Str
         (1, false) => first.name.clone(),
         (n, true) => format!("{n} photos"),
         (n, false) => format!("{n} files"),
+    }
+}
+
+/// Who sits in on a conversation, as a phone reads it (ADR-155 D4).
+fn sit_in_row(answer: ResponsePacket) -> Result<Value, String> {
+    match answer {
+        ResponsePacket::ChannelSitInResult {
+            peko, on, brief, ..
+        } => Ok(json!({
+            "on": on,
+            "peko": peko.map(|p| json!({ "id": p.local_id, "name": p.name })),
+            "brief": brief,
+        })),
+        _ => Err("unexpected answer".into()),
     }
 }
 
@@ -330,6 +346,9 @@ impl AppState {
             "read" => self.verb_read(args).await,
             "post" => self.verb_post(device, args).await,
             "react" => self.verb_react(args).await,
+            "notes" => self.verb_notes(args).await,
+            "note" => self.verb_note(args).await,
+            "sit_in" => self.verb_sit_in(args).await,
             "file" => self.verb_file(args).await,
             "upload" => self.verb_upload(device, args).await,
             "mark_read" => {
@@ -704,6 +723,10 @@ impl AppState {
                 "working": working.contains(channel.as_str()),
                 "failure": failures.get(channel.as_str()),
             });
+            // ADR-155 D4: a chat a peko reads shows it wherever it is listed.
+            if let Ok(Some(sitting)) = store.sit_in(&channel).await {
+                row["sit_in"] = json!(sitting.on.as_str());
+            }
             if let Some(waiting) = person_dms.get(channel.as_str()) {
                 row["waiting"] = json!(waiting);
             }
@@ -1589,6 +1612,123 @@ impl AppState {
         Ok(json!({ "channel": channel.as_str(), "to": to, "reactions": reactions.on(to) }))
     }
 
+    /// ADR-155 D1, D4: what this computer keeps beside `channel` for its
+    /// person: the notes on its messages (all, or those on the posts `on`
+    /// names; the newest [`MAX_NOTES`]), which peko sits in, and which of
+    /// the person's pekos could.
+    async fn verb_notes(&self, args: &Value) -> Result<Value, String> {
+        let channel = self.person_channel(arg_str(args, "channel")?).await?;
+        let all = self
+            .channel_port
+            .annotations(&channel)
+            .await
+            .map_err(|e| e.to_string())?;
+        let on: Option<HashSet<&str>> = args
+            .get("on")
+            .and_then(Value::as_array)
+            .map(|ids| ids.iter().filter_map(Value::as_str).collect());
+        let mut notes: Vec<_> = all
+            .annotations
+            .into_iter()
+            .filter(|note| on.as_ref().is_none_or(|on| on.contains(note.on.as_str())))
+            .collect();
+        let extra = notes.len().saturating_sub(MAX_NOTES);
+        notes.drain(..extra);
+        let mut pekos = Vec::new();
+        for (name, principal) in self.owned_pekos().await {
+            pekos.push(json!({ "id": principal.id.0, "name": name }));
+        }
+        let sit_in = self
+            .as_local_user(RequestPacket::ChannelSitIn {
+                request_id: 1,
+                channel_id: channel.as_str().into(),
+            })
+            .await?;
+        Ok(json!({
+            "channel": channel.as_str(),
+            "rev": all.rev,
+            "notes": notes,
+            "sit_in": sit_in_row(sit_in)?,
+            "pekos": pekos,
+        }))
+    }
+
+    /// ADR-155 D1: the person writes a note on a message (`on`, `text`),
+    /// or removes one (`remove`: its `id`).
+    async fn verb_note(&self, args: &Value) -> Result<Value, String> {
+        let channel = self.person_channel(arg_str(args, "channel")?).await?;
+        let given = |key: &str| args.get(key).and_then(Value::as_str).map(str::to_string);
+        let remove = given("remove");
+        match self
+            .as_local_user(RequestPacket::ChannelAnnotate {
+                request_id: 1,
+                channel_id: channel.as_str().into(),
+                on: given("on").filter(|_| remove.is_none()),
+                label: None,
+                text: given("text").filter(|_| remove.is_none()),
+                remove: remove.is_some(),
+                id: remove,
+            })
+            .await?
+        {
+            ResponsePacket::ChannelAnnotated {
+                rev, annotation, ..
+            } => Ok(json!({ "channel": channel.as_str(), "rev": rev, "note": annotation })),
+            _ => Err("unexpected answer".into()),
+        }
+    }
+
+    /// ADR-155 D4: the person has one of their pekos sit in on `channel`,
+    /// changes it, or ends it (`on`: `others`, `all` or `off`).
+    async fn verb_sit_in(&self, args: &Value) -> Result<Value, String> {
+        let channel = self.person_channel(arg_str(args, "channel")?).await?;
+        let given = |key: &str| args.get(key).and_then(Value::as_str).map(str::to_string);
+        let set = self
+            .as_local_user(RequestPacket::ChannelSitInSet {
+                request_id: 1,
+                channel_id: channel.as_str().into(),
+                principal: given("peko"),
+                on: arg_str(args, "on")?.into(),
+                brief: given("brief"),
+            })
+            .await?;
+        Ok(json!({ "channel": channel.as_str(), "sit_in": sit_in_row(set)? }))
+    }
+
+    /// ADR-155 D3: what a post to one's own peko is about, as the turn
+    /// reads it. Refused before anything is posted.
+    async fn about_from_phone(
+        &self,
+        channel: &ChannelId,
+        about: &peko_protocol::channel::About,
+    ) -> Result<String, String> {
+        let owned = self.owned_pekos().await;
+        let mut own = None;
+        for id in self.human_dm_recipients(channel).await {
+            if let Some(peko) = self.principal_manager.get(id).await {
+                if owned.iter().any(|(_, mine)| mine.id == peko.id) {
+                    own = Some(peko);
+                }
+            }
+        }
+        let Some(peko) = own else {
+            return Err(
+                "[bad_request] only your own peko on this computer can be pointed at another \
+                 conversation"
+                    .into(),
+            );
+        };
+        crate::principal::owner_conversations::about_note(
+            self.channel_port.as_ref(),
+            &peko.id.0,
+            &about.channel_id,
+            about.msg_id.as_deref(),
+            Some(&peko.workspace_path),
+        )
+        .await
+        .map_err(|reason| format!("[bad_request] {reason}"))
+    }
+
     /// ADR-108 D8: one piece of a file a post in the person's
     /// conversation carries. The file is named by its post and its place
     /// on it, never by a path.
@@ -1890,6 +2030,17 @@ impl AppState {
                 )
             }
         };
+        let about = match args.get("about") {
+            None | Some(Value::Null) => None,
+            Some(value) => Some(
+                serde_json::from_value::<peko_protocol::channel::About>(value.clone())
+                    .map_err(|e| format!("[bad_request] `about`: {e}"))?,
+            ),
+        };
+        let about_note = match &about {
+            Some(about) => Some(self.about_from_phone(&channel, about).await?),
+            None => None,
+        };
         let files = self.uploaded_files(device, &channel, named).await?;
         let mut msg = match args.get("reply_to").and_then(Value::as_str) {
             Some(parent) => {
@@ -1905,6 +2056,7 @@ impl AppState {
         msg.msg_id = Some(msg_id.clone());
         msg.attachments = files.clone();
         msg.answers = answers;
+        msg.about = about;
         let me = me();
         self.channel_port
             .post(&channel, &me, msg)
@@ -1930,8 +2082,16 @@ impl AppState {
                 .get("reply_to")
                 .and_then(Value::as_str)
                 .map(str::to_string);
-            self.human_dm_post(channel.clone(), me, text.to_string(), files, None, reply_to)
-                .await;
+            self.human_dm_post(
+                channel.clone(),
+                me,
+                text.to_string(),
+                files,
+                None,
+                reply_to,
+                about_note,
+            )
+            .await;
         }
         Ok(json!({ "channel": channel.as_str(), "msg_id": msg_id, "repeated": false }))
     }
@@ -2747,6 +2907,16 @@ impl AppState {
             .await;
     }
 
+    /// ADR-155: a watching phone reads a chat's notes, and who sits in,
+    /// again. What a note says is not in the event.
+    async fn on_beside_changed(&self, channel: ChannelId) {
+        if self.person_channel(channel.as_str()).await.is_err() {
+            return;
+        }
+        self.emit_device_event(json!({ "kind": "notes", "channel": channel.as_str() }))
+            .await;
+    }
+
     /// Runs and approval requests have no signal of their own: look at
     /// them, and tell phones what changed since the last look.
     async fn poll_for_devices(
@@ -3032,6 +3202,9 @@ impl AppState {
                         }
                         Ok(StoreSignal::InvitationAnswered { channel }) => {
                             state.on_invitation_answered(channel).await;
+                        }
+                        Ok(StoreSignal::BesideChanged { channel }) => {
+                            state.on_beside_changed(channel).await;
                         }
                         // Events were missed: a watching phone reads again.
                         Err(RecvError::Lagged(_)) => {
@@ -3848,6 +4021,118 @@ mod tests {
             .await
             .unwrap();
         assert!(page["events"][0].get("reactions").is_none(), "{page}");
+    }
+
+    /// ADR-155: a phone reads and writes the notes on a message, sees and
+    /// ends sitting in, and is told when they change. None of it is in the
+    /// conversation.
+    #[tokio::test]
+    async fn a_phone_reads_and_writes_what_is_kept_beside_a_chat() {
+        let mut rig = Rig::new().await;
+        let (group, peko) = rig.group().await;
+        let first = rig.peer_posts(&group, &peko, "Shall we book Lisbon?").await;
+        let second = rig.peer_posts(&group, &peko, "Or Porto?").await;
+        rig.ask("watch", json!({})).await.unwrap();
+        tokio::time::sleep(POLL * 3).await;
+        rig.sent();
+
+        let made = rig
+            .ask(
+                "note",
+                json!({ "channel": group.as_str(), "on": first, "text": "Ask Bea first" }),
+            )
+            .await
+            .unwrap();
+        let id = made["note"]["id"].as_str().unwrap().to_string();
+        let runtime = rig.runtime.clone();
+        let told = rig.sent_within(POLL * 3).await.iter().any(|m| match m {
+            TunnelMessage::TunnelDeviceEvent { signature, .. } => {
+                let event: DeviceEventPayload = TestDevice::read(&runtime, signature).unwrap();
+                event.event == json!({ "kind": "notes", "channel": group.as_str() })
+            }
+            _ => false,
+        });
+        assert!(told, "a watching phone is told, without the note's words");
+
+        let all = rig
+            .ask("notes", json!({ "channel": group.as_str() }))
+            .await
+            .unwrap();
+        assert_eq!(all["notes"][0]["text"], "Ask Bea first");
+        assert_eq!(all["notes"][0]["on"], first.as_str());
+        assert_eq!(all["sit_in"]["on"], "off");
+        let other = rig
+            .ask(
+                "notes",
+                json!({ "channel": group.as_str(), "on": [second.as_str()] }),
+            )
+            .await
+            .unwrap();
+        assert_eq!(other["notes"], json!([]));
+
+        // A note is no post.
+        let page = rig
+            .ask("read", json!({ "channel": group.as_str() }))
+            .await
+            .unwrap();
+        assert_eq!(page["events"].as_array().unwrap().len(), 2);
+        rig.ask("note", json!({ "channel": group.as_str(), "remove": id }))
+            .await
+            .unwrap();
+        let all = rig
+            .ask("notes", json!({ "channel": group.as_str() }))
+            .await
+            .unwrap();
+        assert_eq!(all["notes"], json!([]));
+
+        // A peko that is not the person's cannot sit in, and is not one to
+        // point at a chat; neither posts anything.
+        let refused = rig
+            .ask(
+                "sit_in",
+                json!({ "channel": group.as_str(), "peko": "prin_mochi", "on": "others" }),
+            )
+            .await
+            .unwrap_err();
+        assert!(refused.starts_with("[not_found]"), "{refused}");
+        let refused = rig
+            .ask(
+                "post",
+                json!({
+                    "channel": group.as_str(), "text": "what is this?", "client_msg_id": "a1",
+                    "about": { "channel_id": group.as_str(), "msg_id": first },
+                }),
+            )
+            .await
+            .unwrap_err();
+        assert!(refused.contains("only your own peko"), "{refused}");
+
+        // Sitting in shows in the list, and the phone can end it.
+        rig.app
+            .store()
+            .set_sit_in(
+                &group,
+                Some(peko_channel::SitIn {
+                    principal: "prin_ada".into(),
+                    on: Default::default(),
+                    brief: String::new(),
+                    session: None,
+                    cursor: 0,
+                    since: "2026-12-30T00:00:00Z".into(),
+                }),
+            )
+            .await
+            .unwrap();
+        let sits = |listed: &Value| listed["conversations"][0]["sit_in"].clone();
+        let listed = rig.ask("conversations", json!({})).await.unwrap();
+        assert_eq!(sits(&listed), "others");
+        let ended = rig
+            .ask("sit_in", json!({ "channel": group.as_str(), "on": "off" }))
+            .await
+            .unwrap();
+        assert_eq!(ended["sit_in"]["on"], "off");
+        let listed = rig.ask("conversations", json!({})).await.unwrap();
+        assert_eq!(sits(&listed), Value::Null);
     }
 
     /// A phone reads an edited post with its newest text and when that
