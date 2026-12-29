@@ -7,7 +7,8 @@ All notable changes to Peko.
 ### Added
 
 - **Your peko can edit a message it sent.** It can write "looking into it" and
-  later change that message to what it found, in your chat or in a group. The
+  later change that message to what it found, in your chat or in a group; when
+  background work ends, it is shown its last message there so it can. The
   message shows the new text and is marked "Edited"; an edit sends no
   notification. The phone app shows this from its next version; until then, and
   on computers with an older Peko, the new text may arrive as one more line.

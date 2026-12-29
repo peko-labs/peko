@@ -4487,6 +4487,17 @@ async fn run_principal_send(
                     break;
                 }
                 chained += 1;
+                let note = match &channel_port {
+                    Some(port) => {
+                        crate::daemon::session_leftovers::wake_note(
+                            port.as_ref(),
+                            dm_channel.clone(),
+                            &principal.id,
+                        )
+                        .await
+                    }
+                    None => crate::async_exec::executor::wake::WAKE_TURN_MARKER.to_string(),
+                };
                 run_steering_successor(
                     host,
                     sink,
@@ -4496,7 +4507,7 @@ async fn run_principal_send(
                     &session_id,
                     peer.clone(),
                     permission_subject.clone(),
-                    SteeringMessage::new(crate::async_exec::executor::wake::WAKE_TURN_MARKER),
+                    SteeringMessage::new(note),
                     override_model.clone(),
                     channel_port.clone(),
                     dm_channel.clone(),
