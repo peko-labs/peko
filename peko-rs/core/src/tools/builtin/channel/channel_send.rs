@@ -806,7 +806,8 @@ Result: `id` of the post, usable as `parent`; `delivery: queued` means the other
 /// message: it is posted here too.
 const FINAL_POSTED_NOTE: &str =
     "Posted: they have it. Your final message is posted here too, as one more message: write only \
-     what this one did not say, or exactly NO_REPLY.";
+     what this one did not say, or exactly NO_REPLY. When you know more, `edit` with this `id` \
+     changes this message instead of adding one, without a notification.";
 /// ... it is posted nowhere (another peko started this group turn).
 const FINAL_UNPOSTED_NOTE: &str = "Posted. Your final message is not posted in this turn. \
      Everyone in the group has read the post you answered, the person who asked first too: send \
