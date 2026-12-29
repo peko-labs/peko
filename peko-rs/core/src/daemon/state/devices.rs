@@ -155,6 +155,24 @@ fn truncate(text: &str, max: usize) -> String {
     out
 }
 
+/// What a notification says of a post: its words, or what it carries when
+/// it has none.
+fn said(text: String, attachments: &[peko_protocol::channel::Attachment]) -> String {
+    let Some(first) = attachments.first() else {
+        return text;
+    };
+    if !text.trim().is_empty() {
+        return text;
+    }
+    let photos = attachments.iter().all(|a| a.mime.starts_with("image/"));
+    match (attachments.len(), photos) {
+        (1, true) => "Photo".into(),
+        (1, false) => first.name.clone(),
+        (n, true) => format!("{n} photos"),
+        (n, false) => format!("{n} files"),
+    }
+}
+
 impl AppState {
     fn store(&self) -> &Arc<peko_channel::ChannelStore> {
         self.tunnel_channel_port.local()
@@ -593,6 +611,7 @@ impl AppState {
                     at,
                     msg_id,
                     notice,
+                    attachments,
                     ..
                 }) => {
                     let mut last = json!({
@@ -605,6 +624,13 @@ impl AppState {
                     // ADR-148: the phone draws a notice as the runtime's.
                     if let Some(notice) = notice {
                         last["notice"] = json!(notice);
+                    }
+                    // What it carries, for a post without words.
+                    if !attachments.is_empty() {
+                        last["files"] = attachments
+                            .iter()
+                            .map(|a| json!({ "name": a.name, "mime": a.mime }))
+                            .collect();
                     }
                     last
                 }
@@ -2472,6 +2498,7 @@ impl AppState {
             msg_id: Some(msg_id),
             board,
             notice,
+            attachments,
             ..
         } = event
         else {
@@ -2505,6 +2532,7 @@ impl AppState {
             {
                 return;
             }
+            let text = said(text, &attachments);
             let author_name = state.display_name(&author).await;
             let dm = state.channel_port.conversation_kind(&channel).await.ok()
                 == Some(ConversationKind::Dm);
@@ -3787,6 +3815,66 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(page["events"].as_array().unwrap().len(), 1);
+    }
+
+    /// A post without words is told by what it carries, in the list and
+    /// in the notification.
+    #[tokio::test]
+    async fn a_photo_without_words_is_told_as_one() {
+        let mut rig = Rig::new().await;
+        let (dm, mochi) = rig.dm().await;
+        rig.ask("watch", json!({})).await.unwrap();
+        let file = |name: &str, mime: &str| peko_protocol::channel::Attachment {
+            name: name.into(),
+            path: String::new(),
+            mime: mime.into(),
+            size: 3,
+            sha256: Some("ab".repeat(32)),
+        };
+        let mut post = PostMsg::root("");
+        post.attachments = vec![file("cat.jpg", "image/jpeg")];
+        rig.app
+            .store()
+            .post_with_event(&dm, &mochi, post)
+            .await
+            .unwrap();
+        let sent = rig
+            .sent_within(NOTIFY_HOLD + Duration::from_millis(500))
+            .await;
+        let sealed = sent
+            .iter()
+            .find_map(|m| match m {
+                TunnelMessage::TunnelDeviceNotify {
+                    sealed: Some(sealed),
+                    clear: false,
+                    ..
+                } => Some(sealed.clone()),
+                _ => None,
+            })
+            .expect("the photo is notified");
+        let opened = rig.phone.open_notification(&rig.runtime, &sealed).unwrap();
+        assert_eq!(opened.body, "Photo");
+
+        let listed = rig.ask("conversations", json!({})).await.unwrap();
+        let last = &listed["conversations"][0]["last"];
+        assert_eq!(last["text"], "");
+        assert_eq!(
+            last["files"],
+            json!([{ "name": "cat.jpg", "mime": "image/jpeg" }])
+        );
+
+        let (cat, doc) = (
+            file("cat.jpg", "image/jpeg"),
+            file("a.pdf", "application/pdf"),
+        );
+        let told = |text: &str, files: &[peko_protocol::channel::Attachment]| {
+            said(text.to_string(), files)
+        };
+        assert_eq!(told("Look!", &[cat.clone()]), "Look!");
+        assert_eq!(told(" ", &[doc.clone()]), "a.pdf");
+        assert_eq!(told("", &[cat.clone(), cat.clone()]), "2 photos");
+        assert_eq!(told("", &[cat, doc]), "2 files");
+        assert_eq!(told("", &[]), "");
     }
 
     /// ADR-108 D8: a phone sends a file in pieces, names it on a post,
