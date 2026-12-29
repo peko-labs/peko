@@ -63,7 +63,7 @@ builtin_manifest! {
     WORKSPACE_TOOL_NAMES: Principal, Workspace, false => ["Skill", "RoleCatalog"];
     PRINCIPAL_SERVICE_TOOL_NAMES: Principal, PrincipalServices, false => [
         "Task", "Plan", "ChannelSend", "Channel", "Contacts", "ModelList", "MCP", "ToolLog",
-        "Changes", "Access", "Draft"
+        "Changes", "Access", "Draft", "Introduce"
     ];
     ASYNC_TOOL_NAMES: Principal, Async, false => ["Async"];
 }
@@ -306,6 +306,10 @@ pub(crate) async fn install_principal_services(
             // approval requests are.
             if let Some(local) = dir.parent() {
                 tools.push(Arc::new(crate::tools::builtin::DraftTool::new(
+                    Arc::clone(&port),
+                    local,
+                )));
+                tools.push(Arc::new(crate::tools::builtin::IntroduceTool::new(
                     Arc::clone(&port),
                     local,
                 )));

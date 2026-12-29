@@ -41,6 +41,7 @@ pub mod genesis;
 pub mod group_wakes;
 pub mod hub_matches;
 pub mod identity_prompt;
+pub(crate) mod introductions;
 pub mod kb;
 pub mod main_run;
 pub mod manager;

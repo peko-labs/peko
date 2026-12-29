@@ -212,6 +212,10 @@ pub(crate) fn builtin_tools(backends: &Backends, fakes: &Fakes) -> Vec<Arc<dyn T
             backends.channels.clone(),
             backends.sessions_dir.parent().expect("harness root"),
         )),
+        Arc::new(crate::tools::builtin::IntroduceTool::new(
+            backends.channels.clone(),
+            backends.sessions_dir.parent().expect("harness root"),
+        )),
         Arc::new(AskTool::new(backends.channels.clone())),
         Arc::new(AnnotateTool::new(backends.channels.clone())),
         Arc::new(FetchTool::new()),
@@ -683,6 +687,12 @@ mod tests {
             ),
             // Likewise (its success path is covered in `channel::draft`).
             ("Draft", json!({"text":"hello"}), "name the conversation"),
+            // Its success path is covered in `channel::introduce`.
+            (
+                "Introduce",
+                json!({"with":"user:hub:nobody", "meet":"chat", "text":"hello"}),
+                "Introduce: ",
+            ),
             // Its success path needs a provider (covered in `web_search`).
             ("WebSearch", json!({"query":"news"}), "names none"),
             (

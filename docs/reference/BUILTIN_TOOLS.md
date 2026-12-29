@@ -70,7 +70,7 @@ installation phases, and the 38-name inventory. The complete inventory derives f
 | Runtime defaults | Read/Write/Edit/Glob/Grep/Bash, Cron, ChannelRead, Attach, Suggest, Ask, Annotate, Fetch, Secret, Browser, Computer, Machines, Hub, Page | Runtime startup; fill missing defaults without replacing configured instances |
 | Daemon services | ModelCall, WebSearch, Workflow, caller-aware Session and Agent | After PrincipalManager and daemon services exist |
 | Principal workspace | Skill, RoleCatalog | Once per principal; RoleCatalog scans current role files on invocation |
-| Principal services | Task, Plan, ChannelSend, Draft, Contacts, ModelList, Async, MCP, ToolLog | When their session storage, plan, caller identity/channel, or inbox bindings become available |
+| Principal services | Task, Plan, ChannelSend, Draft, Introduce, Contacts, ModelList, Async, MCP, ToolLog | When their session storage, plan, caller identity/channel, or inbox bindings become available |
 | Run bindings | Agent, Session | Private catalog overlay for caller execution dependencies |
 
 Each run inherits live runtime/principal registrations through its overlay.
@@ -675,6 +675,23 @@ Write a message for the owner to send as themself, in one of their conversations
 Files an approval request of kind `draft` and returns at once: `{draft, sent: false, waits_for, channel, recipients, files, expires_at}`. Nothing is posted. The files are copied into the conversation's file store under their digest, so a later change to a file does not change the draft. The owner approves (sends) or denies (dismisses) it like any request (`approval_decide`, `peko approve` / `peko deny`, the phone); *always* is refused. A yes replays no call and runs no model: the runtime posts the message as the owner, checks each file's digest first, and derives the post's id from the draft's, so it is sent once. A post that fails leaves the draft waiting. The peko reads the decision in its conversation with the owner, and a sit-in turn's session is told too. A draft lapses after 24 hours, and at most 5 requests wait per conversation.
 
 Who may call it is decided in the tool: an owner run of a peko that belongs to this computer's person, to a direct message with a person or a group that person is in (never a DM with a peko); and a turn sitting in on a conversation, to that conversation, without files, where a new draft takes the place of the one waiting. Exempt from the policy reviewer: the owner reads all of it. Each file is checked as a `Read` of it. Calls run alone (not parallel).
+
+### Introduce
+
+Put a person who wrote to the peko in touch with its owner (ADR-165 D6).
+
+[Implementation](../../peko-rs/core/src/tools/builtin/channel/introduce.rs) · [introductions](../../peko-rs/core/src/principal/introductions.rs)
+
+| Parameter | Type | Required | Schema default / bounds |
+|---|---|---|---|
+| `with` | string | yes | the person's address; the peko has a direct conversation with them |
+| `meet` | `chat` \| `group` | yes | — |
+| `name` | string | `group` | the new group's name |
+| `text` | string | yes | at most 2,000 characters |
+
+Files an approval request of kind `introduction` and returns at once: `{introduction, made: false, waits_for, with, name, expires_at}`. The owner approves or denies it like any request, never *always*. On a yes the runtime does the rest, with no model: for `group` it makes the group with the owner and the peko in it, registers it and makes an invite link; for `chat` it takes the owner's PekoHub address. It then posts `text` and the link or address as the peko in its direct conversation with the person. The request is marked decided before any of this, so it is done at most once; the owner's conversation is told whether the message was sent, failed (and why), or is unknown because the engine stopped in between. A second request for the same person replaces the one waiting.
+
+Owner runs only, held in the tool. Exempt from the policy reviewer: the owner reads all of it.
 
 ### Secret
 

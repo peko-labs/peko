@@ -269,14 +269,7 @@ pub(crate) fn file(dir: &Path, call: GatedCall) -> Result<ApprovalRecord> {
 /// Say in the owner's conversation with the peko that a draft waits.
 /// Best effort: `approval_list` lists it either way.
 pub(crate) async fn announce(record: &ApprovalRecord, draft: &Draft) {
-    let (Some(messenger), Some(owner)) = (
-        crate::principal::messenger::global_messenger(),
-        crate::security::owners::owner_of(&record.call.principal_id)
-            .and_then(|owner| owner.parse::<ActorRef>().ok()),
-    ) else {
-        return;
-    };
-    let peko = record.call.principal_name.clone().unwrap_or_default();
+    let peko = record.call.principal_name.as_deref().unwrap_or_default();
     let note = format!(
         "{APPROVAL_NOTICE_PREFIX} ({id}): a message drafted for you, not sent yet. {what}\n\nSend \
          or dismiss it in the Peko app, or with `peko approve {peko} {id}` / `peko deny {peko} \
@@ -285,6 +278,19 @@ pub(crate) async fn announce(record: &ApprovalRecord, draft: &Draft) {
         what = summary(draft),
         exp = record.expires_at.format("%Y-%m-%d %H:%M UTC"),
     );
+    announce_note(record, &note).await;
+}
+
+/// Post `note` in the owner's conversation, marked as the request `record`.
+pub(crate) async fn announce_note(record: &ApprovalRecord, note: &str) {
+    let (Some(messenger), Some(owner)) = (
+        crate::principal::messenger::global_messenger(),
+        crate::security::owners::owner_of(&record.call.principal_id)
+            .and_then(|owner| owner.parse::<ActorRef>().ok()),
+    ) else {
+        return;
+    };
+    let peko = record.call.principal_name.clone().unwrap_or_default();
     let mark = peko_protocol::channel::Notice::new(peko_protocol::channel::NOTICE_APPROVAL_NEEDED)
         .with("id", record.id.clone())
         .with("peko", peko);
@@ -294,7 +300,7 @@ pub(crate) async fn announce(record: &ApprovalRecord, draft: &Draft) {
             messenger.deliver_note(
                 &record.call.principal_id,
                 &owner,
-                &note,
+                note,
                 None,
                 peko_session::events::MessageSource::Agent,
                 Some("approvals"),
@@ -302,7 +308,7 @@ pub(crate) async fn announce(record: &ApprovalRecord, draft: &Draft) {
         )
         .await;
     if !matches!(delivered, Ok(true)) {
-        tracing::warn!(id = %record.id, "draft stored; no owner conversation to announce it in");
+        tracing::warn!(id = %record.id, "request stored; no owner conversation to announce it in");
     }
 }
 
