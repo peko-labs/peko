@@ -170,6 +170,10 @@ impl SubagentRuntime for SubagentExecutorRuntime {
         self.executor.session_path(session_id).await
     }
 
+    async fn is_busy(&self, path: &str, caller: &str) -> bool {
+        self.executor.is_busy(path, caller).await
+    }
+
     async fn execute_and_wait(&self, request: SpawnRequest) -> anyhow::Result<SubagentRunView> {
         let timeout_seconds = request.timeout_seconds;
         let parent_session_key = request.parent_session_key.clone();
@@ -371,6 +375,7 @@ fn build_root_execution_config(
         // conversations — keep the subagent task framing.
         conversation: false,
         conversation_channel: None,
+        wait_turn: request.config.wait_turn,
         acting_for: request.config.acting_for.clone(),
         role_prompt,
     }

@@ -2990,6 +2990,141 @@ async fn streaming_resume_refused_while_other_driver_active_on_same_child() {
     assert_eq!(runs_for_child, 1, "no double-run may be registered");
 }
 
+/// Follow-ups for a session at work wait for it, then run one by one in
+/// the order they came, each with what came before in its history. Before,
+/// each was refused and its work never done.
+#[tokio::test(flavor = "multi_thread")]
+#[serial_test::serial]
+async fn follow_ups_for_a_busy_session_run_in_order() {
+    peko_identity::init_test_env();
+    let (session_manager, registry, agent_name) = create_test_components().await;
+    create_linked_session(&session_manager, &agent_name, "root-sess", None, "user").await;
+    create_linked_session(
+        &session_manager,
+        &agent_name,
+        "spawn-a",
+        Some("root-sess"),
+        "spawn",
+    )
+    .await;
+    let (provider, mock) = mock_provider();
+    mock.queue_text("merged");
+    let release = mock.hold_last();
+    mock.queue_text("dated");
+    mock.queue_text("sorted");
+    let executor = Arc::new(
+        SubagentExecutor::with_registry(
+            registry.clone(),
+            session_manager.clone(),
+            agent_name,
+            peko_subject::PrincipalId::generate(),
+            crate::tools::runtime::ToolingRuntime::standalone(),
+        )
+        .with_provider(provider),
+    );
+    let ask = |task: &'static str, cancel: Option<tokio_util::sync::CancellationToken>| {
+        let exec = Arc::clone(&executor);
+        tokio::spawn(async move {
+            let config = ExecutionConfig {
+                wait_turn: true,
+                ..streaming_test_config()
+            };
+            exec.resume_and_wait(task, path!("spawn-a"), &sid("root-sess"), config, 0, cancel)
+                .await
+        })
+    };
+
+    let first = ask("merge the lists", None);
+    while !executor.is_busy(path!("spawn-a"), &sid("root-sess")).await {
+        sleep(Duration::from_millis(5)).await;
+    }
+    let second = ask("add the date", None);
+    sleep(Duration::from_millis(100)).await;
+    let third = ask("sort by name", None);
+    sleep(Duration::from_millis(700)).await;
+    assert!(!second.is_finished() && !third.is_finished());
+    release.notify_one();
+
+    let output = |run: crate::tools::builtin::messaging::dto::SubagentRunView| {
+        run.result.unwrap().output.unwrap()
+    };
+    assert_eq!(output(first.await.unwrap().unwrap()), "merged");
+    assert_eq!(output(second.await.unwrap().unwrap()), "dated");
+    assert_eq!(output(third.await.unwrap().unwrap()), "sorted");
+    let last = format!("{:?}", mock.recorded_requests().last().unwrap().messages);
+    assert!(
+        last.contains("merge the lists") && last.contains("dated"),
+        "{last}"
+    );
+}
+
+/// A follow-up stopped while it waits never runs.
+#[tokio::test(flavor = "multi_thread")]
+#[serial_test::serial]
+async fn a_follow_up_stopped_in_line_never_runs() {
+    peko_identity::init_test_env();
+    let (session_manager, registry, agent_name) = create_test_components().await;
+    create_linked_session(&session_manager, &agent_name, "root-sess", None, "user").await;
+    create_linked_session(
+        &session_manager,
+        &agent_name,
+        "spawn-a",
+        Some("root-sess"),
+        "spawn",
+    )
+    .await;
+    let (provider, mock) = mock_provider();
+    mock.queue_text("merged");
+    let release = mock.hold_last();
+    let executor = Arc::new(
+        SubagentExecutor::with_registry(
+            registry.clone(),
+            session_manager.clone(),
+            agent_name,
+            peko_subject::PrincipalId::generate(),
+            crate::tools::runtime::ToolingRuntime::standalone(),
+        )
+        .with_provider(provider),
+    );
+    let config = ExecutionConfig {
+        wait_turn: true,
+        ..streaming_test_config()
+    };
+    let exec = Arc::clone(&executor);
+    let going = config.clone();
+    let first = tokio::spawn(async move {
+        exec.resume_and_wait("merge", path!("spawn-a"), &sid("root-sess"), going, 0, None)
+            .await
+    });
+    while !executor.is_busy(path!("spawn-a"), &sid("root-sess")).await {
+        sleep(Duration::from_millis(5)).await;
+    }
+    let cancel = tokio_util::sync::CancellationToken::new();
+    let stop = cancel.clone();
+    tokio::spawn(async move {
+        sleep(Duration::from_millis(100)).await;
+        stop.cancel();
+    });
+    let refused = executor
+        .resume_and_wait(
+            "date",
+            path!("spawn-a"),
+            &sid("root-sess"),
+            config,
+            0,
+            Some(cancel),
+        )
+        .await
+        .unwrap_err();
+    assert!(
+        refused.to_string().contains("Stopped before it started"),
+        "{refused}"
+    );
+    release.notify_one();
+    first.await.unwrap().unwrap();
+    assert_eq!(mock.recorded_requests().len(), 1);
+}
+
 /// Sequential turns: after a streaming turn completes, the next turn
 /// on the same child runs with the prior turn's history intact (the
 /// standing child is the peer's permanent conversation).

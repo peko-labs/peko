@@ -380,6 +380,7 @@ impl AsyncExecutor {
             .map(std::time::Duration::from_millis)
             .or(config.timeout_secs.map(std::time::Duration::from_secs));
         let permits = self.permits.clone();
+        let is_run = tool_name == "Agent";
         // The delivery pass runs inside the spawned task but goes through
         // a clone of the executor, so it shares this executor's registry,
         // and inbox registry (see `deliver_terminal_outcome`).
@@ -392,9 +393,17 @@ impl AsyncExecutor {
             // `Async action list`/`Async action status` honestly report it as not yet
             // running, and `cancel` still flips it to `Cancelled`
             // (checked again after acquisition below).
-            let Ok(_permit) = permits.acquire_owned().await else {
-                // Semaphore closed — executor dropped. Nothing to do.
-                return;
+            // A peko's runs have a limit of their own (`agents::run_limits`)
+            // and take no slot here: enough of them, going or waiting for a
+            // session, would leave none for the commands they wait for.
+            let _permit = if is_run {
+                None
+            } else {
+                let Ok(permit) = permits.acquire_owned().await else {
+                    // Semaphore closed — executor dropped. Nothing to do.
+                    return;
+                };
+                Some(permit)
             };
 
             // A cancel that landed while this task was queued on the
@@ -1258,6 +1267,43 @@ mod consolidation_tests {
         }
         assert!(matches!(
             exec.check_status(&"tool:second".to_string()).await,
+            Some(AsyncTaskStatus::Completed { .. })
+        ));
+    }
+
+    /// Runs of the peko take no slot, so the commands they wait for run
+    /// however many of them there are.
+    #[tokio::test]
+    async fn runs_leave_the_slots_to_their_commands() {
+        let exec = AsyncExecutor::new(standalone_inbox_registry()).with_max_concurrent(1);
+        for run in ["Agent:a", "Agent:b"] {
+            exec.execute(
+                run.to_string(),
+                "Agent",
+                serde_json::json!({}),
+                "session_c",
+                AsyncToolConfig::default(),
+                std::future::pending::<Result<Value>>,
+            )
+            .await
+            .unwrap();
+        }
+        let command = "Bash:c".to_string();
+        exec.execute(
+            command.clone(),
+            "Bash",
+            serde_json::json!({}),
+            "session_c",
+            AsyncToolConfig::default(),
+            || async { Ok(serde_json::json!("done")) },
+        )
+        .await
+        .unwrap();
+        exec.wait_for_completion(&command, Duration::from_secs(5))
+            .await
+            .unwrap();
+        assert!(matches!(
+            exec.check_status(&command).await,
             Some(AsyncTaskStatus::Completed { .. })
         ));
     }

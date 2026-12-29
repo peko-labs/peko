@@ -822,6 +822,23 @@ mod tests {
         assert_eq!(harness.fakes.subagents.names_seen().len(), 1);
     }
 
+    /// The receipt says so when the session is still at work.
+    #[tokio::test]
+    async fn agent_says_when_its_run_waits_for_another() {
+        let harness = harness_with_a_writer().await;
+        let receipt = harness
+            .call(
+                "Agent",
+                json!({"prompt": "add the date", "role": "writer", "path": "busy"}),
+            )
+            .await
+            .ok();
+        assert_eq!(receipt["status"], "queued", "{receipt}");
+        let task_id = receipt["task_id"].as_str().expect("a task id").to_string();
+        let status = finished(&harness, &task_id).await;
+        assert_eq!(status["status"], "completed", "{status}");
+    }
+
     /// `wait: true` keeps the call waiting and returns the run's result
     /// itself; no task is started for it.
     #[tokio::test]

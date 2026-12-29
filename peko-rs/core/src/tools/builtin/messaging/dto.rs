@@ -70,6 +70,8 @@ pub struct ExecutionConfig {
     /// The readable title for the session the run creates. `None`
     /// names it after the first line of its task.
     pub title: Option<String>,
+    /// Wait for a busy session instead of being refused.
+    pub wait_turn: bool,
     /// The calling run's stamp (ADR-078), taken from its `ToolContext`.
     pub acting_for: Option<peko_tools_core::ActingFor>,
 }
@@ -81,6 +83,7 @@ impl Default for ExecutionConfig {
             model_override: None,
             page_limit: None,
             title: None,
+            wait_turn: false,
             acting_for: None,
         }
     }

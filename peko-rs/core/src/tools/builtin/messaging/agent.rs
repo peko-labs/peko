@@ -343,9 +343,11 @@ impl AgentTool {
 - branch: copies the live context of `source` (default: your session) into `path` and runs `prompt` there with your role; the source is never changed. If `path` holds a session that Agent started, `overwrite: true` replaces its live context in place; without it the call is refused. For a recurring side task that needs a main session's context without adding to it.
 - as_owner: true (new only): hand the task to your owner when they asked for it in a conversation others share, or another peko asked you for it in a group, and it needs your owner's full access (the shell, their files). `prompt` is then the whole brief (at most 4000 characters): what to do, where, and what to report back, since the run sees nothing else. Your owner approves it on their computer; then it runs as them and its report reaches this conversation. In a group, name the board item it serves in `item`, by the id the board gave it (add the item first, not in the same batch): if by then someone else has done or is doing that work, it doesn't run, and you hear why.
 
+A session does one run at a time: `new` and `resume` on one with a run going return `status: "queued"` and start when it ends. For work that can go on meanwhile use another path; to change what a run is doing, Async `stop` it first.
+
 The call returns at once with `{status: "running", task_id, path}` and the run goes on in the background, with no time limit. Its result, `{status, path, run_id, role, output}`, reaches your session when the run ends, starting a turn if you are idle; a failed run gives its error. `wait: true` makes the call wait and return that result itself; a run still going after 10 minutes then returns a receipt and finishes in the background. In a delegated task, a run you start without `wait` may end after your own report: its result is then not part of yours. A run that needs an answer first has `needs_input: true` and its `questions` in its result: it continues with `new` on the same `path` and the answers as `prompt`. Session `history` on its `path` shows what a run has done so far; Async `stop` ends it.
 
-Refused: your own session or one above it, and a session with an active run. Without `wait`, a refusal is the run's result. All your live runs share one limit: at it the run fails with `error_type: "ConcurrentLimitExceeded"`; try again when one ends."#
+Refused: your own session or one above it, and compact or `overwrite` on a session with an active run. Without `wait`, a refusal is the run's result. All your live runs share one limit: at it the run fails with `error_type: "ConcurrentLimitExceeded"`; try again when one ends."#
             .to_string()
     }
 
@@ -504,6 +506,12 @@ Refused: your own session or one above it, and a session with an active run. Wit
             Some(caller) => format!("{}/{}", caller.trim_end_matches('/'), args.path),
             None => args.path.clone(),
         };
+        let next = matches!(args.action.as_str(), "new" | "resume")
+            && !by_schedule(ctx)
+            && match ctx.session_id.as_deref() {
+                Some(caller) => self.runtime.is_busy(&path, caller).await,
+                None => false,
+            };
         let task_id = spawner
             .spawn(
                 peko_tools_core::BackgroundSpawn {
@@ -515,6 +523,17 @@ Refused: your own session or one above it, and a session with an active run. Wit
                 ctx,
             )
             .await?;
+        if next {
+            return Ok(Some(json!({
+                "status": "queued",
+                "task_id": task_id,
+                "tool_name": "Agent",
+                "path": path,
+                "note": "A run is still going there, and does not see this prompt. This one \
+                         starts when that ends, with all it did in its history. Both results \
+                         reach this session.",
+            })));
+        }
         Ok(Some(json!({
             "status": "running",
             "task_id": task_id,
@@ -635,6 +654,9 @@ Refused: your own session or one above it, and a session with an active run. Wit
                     model_override: model.clone(),
                     page_limit,
                     title,
+                    // A schedule leaves out a time that finds its last run
+                    // still going; a follow-up waits for it.
+                    wait_turn: !ctx.is_some_and(by_schedule),
                     acting_for: ctx.and_then(|ctx| ctx.acting_for.clone()),
                 },
                 timeout_seconds,
@@ -923,6 +945,13 @@ Refused: your own session or one above it, and a session with an active run. Wit
 // `AgentTool` uses when building a `SpawnAuditEvent`. Test fixtures
 // override the defaults; the production `SubagentExecutorRuntime`
 // adapter overrides them with real principal state.)
+
+/// Whether a schedule made the call.
+fn by_schedule(ctx: &ToolContext) -> bool {
+    ctx.acting_for
+        .as_ref()
+        .is_some_and(|stamp| matches!(stamp.origin, peko_tools_core::Origin::Cron { .. }))
+}
 
 #[async_trait]
 impl Tool for AgentTool {
@@ -1327,6 +1356,10 @@ impl SubagentRuntime for TestSubagentRuntime {
 
     async fn session_path(&self, session_id: &str) -> Option<String> {
         Some(format!("sess:/{session_id}"))
+    }
+
+    async fn is_busy(&self, path: &str, _caller: &str) -> bool {
+        path.ends_with("/busy")
     }
 
     async fn execute_and_wait(

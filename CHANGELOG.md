@@ -40,6 +40,13 @@ All notable changes to Peko.
 
 - **A scanned PDF can be read.** `Read` refused a PDF whose pages are pictures, such as
   a paper form scanned with a phone. It now shows them, one page at a time.
+- **A second message no longer pushes out the first.** Your peko said it would do
+  something, you asked something small meanwhile, and it answered that and never
+  began. It is now told that what you write while it works adds to that work.
+- **A follow-up for work that is under way gets done.** "Also add today's date"
+  about something a helper was still working on was turned away, and your peko tried
+  again and again until it gave up. It now waits until that work ends and goes on
+  from there.
 - **A small job is one message, not two.** Asked to take eggs off a list, a peko said
   it would, then said it had. For a quick job it is now asked to react first, and
   keeps the opening line for longer work.
