@@ -98,6 +98,76 @@ pub(crate) async fn msg_id_of(
     }
 }
 
+/// What runs now for a conversation: its own turn, or a helper that turn
+/// started.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct AtWork {
+    pub turn: bool,
+    pub helper: bool,
+}
+
+impl AtWork {
+    /// What another run of this peko that reads the conversation is told.
+    pub(crate) fn note(self) -> Option<&'static str> {
+        if self.turn {
+            Some(
+                "Your turn in this conversation is at work now, on what was asked here last and \
+                 with helpers of its own. Leave that to it: do not answer it or start the same \
+                 work.",
+            )
+        } else if self.helper {
+            Some(
+                "A helper that your turn in this conversation started is still at work, and its \
+                 result goes there. Do not start the same work.",
+            )
+        } else {
+            None
+        }
+    }
+}
+
+/// What runs now for the conversation `channel`.
+pub(crate) async fn at_work(sessions_dir: &std::path::Path, channel: &str) -> AtWork {
+    use crate::session::last_runs::{of_session, RunState};
+    let metas = peko_session::manager::SessionManager::new()
+        .with_sessions_dir_internal(sessions_dir)
+        .list_all_sessions(false)
+        .await
+        .unwrap_or_default();
+    at_work_in(&metas, channel, |id| {
+        of_session(sessions_dir, id).is_some_and(|run| run.state_now() == RunState::Running)
+    })
+}
+
+fn at_work_in(
+    metas: &[peko_session::metadata::SessionMetadata],
+    channel: &str,
+    running: impl Fn(&str) -> bool,
+) -> AtWork {
+    let mut work = AtWork {
+        turn: false,
+        helper: false,
+    };
+    for meta in metas.iter().filter(|m| running(&m.session_id.as_str())) {
+        // Up to the conversation it works for.
+        let (mut at, mut steps) = (Some(meta), 0);
+        while let Some(m) = at.filter(|_| steps < 32) {
+            if let Some(of) = m.channel_id.as_deref() {
+                if of == channel {
+                    work.turn |= steps == 0;
+                    work.helper |= steps > 0;
+                }
+                break;
+            }
+            at = m
+                .parent_session_id
+                .and_then(|id| metas.iter().find(|m| m.session_id == id));
+            steps += 1;
+        }
+    }
+    work
+}
+
 /// Whom the calling run's posts are marked as written for (ADR-134 D9):
 /// `owner` only when it acts for the owner, no visitor started it, and it is
 /// not the nightly memory pass.
@@ -121,4 +191,39 @@ pub fn build_channel_send_tool(
     let tool = ChannelSendTool::new_local_only(port, caller_did.to_string())
         .with_services(std::sync::Arc::downgrade(tooling.services()));
     Some(std::sync::Arc::new(tool))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use peko_session::metadata::SessionMetadata;
+    use peko_session::SessionId;
+
+    #[test]
+    fn a_conversations_turn_and_its_helpers_are_its_work() {
+        let id = |n: u128| SessionId(uuid::Uuid::from_u128(n));
+        let meta = |n, parent: Option<u128>, channel: Option<&str>| {
+            let mut m = SessionMetadata::new(id(n), "root", "x");
+            m.parent_session_id = parent.map(id);
+            m.channel_id = channel.map(str::to_string);
+            m
+        };
+        let metas = [
+            meta(1, None, None),
+            meta(2, Some(1), Some("dm_x")),
+            meta(3, Some(2), None),
+            meta(4, Some(3), None),
+            meta(5, Some(1), None),
+            meta(6, Some(5), None),
+        ];
+        let work = |n: u128, channel| {
+            let at = id(n).as_str().clone();
+            let work = at_work_in(&metas, channel, |s| s == at);
+            (work.turn, work.helper)
+        };
+        assert_eq!(work(2, "dm_x"), (true, false));
+        assert_eq!(work(4, "dm_x"), (false, true), "a helper's helper");
+        assert_eq!(work(2, "dm_y"), (false, false));
+        assert_eq!(work(6, "dm_x"), (false, false), "a round's own helper");
+    }
 }

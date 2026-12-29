@@ -44,6 +44,8 @@ All notable changes to Peko.
 
 ### Fixed
 
+- **Your peko does a job once.** When it looked around while a conversation was at work
+  on something, it could take that for forgotten and start the same work again.
 - **Excel and Word files a peko makes on a server are right.** The server image now has
   the libraries for them; without, a peko wrote the file by hand and a budget lost its
   total. `Attach` also calculates the formulas of a workbook and saves their values in it,
