@@ -2645,6 +2645,16 @@ impl AppState {
         self.clear_notification(channel.as_str()).await;
     }
 
+    /// Someone invited from this computer answered: a watching phone that
+    /// shows the group's members reads them again.
+    async fn on_invitation_answered(&self, channel: ChannelId) {
+        if self.person_channel(channel.as_str()).await.is_err() {
+            return;
+        }
+        self.emit_device_event(json!({ "kind": "group", "channel": channel.as_str() }))
+            .await;
+    }
+
     /// Runs and approval requests have no signal of their own: look at
     /// them, and tell phones what changed since the last look.
     async fn poll_for_devices(
@@ -2912,6 +2922,9 @@ impl AppState {
                         }
                         Ok(StoreSignal::PersonRead { channel, msg_id }) => {
                             state.on_person_read(channel, msg_id).await;
+                        }
+                        Ok(StoreSignal::InvitationAnswered { channel }) => {
+                            state.on_invitation_answered(channel).await;
                         }
                         // Events were missed: a watching phone reads again.
                         Err(RecvError::Lagged(_)) => {
@@ -4947,6 +4960,37 @@ mod tests {
     /// A group invitation is told to a watching phone and notified by the
     /// group's name; answered, its notification is taken away. A group the
     /// person asked to join themself is neither.
+    #[tokio::test]
+    async fn a_phone_is_told_when_someone_it_invited_answers() {
+        let mut rig = Rig::new().await;
+        let made = rig
+            .ask("group_create", json!({ "name": "Hiking", "members": [] }))
+            .await
+            .unwrap();
+        let channel = ChannelId::parse(made["channel"].as_str().unwrap()).unwrap();
+        rig.ask("watch", json!({})).await.unwrap();
+        tokio::time::sleep(POLL * 3).await;
+        rig.sent();
+
+        let bea = "user:hub:7a1d0c7e-52c4-4c58-9d0b-3f0a6c1e2b11";
+        let expected = json!({ "kind": "group", "channel": channel.as_str() });
+        let runtime = rig.runtime.clone();
+        let told = |sent: &[TunnelMessage]| {
+            sent.iter().any(|m| match m {
+                TunnelMessage::TunnelDeviceEvent { signature, .. } => {
+                    let event: DeviceEventPayload = TestDevice::read(&runtime, signature).unwrap();
+                    event.event == expected
+                }
+                _ => false,
+            })
+        };
+        let store = rig.app.store().clone();
+        store.note_invitation(&channel, bea, true).await.unwrap();
+        assert!(!told(&rig.sent_within(POLL * 3).await));
+        store.note_invitation(&channel, bea, false).await.unwrap();
+        assert!(told(&rig.sent_within(POLL * 3).await));
+    }
+
     #[tokio::test]
     async fn a_phone_is_told_of_a_new_group_invitation() {
         let mut rig = Rig::new().await;

@@ -537,8 +537,9 @@ For a group's controls and profile cards (ADR-108 D16):
 display_name?, avatar? }], can: { rename, transfer, invite, link, remove,
 leave } }`. `wake` is only on the person's own pekos hosted here.
 `invited: true` is on a person who has not accepted yet, told only by the
-computer that invited them. The computer verifies each change even when the phone shows the
-corresponding control.
+computer that invited them; when they answer, a watching phone is sent
+`{ kind: "group", channel }` and reads the group again. The computer verifies
+each change even when the phone shows the corresponding control.
 `group_add { channel, peko | member }` → `{ channel, added }` (`peko`: one
 of the person's own here; `member`: `user:hub:<id>` or `peko:hub:<id>`),
 `group_remove { channel, member }` → `{ channel, removed }`,
