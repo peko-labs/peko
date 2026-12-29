@@ -86,7 +86,8 @@ impl MediaKind {
 }
 
 /// The line a turn's text gains for media its model cannot take, e.g.
-/// `[The current model cannot take audio or video; …]`.
+/// `[Your current model cannot take audio or video, …]`. A peko sent a voice
+/// memo offered to transcribe it, then to listen, before it said it could not.
 #[must_use]
 pub fn unsupported_note(kinds: &[MediaKind]) -> String {
     let nouns: Vec<&str> = kinds.iter().map(|k| k.noun()).collect();
@@ -95,7 +96,10 @@ pub fn unsupported_note(kinds: &[MediaKind]) -> String {
         [one] => (*one).to_string(),
         [rest @ .., last] => format!("{} or {last}", rest.join(", ")),
     };
-    format!("[The current model cannot take {list}; those files are still there for your tools.]")
+    format!(
+        "[Your current model cannot take {list}, also not through `Read`. The files are there for \
+         your other tools; when none of them can do it, say so at once.]"
+    )
 }
 
 #[cfg(test)]
@@ -111,7 +115,8 @@ mod tests {
         assert_eq!(MediaKind::from_mime("image/svg+xml"), None);
         assert_eq!(
             unsupported_note(&[MediaKind::Image, MediaKind::Audio, MediaKind::Video]),
-            "[The current model cannot take images, audio or video; those files are still there for your tools.]"
+            "[Your current model cannot take images, audio or video, also not through `Read`. The \
+             files are there for your other tools; when none of them can do it, say so at once.]"
         );
     }
 }
