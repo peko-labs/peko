@@ -204,7 +204,8 @@
     "you": "你",
     "notLoaded": "未加载的消息",
     "replyingTo": "回复 {{name}}",
-    "reactFailed": "无法回应：{{reason}}"
+    "reactFailed": "无法回应：{{reason}}",
+    "edited": "已编辑"
   },
   "notice": {
     "replyWithheld": "一条回复已被拦下：主人的规则不允许。",

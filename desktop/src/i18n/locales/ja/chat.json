@@ -204,7 +204,8 @@
     "you": "あなた",
     "notLoaded": "読み込まれていないメッセージ",
     "replyingTo": "{{name}} に返信",
-    "reactFailed": "リアクションできませんでした: {{reason}}"
+    "reactFailed": "リアクションできませんでした: {{reason}}",
+    "edited": "編集済み"
   },
   "notice": {
     "replyWithheld": "返信は保留されました。オーナーのルールで許可されていません。",

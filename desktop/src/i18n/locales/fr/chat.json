@@ -212,7 +212,8 @@
     "you": "Vous",
     "notLoaded": "Un message non chargé",
     "replyingTo": "Réponse à {{name}}",
-    "reactFailed": "Réaction impossible : {{reason}}"
+    "reactFailed": "Réaction impossible : {{reason}}",
+    "edited": "Modifié"
   },
   "notice": {
     "replyWithheld": "Une réponse a été retenue : les règles du propriétaire ne l'autorisent pas.",

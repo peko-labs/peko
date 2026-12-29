@@ -496,7 +496,25 @@ pub const NOTICE_SECRET_REQUESTED: &str = "secret_requested";
 /// it is set to.
 pub const NOTICE_MODEL_UNUSABLE: &str = "model_unusable";
 
+/// This post is a peko's new text for an earlier message of its own
+/// (`to`, that message's `msg_id`); see [`ChannelEvent::edits`]. It rides
+/// as a notice and not as a field of its own because a runtime that
+/// predates a field drops the whole post (it re-serializes what it
+/// verifies). One that predates this code shows the new text as one more
+/// line, so no one misses it.
+pub const NOTICE_EDIT: &str = "edit";
+
 impl Notice {
+    /// The notice that makes a post the new text of message `to`.
+    pub fn edit(to: impl Into<String>) -> Self {
+        Self::new(NOTICE_EDIT).with("to", to)
+    }
+
+    /// The message this notice edits, if it is an edit.
+    pub fn edits(&self) -> Option<&str> {
+        (self.code == NOTICE_EDIT).then(|| self.args.get("to").map_or("", String::as_str))
+    }
+
     /// A notice with no arguments.
     pub fn new(code: &str) -> Self {
         Self {
@@ -849,11 +867,26 @@ pub fn canonical_post_bytes(event: &ChannelEvent, author: &str) -> Option<Vec<u8
 }
 
 impl ChannelEvent {
-    /// ADR-126 D2: whether this is a message — a post that is not a
-    /// reaction. Every place that counts, announces, wakes on, or shows
-    /// posts asks this.
+    /// ADR-126 D2: whether this is a message — a post that is neither a
+    /// reaction nor an edit of another. Every place that counts,
+    /// announces, wakes on, or shows posts asks this.
     pub fn is_message(&self) -> bool {
-        matches!(self, Self::Posted { react: None, .. })
+        matches!(self, Self::Posted { react: None, .. }) && self.edits().is_none()
+    }
+
+    /// A post's stable id.
+    pub fn msg_id(&self) -> Option<&str> {
+        match self {
+            Self::Posted { msg_id, .. } => msg_id.as_deref(),
+            _ => None,
+        }
+    }
+
+    /// The `msg_id` of the message this post gives a new text, if it is an
+    /// edit. The message shows its author's newest edit
+    /// (`peko_channel::edits`).
+    pub fn edits(&self) -> Option<&str> {
+        self.notice().and_then(Notice::edits)
     }
 
     /// ADR-155 D3: what a post to one's own peko is about, when it says.

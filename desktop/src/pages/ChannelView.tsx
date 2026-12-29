@@ -50,6 +50,7 @@ import { personLabel } from "../lib/people";
 import type { Answers, ChannelEvent } from "../types";
 import { useChannelPost } from "../hooks/useChannelPost";
 import { groupCardStates } from "../lib/questions";
+import { foldEdits } from "../lib/edits";
 import { foldReactions, showsQuote } from "../lib/reactions";
 import { channelReact } from "../lib/api";
 import { useChannelDirectory } from "../hooks/useChannelDirectory";
@@ -210,7 +211,7 @@ export default function ChannelView() {
     setOlderDone(false);
     setOlderError(null);
   }, [channelId]);
-  const shown = useMemo(() => [...older, ...(events ?? [])], [older, events]);
+  const shown = useMemo(() => foldEdits([...older, ...(events ?? [])]), [older, events]);
   // Reactions and hidden DM events should never swallow a date change.
   const previousDates = useMemo(() => {
     let last: string | undefined;

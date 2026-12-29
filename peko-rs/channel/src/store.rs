@@ -859,6 +859,9 @@ const PERSON_PENDING_KEY: &str = "person_pending";
 // ChannelStore
 // ---------------------------------------------------------------------------
 
+/// A channel's edits, and the count of log lines they were read from.
+type EditsRead = (u64, Arc<crate::Edits>);
+
 /// File-backed [`ChannelPort`] implementation. `Send + Sync` via
 /// `Clone` (every field is cheap to clone; the lock map lives per-event
 /// inside helper methods, not on the struct).
@@ -896,6 +899,9 @@ pub struct ChannelStore {
     /// Rotated pages are immutable once renamed aside, so their cached
     /// counts stay valid indefinitely.
     line_counts: Arc<Mutex<HashMap<PathBuf, (u64, u64)>>>,
+    /// Each channel's edits ([`crate::edits`]) by channel directory: a read
+    /// takes in only the lines added since the last.
+    edits: Arc<Mutex<HashMap<PathBuf, EditsRead>>>,
     /// Byte cap on the current page of a channel's event log. When an
     /// append would push the current page past this, the page is
     /// renamed aside to `events.<n>.jsonl` first (mirroring
@@ -2754,6 +2760,7 @@ impl ChannelStore {
                 meta.save(&new_dir).await?;
             }
             remove_dir_patiently(&old_dir).await;
+            self.edits.lock().expect("edits mutex").remove(&old_dir);
             return Ok(());
         }
         let _guard = self.dm_lock.lock().await;
@@ -3177,6 +3184,7 @@ impl ChannelStore {
             notifiers: Arc::new(Mutex::new(HashMap::new())),
             all_events: broadcast::channel(1024).0,
             line_counts: Arc::new(Mutex::new(HashMap::new())),
+            edits: Arc::new(Mutex::new(HashMap::new())),
             rotate_bytes: DEFAULT_ROTATE_BYTES,
             post_prover: ProverSlot::default(),
             own_counts: Arc::default(),
@@ -3399,6 +3407,56 @@ impl ChannelStore {
             total += self.page_line_count(&p).await?.0;
         }
         Ok(total)
+    }
+
+    /// `channel`'s edited messages, as its log stands now.
+    async fn edits_of(&self, tier: Tier, channel: &ChannelId) -> Result<Arc<crate::Edits>> {
+        let dir = self.channel_dir_for_tier(tier, channel);
+        let total = self.global_line_count(tier, channel).await?;
+        let (seen, mut edits) = self
+            .edits
+            .lock()
+            .expect("edits mutex")
+            .get(&dir)
+            .cloned()
+            // A log shorter than what was read is another one.
+            .filter(|(seen, _)| *seen <= total)
+            .unwrap_or_default();
+        if seen == total {
+            return Ok(edits);
+        }
+        let new = self
+            .read_events(tier, channel, &Checkpoint(seen.to_string()))
+            .await?;
+        let upto = match new.last() {
+            Some((line, _)) => line.parse::<u64>().map_or(total, |n| n + 1),
+            None => total,
+        };
+        if new.iter().any(|(_, ev)| ev.edits().is_some()) {
+            Arc::make_mut(&mut edits).add(new.iter().map(|(_, ev)| ev));
+        }
+        self.edits
+            .lock()
+            .expect("edits mutex")
+            .insert(dir, (upto, Arc::clone(&edits)));
+        Ok(edits)
+    }
+
+    /// Give each of `events` of `channel` the text its newest edit has.
+    async fn with_edits<'e>(
+        &self,
+        tier: Tier,
+        channel: &ChannelId,
+        events: impl IntoIterator<Item = &'e mut ChannelEvent>,
+    ) -> Result<()> {
+        let edits = self.edits_of(tier, channel).await?;
+        if !edits.is_empty() {
+            let keys = crate::port::PortKeys(self);
+            for event in events {
+                edits.apply(event, &keys);
+            }
+        }
+        Ok(())
     }
 
     /// Read meta.json and return its tier. Falls back to
@@ -3760,11 +3818,14 @@ impl ChannelStore {
     /// `channel`'s newest post by time, if it has one.
     pub async fn newest_post(&self, channel: &ChannelId) -> Result<Option<ChannelEvent>> {
         // ADR-126 D2: a reaction is not a conversation's newest message.
-        Ok(self
+        let mut newest = self
             .posts_by_time(channel)
             .await?
             .into_iter()
-            .rfind(ChannelEvent::is_message))
+            .rfind(ChannelEvent::is_message);
+        let tier = self.resolve_tier(channel).await?;
+        self.with_edits(tier, channel, newest.as_mut()).await?;
+        Ok(newest)
     }
 
     /// Posts waiting on `session_key` on `channel`. See [`crate::attention`].
@@ -4115,6 +4176,9 @@ impl ChannelStore {
         };
         let limit = query.limit.clamp(1, SEARCH_MAX_MATCHES);
         let needle = query.text.as_deref().map(str::to_lowercase);
+        // A message is found by what it says now.
+        let edits = self.edits_of(tier, channel).await?;
+        let keys = crate::port::PortKeys(self);
 
         // Page bases (global line number of each page's first line).
         let mut bases = Vec::with_capacity(pages.len());
@@ -4177,7 +4241,8 @@ impl ChannelStore {
                 let (_origin, ev) = parse_event_line(content).map_err(|e| {
                     ChannelError::Adapter(format!("decode event at line {gidx}: {e}"))
                 })?;
-                let ev = self.normalize_event(ev);
+                let mut ev = self.normalize_event(ev);
+                edits.apply(&mut ev, &keys);
                 if query_matches(&ev, needle.as_deref(), query.author.as_deref()) {
                     matches.push((gidx, ev));
                     if matches.len() >= limit {
@@ -5032,6 +5097,25 @@ impl ChannelStore {
             }
         };
 
+        // An edit is checked against the message it changes and threaded
+        // onto it.
+        let editing = msg.notice.as_ref().and_then(|notice| notice.edits());
+        if let Some(to) = editing {
+            if parent.is_some()
+                || board.is_some()
+                || ask.is_some()
+                || answers.is_some()
+                || react.is_some()
+                || !options.is_empty()
+                || !msg.attachments.is_empty()
+            {
+                return Err(ChannelError::Adapter(
+                    "invalid edit: an edit carries only the new text".to_string(),
+                ));
+            }
+            parent = Some(self.prepare_edit(channel, &author, to, &text).await?);
+        }
+
         // Validate parent (if any) references an existing line in the
         // log. Line numbers are global across rotated pages and never
         // reset, so the check is a (cache-backed) line count, not a
@@ -5057,13 +5141,18 @@ impl ChannelStore {
         // ADR-126: a reaction keeps `reply_to` empty — it names its post
         // in `react.to` — so a runtime that predates reactions does not
         // read it as a reply to that post's author. A reaction cannot be
-        // replied to (D2).
+        // replied to (D2). An edit is written the same way.
         let reply_to = match parent.as_ref() {
-            Some(_) if react.is_some() => None,
+            Some(_) if react.is_some() || editing.is_some() => None,
             Some(parent_line) => match self.event_at(tier, channel, parent_line).await? {
                 Some(held @ ChannelEvent::Posted { .. }) if !held.is_message() => {
                     return Err(ChannelError::Adapter(
-                        "a reaction cannot be replied to".to_string(),
+                        if held.edits().is_some() {
+                            "an edit cannot be replied to; reply to the message it changed"
+                        } else {
+                            "a reaction cannot be replied to"
+                        }
+                        .to_string(),
                     ))
                 }
                 Some(ChannelEvent::Posted { msg_id, .. }) => msg_id,
@@ -5164,6 +5253,70 @@ impl ChannelStore {
         };
         let text = crate::reactions::describe(&op, &who, &whom, &target_text);
         Ok((op, line, text))
+    }
+
+    /// Check `author`'s new `text` for its message `to` on `channel`, and
+    /// return that message's line.
+    async fn prepare_edit(
+        &self,
+        channel: &ChannelId,
+        author: &str,
+        to: &str,
+        text: &str,
+    ) -> Result<TaskId> {
+        let refuse = |e: String| Err(ChannelError::Adapter(format!("invalid edit: {e}")));
+        if !is_principal_author(author) {
+            return refuse("only a peko edits its messages".to_string());
+        }
+        if text.trim().is_empty() {
+            return refuse("the new text is empty".to_string());
+        }
+        let Some((line, held)) = ChannelPort::find_post(self, channel, to).await? else {
+            return refuse(format!("no message {to} in this conversation"));
+        };
+        let ChannelEvent::Posted {
+            author: by,
+            text: says,
+            board,
+            notice,
+            ..
+        } = &held
+        else {
+            return refuse(format!("{to} is not a message"));
+        };
+        let own = |by: &str| {
+            by == author
+                || matches!((by.parse::<ActorRef>(), author.parse::<ActorRef>()),
+                    (Ok(a), Ok(b)) if self.key_of(&a) == self.key_of(&b))
+        };
+        if !own(by) {
+            // A turn has the id of the message that started it before its
+            // eyes, and takes it for its own message's.
+            let tail = ChannelPort::peek_tail(self, channel, 50, None).await?;
+            let newest = tail.events.iter().rev().find_map(|(_, ev)| match ev {
+                ChannelEvent::Posted {
+                    author: by, text, ..
+                } if ev.is_message() && own(by) => {
+                    let start: String = text.chars().take(60).collect();
+                    Some(format!(
+                        "; your newest one here is {} ({start:?})",
+                        ev.msg_id()?
+                    ))
+                }
+                _ => None,
+            });
+            return refuse(format!(
+                "{to} is someone else's message{}",
+                newest.unwrap_or_default()
+            ));
+        }
+        if !held.is_message() || board.is_some() || notice.is_some() {
+            return refuse(format!("{to} is not a message with a text of your own"));
+        }
+        if says == text {
+            return refuse(format!("{to} says exactly that already"));
+        }
+        Ok(line)
     }
 
     /// An author's name as this runtime knows it, else the address.
@@ -6072,8 +6225,15 @@ impl ChannelPort for ChannelStore {
 
     async fn peek(&self, channel: &ChannelId, since: &Checkpoint) -> Result<Vec<ChannelEvent>> {
         let tier = self.resolve_tier(channel).await?;
-        let items = self.read_events(tier, channel, since).await?;
+        let mut items = self.read_events(tier, channel, since).await?;
+        self.with_edits(tier, channel, items.iter_mut().map(|(_, ev)| ev))
+            .await?;
         Ok(items.into_iter().map(|(_, ev)| ev).collect())
+    }
+
+    async fn edits(&self, channel: &ChannelId) -> Result<Arc<crate::Edits>> {
+        let tier = self.resolve_tier(channel).await?;
+        self.edits_of(tier, channel).await
     }
 
     async fn peek_with_ids(
@@ -6082,7 +6242,10 @@ impl ChannelPort for ChannelStore {
         since: &Checkpoint,
     ) -> Result<Vec<(TaskId, ChannelEvent)>> {
         let tier = self.resolve_tier(channel).await?;
-        self.read_events(tier, channel, since).await
+        let mut items = self.read_events(tier, channel, since).await?;
+        self.with_edits(tier, channel, items.iter_mut().map(|(_, ev)| ev))
+            .await?;
+        Ok(items)
     }
 
     async fn peek_tail(
@@ -6092,7 +6255,10 @@ impl ChannelPort for ChannelStore {
         before: Option<&TaskId>,
     ) -> Result<TailPage> {
         let tier = self.resolve_tier(channel).await?;
-        self.read_tail(tier, channel, limit, before).await
+        let mut page = self.read_tail(tier, channel, limit, before).await?;
+        self.with_edits(tier, channel, page.events.iter_mut().map(|(_, ev)| ev))
+            .await?;
+        Ok(page)
     }
 
     async fn search(&self, channel: &ChannelId, query: &ChannelQuery) -> Result<SearchPage> {
@@ -9436,6 +9602,138 @@ mod tests {
             .unwrap();
         let folded = ChannelPort::reactions(&store, &channel).await.unwrap();
         assert!(folded.on(&target).is_empty());
+    }
+
+    /// A peko gives its own message a new text: every reader gives the
+    /// message that text, the log keeps both posts, and nothing counts,
+    /// notifies or can be replied to as a message.
+    #[tokio::test]
+    async fn an_edit_changes_what_a_message_says() {
+        let store = ChannelStore::new(tmp_cfg("post-edit"));
+        let creator = pid("prin_alice");
+        let channel = store
+            .create(&creator, CreateOpts::runtime("team"))
+            .await
+            .unwrap();
+        let alice = ActorRef::from(&creator);
+        let maya = "user:local:maya";
+        let bob = "principal:local:prin_bob";
+        let (line, posted) = store
+            .post_with_event(&channel, &alice, PostMsg::root("looking"))
+            .await
+            .unwrap();
+        let target = posted_msg_id(&posted).unwrap().to_string();
+        let says = || async {
+            let (_, ev) = ChannelPort::find_post(&store, &channel, &target)
+                .await
+                .unwrap()
+                .unwrap();
+            match ev {
+                ChannelEvent::Posted { text, .. } => text,
+                other => panic!("{other:?}"),
+            }
+        };
+        assert_eq!(says().await, "looking");
+
+        for (author, edit, why) in [
+            (maya, PostMsg::edit(&target, "x"), "only a peko"),
+            (bob, PostMsg::edit(&target, "x"), "someone else's"),
+            ("prin_alice", PostMsg::edit(&target, " "), "empty"),
+            ("prin_alice", PostMsg::edit(&target, "looking"), "already"),
+            ("prin_alice", PostMsg::edit("msg_nope", "x"), "no message"),
+            (
+                "prin_alice",
+                PostMsg::edit(&target, "x").with_options(vec!["a".into(), "b".into()]),
+                "only the new text",
+            ),
+        ] {
+            let refused = store
+                .post_attributed_with_event(&channel, &alice, author, edit)
+                .await;
+            match refused {
+                Err(ChannelError::Adapter(e)) => assert!(e.contains(why), "{e}"),
+                other => panic!("{why}: {other:?}"),
+            }
+        }
+
+        let (edit_line, edited) = store
+            .post_with_event(&channel, &alice, PostMsg::edit(&target, "found it"))
+            .await
+            .unwrap();
+        let ChannelEvent::Posted {
+            parent, reply_to, ..
+        } = &edited
+        else {
+            panic!("an edit is a post");
+        };
+        assert_eq!(parent.as_deref(), Some(line.as_str()));
+        assert_eq!(*reply_to, None);
+        assert!(!edited.is_message());
+        assert_eq!(says().await, "found it");
+        store
+            .post_with_event(&channel, &alice, PostMsg::edit(&target, "fixed it"))
+            .await
+            .unwrap();
+        assert_eq!(says().await, "fixed it");
+
+        let texts = |events: Vec<(TaskId, ChannelEvent)>| -> Vec<String> {
+            events
+                .into_iter()
+                .filter(|(_, ev)| ev.is_message())
+                .map(|(_, ev)| match ev {
+                    ChannelEvent::Posted { text, .. } => text,
+                    _ => unreachable!(),
+                })
+                .collect()
+        };
+        let all = store
+            .peek_with_ids(&channel, &Checkpoint::zero())
+            .await
+            .unwrap();
+        assert_eq!(texts(all), ["fixed it"]);
+        let tail = store.peek_tail(&channel, 10, None).await.unwrap();
+        assert_eq!(texts(tail.events), ["fixed it"]);
+        for (words, found) in [("fixed", 1), ("looking", 0), ("found", 0)] {
+            let query = ChannelQuery {
+                text: Some(words.into()),
+                author: None,
+                before: None,
+                limit: 10,
+            };
+            let page = ChannelPort::search(&store, &channel, &query).await.unwrap();
+            assert_eq!(page.events.len(), found, "{words}");
+        }
+        let newest = store.newest_post(&channel).await.unwrap().unwrap();
+        assert!(matches!(newest, ChannelEvent::Posted { text, .. } if text == "fixed it"));
+        assert_eq!(store.person_read(&channel).await.unwrap().unread, 1);
+        // What is synced and proven stays as it was written.
+        let raw = store.post_by_id(&channel, &target).await.unwrap().unwrap();
+        assert!(matches!(raw, ChannelEvent::Posted { text, .. } if text == "looking"));
+
+        let refused = store
+            .post_with_event(&channel, &alice, PostMsg::reply(edit_line, "ok"))
+            .await;
+        assert!(
+            matches!(&refused, Err(ChannelError::Adapter(e)) if e.contains("cannot be replied to")),
+            "{refused:?}"
+        );
+
+        // Whoever takes another's message for their own is told of theirs.
+        let (_, asked) = store
+            .post_attributed_with_event(&channel, &alice, maya, PostMsg::root("so?"))
+            .await
+            .unwrap();
+        let refused = store
+            .post_with_event(
+                &channel,
+                &alice,
+                PostMsg::edit(posted_msg_id(&asked).unwrap(), "x"),
+            )
+            .await;
+        assert!(
+            matches!(&refused, Err(ChannelError::Adapter(e)) if e.contains(&target)),
+            "{refused:?}"
+        );
     }
 
     /// ADR-114 D1, D9: a peko's post asks questions and a person's post

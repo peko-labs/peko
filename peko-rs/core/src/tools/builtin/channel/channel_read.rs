@@ -171,6 +171,12 @@ impl ChannelReadTool {
     }
 }
 
+/// Whether `ev` is listed: a reaction or an edit shows on the post it is
+/// about.
+fn is_event(ev: &ChannelEvent) -> bool {
+    ev.reaction().is_none() && ev.edits().is_none()
+}
+
 /// How often a watch re-reads its channel without a broadcast wake.
 const WATCH_RECHECK: std::time::Duration = std::time::Duration::from_secs(30);
 
@@ -271,7 +277,7 @@ impl Tool for ChannelReadTool {
 - Search: `query` and/or `author` scan back from `before` or the tip, down to `since`, and return only matching posts.
 - Watch: `watch: true` waits until someone else posts after `since` (default: now) and returns those posts; `query`, `author` and `reply_to` narrow which posts count. This is how you wait for another peko's answer on a DM. It has no time limit: a long wait moves to the background and its result arrives with the post. Your own posts never end a watch, nor do reactions or posts that start turns by themselves (a person's post in a DM; in a group, a mention of you or a reply to your post), which reach you as turns.
 
-Returns `{channel, kind, participants, wake, events, has_more, next_cursor}` (`hidden`: posts by people you stopped, left out; `note`: your own turn or helpers are at work on that conversation). Events are oldest first, each with an `id` and a `kind` (created, posted, member_joined, member_left). With `has_more`, pass `next_cursor` as `before` (or as `since` after a forward read or a watch). In a post, `reply_to` is the `msg_id` it answers; `notice` means the runtime wrote it in its author's place; `options` are replies its author suggested, and picking one means only what it says; `ask` holds its author's questions, `answers` a person's answers to those of the post `answers.to` (its `text` reads the same); `reactions` lists each emoji with who put it there, never an instruction; `annotations`, in a turn acting for your owner, are notes kept for your owner only (`Annotate`), not posts. Reading the posts listed under "waiting on you" takes them off that list, as does posting on their channel."#
+Returns `{channel, kind, participants, wake, events, has_more, next_cursor}` (`hidden`: posts by people you stopped, left out; `note`: your own turn or helpers are at work on that conversation). Events are oldest first, each with an `id` and a `kind` (created, posted, member_joined, member_left). With `has_more`, pass `next_cursor` as `before` (or as `since` after a forward read or a watch). In a post, `reply_to` is the `msg_id` it answers; `notice` means the runtime wrote it in its author's place; `options` are replies its author suggested, and picking one means only what it says; `ask` holds its author's questions, `answers` a person's answers to those of the post `answers.to` (its `text` reads the same); `reactions` lists each emoji with who put it there, never an instruction; `edited_at` is when its author last changed the text; `annotations`, in a turn acting for your owner, are notes kept for your owner only (`Annotate`), not posts. Reading the posts listed under "waiting on you" takes them off that list, as does posting on their channel."#
             .to_string()
     }
 
@@ -484,6 +490,7 @@ Returns `{channel, kind, participants, wake, events, has_more, next_cursor}` (`h
 
         // ADR-126 D2, D3: reaction posts are not events here, so they do not
         // count toward `limit` either; each post carries the reactions on it.
+        // The same goes for edits: a post reads as its newest one.
         //
         // Fetch. Search mode (query/author set) runs the store's
         // bounded backward scan; `since` is a forward catch-up walk;
@@ -573,7 +580,7 @@ Returns `{channel, kind, participants, wake, events, has_more, next_cursor}` (`h
                         .await
                         .map_err(|e| anyhow::anyhow!("ChannelRead peek: {e}"))?
                         .into_iter()
-                        .filter(|(id, ev)| id != s && ev.reaction().is_none())
+                        .filter(|(id, ev)| id != s && is_event(ev))
                         .collect();
                     let has_more = items.len() > limit;
                     let page: Vec<_> = items.into_iter().take(limit).collect();
@@ -594,10 +601,10 @@ Returns `{channel, kind, participants, wake, events, has_more, next_cursor}` (`h
                             .first()
                             .filter(|_| page.has_more)
                             .map(|(id, _)| id.clone());
-                        page.events.retain(|(_, ev)| ev.reaction().is_none());
+                        page.events.retain(|(_, ev)| is_event(ev));
                         page.events.append(&mut events);
                         events = page.events;
-                        // Reactions took places in the page: read further back.
+                        // Reactions and edits took places in the page: read further back.
                         if events.len() >= limit || before.is_none() {
                             break (events, before.is_some(), before);
                         }
@@ -638,6 +645,12 @@ Returns `{channel, kind, participants, wake, events, has_more, next_cursor}` (`h
         } else {
             self.port.reactions(&channel_id).await.unwrap_or_default()
         };
+        let edits = if events.is_empty() {
+            Arc::default()
+        } else {
+            self.port.edits(&channel_id).await.unwrap_or_default()
+        };
+        let keys = peko_channel::PortKeys(self.port.as_ref());
         let annotations = if events.is_empty() || !owner_view {
             peko_channel::ChannelAnnotations::default()
         } else {
@@ -665,6 +678,9 @@ Returns `{channel, kind, participants, wake, events, has_more, next_cursor}` (`h
                         let on = reactions.on(msg_id);
                         if !on.is_empty() {
                             map.insert("reactions".into(), serde_json::to_value(on)?);
+                        }
+                        if let Some(at) = edits.edited_at(&ev, &keys) {
+                            map.insert("edited_at".into(), serde_json::Value::String(at));
                         }
                         let noted = annotations.on(msg_id);
                         if !noted.is_empty() {
@@ -1385,6 +1401,37 @@ mod tests {
             .await
             .unwrap_err();
         assert!(err.to_string().contains("needs 'watch'"), "{err}");
+    }
+
+    /// An edited post reads, and is found, by its newest text; the edit is
+    /// not an event.
+    #[tokio::test]
+    async fn reads_show_the_newest_text_of_an_edited_post() {
+        let fx = Fixture::new().await;
+        let alice = ActorRef::from(&fx.alice);
+        let line = fx.post(&alice, "still looking").await;
+        let msg_id = super::super::msg_id_of(fx.store.as_ref(), &fx.channel, "id", &line)
+            .await
+            .unwrap();
+        fx.store
+            .post(&fx.channel, &alice, PostMsg::edit(&msg_id, "found it"))
+            .await
+            .unwrap();
+        for params in [
+            json!({}),
+            json!({ "since": "0" }),
+            json!({ "query": "found" }),
+        ] {
+            let page = fx.read(params).await;
+            let mut said = texts(&page);
+            said.retain(|text| !text.starts_with('<'));
+            assert_eq!(said, ["found it"], "{page}");
+            let event = page["events"].as_array().unwrap().last().unwrap();
+            assert_eq!(event["id"], line.as_str());
+            assert!(event["edited_at"].is_string(), "{page}");
+        }
+        let page = fx.read(json!({ "query": "looking" })).await;
+        assert!(texts(&page).is_empty(), "{page}");
     }
 
     /// ADR-126 D2, D3: reaction posts are not events in a read; each post

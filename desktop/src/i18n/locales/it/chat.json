@@ -212,7 +212,8 @@
     "you": "Tu",
     "notLoaded": "Un messaggio non caricato",
     "replyingTo": "Risposta a {{name}}",
-    "reactFailed": "Impossibile reagire: {{reason}}"
+    "reactFailed": "Impossibile reagire: {{reason}}",
+    "edited": "Modificato"
   },
   "notice": {
     "replyWithheld": "Una risposta è stata trattenuta: le regole del proprietario non la consentono.",

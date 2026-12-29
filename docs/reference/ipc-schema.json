@@ -8572,6 +8572,13 @@
             "null"
           ]
         },
+        "editedAt": {
+          "description": "When its author last gave the message a new text (RFC 3339);\n`text` is that one.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "id": {
           "type": "string"
         },

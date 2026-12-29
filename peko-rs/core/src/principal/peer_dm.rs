@@ -287,12 +287,7 @@ pub(crate) async fn said_before(
         .skip_while(|(_, ev)| !matches!(ev, Posted { msg_id: Some(id), .. } if id == msg_id))
         .skip(1)
         .find_map(|(_, ev)| match ev {
-            Posted {
-                author,
-                text,
-                react: None,
-                ..
-            } => Some((author, text)),
+            Posted { author, text, .. } if ev.is_message() => Some((author, text)),
             _ => None,
         })?;
     let mine = who
@@ -420,13 +415,13 @@ pub(crate) async fn reply_about(
     page.events
         .into_iter()
         .rev()
+        .filter(|(_, event)| event.is_message())
         .find_map(|(_, event)| match event {
-            peko_channel::ChannelEvent::Posted {
-                author,
-                react: None,
-                about,
-                ..
-            } if author != me.address && author != principal.0 => Some(about),
+            peko_channel::ChannelEvent::Posted { author, about, .. }
+                if author != me.address && author != principal.0 =>
+            {
+                Some(about)
+            }
             _ => None,
         })
         .flatten()

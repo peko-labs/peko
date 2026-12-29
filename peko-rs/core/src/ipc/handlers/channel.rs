@@ -1892,9 +1892,16 @@ impl ChannelHandler {
             Ok(page) => {
                 let files_dir = port.local().files_dir(&channel).await.ok();
                 let folders = PekoFolders::of(self.host.principal_manager()).await;
+                // An edit is newer than its message, so this copy holds it.
+                let edits = port.edits(&channel).await.unwrap_or_default();
+                let keys = peko_channel::PortKeys(port.as_ref());
                 let events = page
                     .events
                     .into_iter()
+                    .map(|mut ev| {
+                        edits.apply(&mut ev, &keys);
+                        ev
+                    })
                     .map(|ev| with_received_paths(files_dir.as_deref(), &folders, ev))
                     .collect();
                 send_response(

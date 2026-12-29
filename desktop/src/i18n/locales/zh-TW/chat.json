@@ -204,7 +204,8 @@
     "you": "你",
     "notLoaded": "未載入的訊息",
     "replyingTo": "回覆 {{name}}",
-    "reactFailed": "無法回應：{{reason}}"
+    "reactFailed": "無法回應：{{reason}}",
+    "edited": "已編輯"
   },
   "notice": {
     "replyWithheld": "一則回覆已被攔下：擁有者的規則不允許。",

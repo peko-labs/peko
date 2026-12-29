@@ -1647,7 +1647,8 @@ impl ToolDispatcher {
         // conversation has nothing to add, and refused every such note
         // the policy did not spell out.
         let note_to_owner = tool_name == "ChannelSend"
-            && params.get("react").is_none_or(serde_json::Value::is_null)
+            && params["react"].is_null()
+            && params["edit"].is_null()
             && params["to"].as_str().is_some_and(|to| {
                 to.trim().eq_ignore_ascii_case("owner")
                     || crate::security::owners::owner_of(&principal_id.0).as_deref() == Some(to)

@@ -19,6 +19,7 @@ import { useMessageActions } from "./chat/MessageActions";
 import { MessageAttachments } from "./chat/Attachments";
 import { PageSendContext } from "./chat/pageSend";
 import NoticeLine from "./chat/NoticeLine";
+import EditedMark from "./chat/EditedMark";
 import RunTime from "./chat/RunTime";
 import { AskedLine, MessageNotes, NoteInput } from "./chat/MessageNotes";
 import HubLinkCards, { mayHoldLinks } from "./chat/HubLinkCards";
@@ -260,6 +261,7 @@ export default function ChannelEventRow({
                 <MessageAttachments attachments={event.attachments} />
               )}
             </PageSendContext.Provider>
+            <EditedMark at={event.edited_at} />
             {/* What its links to PekoHub name, as cards (hub ADR-016). */}
             {mayHoldLinks(event.text) && <HubLinkCards text={event.text} />}
             {waitingFor && (

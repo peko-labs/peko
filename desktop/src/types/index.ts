@@ -126,6 +126,8 @@ export interface ChatLogMessage {
   replyTo?: string | null;
   /** The emoji on the message, with who put them there (runtime ADR-126). */
   reactions?: Reaction[];
+  /** When the peko last gave the message a new text (RFC 3339); `text` is that one. */
+  editedAt?: string | null;
   /** Set on a line the runtime wrote in the peko's place (`lib/notice.ts`). */
   notice?: PostNotice | null;
   /**
@@ -705,8 +707,11 @@ export type ChannelEvent =
       /**
        * Set on a post the runtime wrote in the peko's place: shown as a
        * notice from Peko, not as the peko's message (`lib/notice.ts`).
+       * The code `edit` makes the post an edit instead (`lib/edits.ts`).
        */
       notice?: PostNotice | null;
+      /** When the post got the text it has now (set by `foldEdits`). */
+      edited_at?: string;
       /**
        * Files attached to the post (runtime ADR-094). `path` is the file
        * on this computer, empty when this computer does not hold it.

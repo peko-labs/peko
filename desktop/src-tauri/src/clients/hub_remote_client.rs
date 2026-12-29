@@ -454,6 +454,27 @@ fn posted_row(id: String, event: &serde_json::Value) -> Option<serde_json::Value
     }))
 }
 
+/// A page's edits put on the messages they change, and taken out of its
+/// rows: an edit is the peko's new text for a message of its own. The
+/// runtime sends each message with its newest text already; an edit on the
+/// page also says when.
+fn fold_edits(rows: Vec<serde_json::Value>) -> Vec<serde_json::Value> {
+    let (edits, mut rows): (Vec<_>, Vec<_>) = rows
+        .into_iter()
+        .partition(|row| row["notice"]["code"] == "edit");
+    for edit in edits {
+        let to = &edit["notice"]["args"]["to"];
+        let target = rows
+            .iter_mut()
+            .find(|row| !to.is_null() && row["msgId"] == *to && row["sender"] == edit["sender"]);
+        if let Some(row) = target {
+            row["text"] = edit["text"].clone();
+            row["editedAt"] = edit["timestamp"].clone();
+        }
+    }
+    rows
+}
+
 /// Cursors into the host's history rather than this computer's copy.
 const HOST_CURSOR: &str = "msg:";
 
@@ -482,7 +503,7 @@ fn host_page(peer: &str, answer: &serde_json::Value) -> serde_json::Value {
     serde_json::json!({
         "principal": peer,
         "peer": "user:local",
-        "messages": messages,
+        "messages": fold_edits(messages),
         "next_cursor": if has_more { oldest.map(|id| format!("{HOST_CURSOR}{id}")) } else { None },
         "has_more": has_more && oldest.is_some(),
     })
@@ -552,7 +573,7 @@ fn log_page(peer: &str, answer: &serde_json::Value) -> serde_json::Value {
         "principal": peer,
         "peer": "user:local",
         "has_more": next_cursor.is_some(),
-        "messages": messages,
+        "messages": fold_edits(messages),
         "next_cursor": next_cursor,
         "channel": answer.get("channel").cloned().unwrap_or(serde_json::Value::Null),
     })
@@ -812,6 +833,31 @@ mod tests {
         assert_eq!(rows.len(), 1);
         assert_eq!(rows[0]["replyTo"], "m0");
         assert_eq!(rows[0]["reactions"][0]["emoji"], "👍");
+    }
+
+    /// A peko's edit is no row: its message has the new text, and when.
+    #[test]
+    fn an_edit_changes_its_message_and_is_no_row() {
+        let mut first = posted("principal:hub:p", "looking");
+        first["msg_id"] = serde_json::json!("m1");
+        let edit = |id: &str, author: &str, text: &str| {
+            let mut edit = posted(author, text);
+            edit["msg_id"] = serde_json::json!(id);
+            edit["notice"] = serde_json::json!({ "code": "edit", "args": { "to": "m1" } });
+            edit
+        };
+        let page = host_page(
+            "principal:hub:o/p",
+            &serde_json::json!({ "events": [
+                first,
+                edit("m2", "principal:hub:p", "found it"),
+                edit("m3", "principal:hub:other", "mine now"),
+            ] }),
+        );
+        let rows = page["messages"].as_array().unwrap();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0]["text"], "found it");
+        assert!(rows[0]["editedAt"].is_string());
     }
 
     #[test]

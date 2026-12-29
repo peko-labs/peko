@@ -208,7 +208,8 @@
     "you": "You",
     "notLoaded": "A message that isn't loaded",
     "replyingTo": "Replying to {{name}}",
-    "reactFailed": "Couldn't react: {{reason}}"
+    "reactFailed": "Couldn't react: {{reason}}",
+    "edited": "Edited"
   },
   "notice": {
     "replyWithheld": "A reply was withheld: the owner's rules don't allow it.",

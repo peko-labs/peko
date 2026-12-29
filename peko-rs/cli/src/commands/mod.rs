@@ -395,6 +395,14 @@ pub(crate) fn shown_address(address: &str) -> String {
     }
 }
 
+/// What goes before the text of a post that edits an earlier one.
+pub(crate) fn edited_mark(notice: Option<&peko_protocol::channel::Notice>) -> &'static str {
+    match notice.and_then(|notice| notice.edits()) {
+        Some(_) => "(edited an earlier message) ",
+        None => "",
+    }
+}
+
 /// One channel event as a line for people (`peko channel peek`).
 pub(crate) fn shown_channel_event(event: &peko_protocol::channel::ChannelEvent) -> String {
     use peko_protocol::channel::ChannelEvent;
@@ -404,7 +412,11 @@ pub(crate) fn shown_channel_event(event: &peko_protocol::channel::ChannelEvent) 
         } => format!("[{at}] {} created \"{name}\"", shown_address(creator)),
         ChannelEvent::Posted {
             author, text, at, ..
-        } => format!("[{at}] {}: {text}", shown_address(author)),
+        } => format!(
+            "[{at}] {}: {}{text}",
+            shown_address(author),
+            edited_mark(event.notice())
+        ),
         ChannelEvent::MemberJoined { member, at, .. } => {
             format!("[{at}] {} joined", shown_address(member))
         }

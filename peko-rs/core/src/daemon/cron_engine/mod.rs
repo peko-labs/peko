@@ -2181,10 +2181,10 @@ impl CronEngine {
             Ok(calls) => calls.iter().any(|call| {
                 call.tool() == Some("ChannelSend")
                     && call.outcome() == Some("ok")
-                    && call
-                        .start
-                        .as_ref()
-                        .is_some_and(|start| start["params"]["react"].is_null())
+                    && call.start.as_ref().is_some_and(|start| {
+                        // Neither tells anyone something new.
+                        start["params"]["react"].is_null() && start["params"]["edit"].is_null()
+                    })
                     && call.started_at().is_some_and(|at| at >= since)
                     && call.stamp().is_some_and(|stamp| {
                         matches!(stamp.origin,

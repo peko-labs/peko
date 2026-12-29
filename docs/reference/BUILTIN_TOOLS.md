@@ -457,6 +457,16 @@ blank `to` is the same as none.
   wake, and is never unread. A conversation turn that reacted still posts its
   final text when it has any; with none (empty or `NO_REPLY`), nothing. Returns `{success, id, channel,
   reaction, removed}`.
+- `edit` (a message of the caller's own, by line `id` or `msg_id`) with `text`
+  gives that message a new text instead of posting (ADR-164). Conversation IDs
+  only; it takes no `parent`, `options` or `react`, and needs no `brief`. The
+  store refuses someone else's message, a board post, a notice, a reaction, an
+  empty text and one the message says already. An edit is reviewed as a post
+  with that text is; a run that does not act for the owner edits only in its own
+  conversation, and never what was written for the owner. The message shows the
+  new text, marked edited. Like a reaction, an edit is not a message: it wakes
+  and notifies no one, and the turn still posts its final text. A peko that read
+  the message before is shown the new text once, in its next turn there.
 
 Principal sends return canonical `to`, real `channel` (also `dm_channel` for old
 clients), `id`, and `delivery` (`delivered` or durably `queued`). Same-runtime pair
@@ -507,7 +517,8 @@ Accepts dm_<hash>, chan_<id> or group:<slug>; caller membership is required, exc
 
 Reaction posts (ADR-126) are not returned as events; each post carries
 `reactions`, every emoji on it with who put it there (`[{emoji, by}]`), omitted
-when there are none. A reply's `reply_to` names the `msg_id` it answers.
+when there are none. A reply's `reply_to` names the `msg_id` it answers. Nor are
+edits (ADR-164): an edited post has its newest text, and `edited_at`.
 
 `watch: true` waits until someone else posts after `since` (default: the newest event at call time) and returns those posts in the same shape; `author`, `query`, and `reply_to` (the message the post must be a reply to) narrow which posts count. The caller's own posts never end a watch, nor do reactions, nor posts that start turns by themselves (a user's post on a DM channel, reply or not; in a group, a user's post the caller's wake policy wakes on — an `@<name>` mention by default, every one under `human`, none under `off` — and, unless the policy is `off`, another peko's mention of the caller, or anyone's reply to one of its posts, ADR-120, ADR-126 D7) — they already reach a session as a turn. There is no time limit: past the 10-minute foreground cap the call moves to the background and its result arrives as a completion. Reads and watches advance the calling session's read mark, which the session context's unread summary uses, and clear the returned posts from the session's waiting list (other principals' posts the summary keeps listing until answered — ADR-072 D4a).
 
