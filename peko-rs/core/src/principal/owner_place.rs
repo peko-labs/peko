@@ -127,9 +127,10 @@ pub fn parse_when(
 }
 
 /// The clock line of a run of `stamp`, to the minute; `None` leaves the
-/// renderer's own, which calls this computer's time local.
+/// renderer's own, which calls this computer's time local. It names the
+/// weekday: left to work it out, a small model put "this weekend" a day late.
 fn clock(place: Option<&Place>, stamp: &ActingFor, now: DateTime<Utc>) -> Option<String> {
-    const MINUTE: &str = "%Y-%m-%dT%H:%M%:z";
+    const MINUTE: &str = "%A %Y-%m-%dT%H:%M%:z";
     let here = now.with_timezone(&Local);
     let utc = now.format("%Y-%m-%dT%H:%MZ");
     let Some(place) = place else {
@@ -213,8 +214,8 @@ mod tests {
             let line = clock(place.as_ref(), &stamp, now()).unwrap();
             assert!(
                 line.starts_with(
-                    "Current time: 2026-12-28T20:34+09:00 (your owner's: Asia/Tokyo, from their \
-                     phone \"Ada's iPhone\")"
+                    "Current time: Monday 2026-12-28T20:34+09:00 (your owner's: Asia/Tokyo, from \
+                     their phone \"Ada's iPhone\")"
                 ),
                 "{line}"
             );

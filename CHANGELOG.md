@@ -38,6 +38,11 @@ All notable changes to Peko.
 
 ### Fixed
 
+- **A small job is one message, not two.** Asked to take eggs off a list, a peko said
+  it would, then said it had. For a quick job it is now asked to react first, and
+  keeps the opening line for longer work.
+- **"This weekend" is this weekend.** The clock a peko reads had a date and no weekday,
+  and one that worked it out while doing something else was a day off.
 - **A PDF in Japanese can be read.** On a server a peko had nothing to make a PDF
   with and wrote the file by hand, so Japanese came out as unrelated symbols, and
   it said the file was fine. The server image now has a PDF tool and a Japanese

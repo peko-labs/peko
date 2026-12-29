@@ -853,11 +853,12 @@ fn take_changed_cell(
 /// [`RuntimeContextState`]).
 ///
 /// The RFC3339 local timestamp already carries the offset, so no
-/// separate timezone line is emitted.
+/// separate timezone line is emitted. The weekday is written out: a small
+/// model gets it wrong when it has to work it out from the date.
 fn render_current_time() -> String {
     format!(
         "Current time: {} (local) / {} (UTC)",
-        Local::now().format("%Y-%m-%dT%H:%M%:z"),
+        Local::now().format("%A %Y-%m-%dT%H:%M%:z"),
         Utc::now().format("%Y-%m-%dT%H:%MZ")
     )
 }
@@ -1940,14 +1941,17 @@ mod tests {
             .expect("first render must inject the clock");
         let expected = format!(
             "Current time: {} (local) / {} (UTC)",
-            Local::now().format("%Y-%m-%dT%H:%M%:z"),
+            Local::now().format("%A %Y-%m-%dT%H:%M%:z"),
             Utc::now().format("%Y-%m-%dT%H:%MZ")
         );
         assert!(first.contains(&expected), "got: {first}");
         // No seconds component: with seconds the local timestamp would
         // read `HH:MM:SS+oo:oo`, so the minute string would be followed
         // by `:SS` instead of the offset / `Z`.
-        let with_seconds = format!("Current time: {}:", Local::now().format("%Y-%m-%dT%H:%M"));
+        let with_seconds = format!(
+            "Current time: {}:",
+            Local::now().format("%A %Y-%m-%dT%H:%M")
+        );
         assert!(!first.contains(&with_seconds), "got: {first}");
 
         // A second render in the same minute must NOT re-inject the

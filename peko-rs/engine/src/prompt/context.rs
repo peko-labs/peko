@@ -52,10 +52,12 @@ pub fn render_unheard_section(iteration: usize) -> Option<&'static str> {
     match iteration {
         0 | 1 => Some(
             "When you can answer without a tool, just answer: no `ChannelSend`. Otherwise, before \
-             any other tool, call `ChannelSend` in the same response: \
-             {\"react\": \"<one emoji>\", \"parent\": \"<id of the message above>\"} or \
-             {\"text\": \"<one short line>\"}. The person has heard nothing from you since they \
-             wrote, and text beside a tool call reaches no one.",
+             any other tool, call `ChannelSend` in the same response. For a quick job (a \
+             reminder, a note, a list, one look-up), react: {\"react\": \"<one emoji>\", \
+             \"parent\": \"<id of the message above>\"}; your answer follows in seconds. For \
+             longer work, say what you are doing: {\"text\": \"<one short line>\"}. The person \
+             has heard nothing from you since they wrote, and text beside a tool call reaches no \
+             one.",
         ),
         2 => None,
         _ => Some(
