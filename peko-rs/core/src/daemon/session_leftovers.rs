@@ -429,6 +429,29 @@ mod tests {
         assert!(t.asked(1).contains("Any rain?"));
     }
 
+    /// One sent while the turn is still at work joins it, marked as an
+    /// addition to that work. The mark is not kept with the message.
+    #[tokio::test(flavor = "multi_thread")]
+    #[serial_test::serial]
+    async fn a_message_sent_during_a_turn_adds_to_its_work() {
+        let t = Talking::new().await;
+        t.adapter
+            .queue_tool_call("t1", "Glob", serde_json::json!({"pattern": "*"}));
+        let release = t.adapter.hold_last();
+        t.adapter.queue_text("Cold, and no rain.");
+        t.adapter.queue_text("Bye.");
+        let first = t.write("Is it cold out?");
+        t.until_asked(1).await;
+        write_meanwhile(&t, "Any rain?").await;
+        release.notify_one();
+
+        assert_eq!(done(first).await.unwrap(), "Cold, and no rain.");
+        let mark = "This came while you were working";
+        assert!(t.asked(1).contains("Any rain?") && t.asked(1).contains(mark));
+        done(t.write("Thanks.")).await.unwrap();
+        assert!(t.asked(2).contains("Any rain?") && !t.asked(2).contains(mark));
+    }
+
     /// The same for a message that came over the tunnel.
     #[tokio::test(flavor = "multi_thread")]
     #[serial_test::serial]

@@ -1778,9 +1778,10 @@ impl ToolDispatcher {
         //    stopped meanwhile. One that did not finish, or whose tool
         //    reports what became of its effects, answers with the notice.
         //    A receipt for work in the background stands as it is.
-        let in_background = result
-            .as_ref()
-            .is_ok_and(|json| json["task_id"].is_string() && json["status"] == "running");
+        let in_background = result.as_ref().is_ok_and(|json| {
+            json["task_id"].is_string()
+                && matches!(json["status"].as_str(), Some("running" | "queued"))
+        });
         let cancelled = !in_background
             && (cancel_fired.load(Ordering::SeqCst)
                 || call.abort_signal.as_ref().is_some_and(|rx| *rx.borrow()));

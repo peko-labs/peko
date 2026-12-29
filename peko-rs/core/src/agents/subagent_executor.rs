@@ -73,6 +73,9 @@ pub struct StreamingResumeOutcome {
     pub token_usage: Option<(usize, usize, usize)>,
 }
 
+/// How often a run that waits its turn looks whether the session is free.
+const SESSION_BUSY_POLL: std::time::Duration = std::time::Duration::from_millis(500);
+
 /// Configuration for subagent execution
 #[derive(Debug, Clone)]
 pub struct ExecutionConfig {
@@ -135,6 +138,10 @@ pub struct ExecutionConfig {
     /// channel that reaches the user. `None` for non-conversation
     /// runs (and standalone/test contexts with no channel port).
     pub conversation_channel: Option<String>,
+    /// A session that is busy takes this run when the one going there
+    /// ends, in the order the runs were asked for. Default false: the run
+    /// is refused.
+    pub wait_turn: bool,
     /// Whom the run acts for (ADR-078): the caller's stamp. The executor
     /// re-caps it against the target session before the run starts.
     /// `None` leaves the run unattributed (fail-closed).
@@ -206,6 +213,7 @@ impl Default for ExecutionConfig {
             force_compact: false,
             conversation: false,
             conversation_channel: None,
+            wait_turn: false,
             acting_for: None,
             role_prompt: None,
             page_limit: None,
@@ -1276,14 +1284,42 @@ impl SubagentExecutor {
         config: ExecutionConfig,
         parent_cancel: Option<tokio_util::sync::CancellationToken>,
     ) -> Result<String> {
-        let pre = self
-            .resume_preflight(
-                resume_session_id,
-                parent_session_key,
-                AttachKind::Resume,
-                &config,
-            )
-            .await?;
+        // Held until this run is registered, so the next one in line finds
+        // it going.
+        let _turn = if config.wait_turn {
+            self.turn_on(resume_session_id, parent_session_key).await
+        } else {
+            None
+        };
+        let pre = loop {
+            match self
+                .resume_preflight(
+                    resume_session_id,
+                    parent_session_key,
+                    AttachKind::Resume,
+                    &config,
+                )
+                .await
+            {
+                Err(e)
+                    if config.wait_turn && crate::session::ownership::is_run_active_error(&e) =>
+                {
+                    let stopped = async {
+                        match &parent_cancel {
+                            Some(cancel) => cancel.cancelled().await,
+                            None => std::future::pending().await,
+                        }
+                    };
+                    tokio::select! {
+                        () = stopped => anyhow::bail!(
+                            "Stopped before it started: the session was still busy."
+                        ),
+                        () = tokio::time::sleep(SESSION_BUSY_POLL) => {}
+                    }
+                }
+                pre => break pre?,
+            }
+        };
 
         info!(
             "Resuming subagent session: run_id={} session={} depth={}",
@@ -1307,6 +1343,42 @@ impl SubagentExecutor {
             stream_events: None,
         })
         .await
+    }
+
+    /// This caller's place in line for the session at `target`. `None` when
+    /// there is no such session, which the run's own checks report.
+    async fn turn_on(
+        &self,
+        target: &str,
+        parent_session_key: &str,
+    ) -> Option<tokio::sync::OwnedMutexGuard<()>> {
+        let session = self.session_at(target, parent_session_key).await?;
+        let line = self
+            .tooling
+            .agent_runs()
+            .for_principal(&self.principal_id)
+            .line(&session);
+        Some(line.lock_owned().await)
+    }
+
+    /// The id of the session at `target`, as the caller names it.
+    async fn session_at(&self, target: &str, parent_session_key: &str) -> Option<String> {
+        let metas = {
+            let mut manager = self.session_manager.write().await;
+            manager.list_all_sessions(false).await.ok()?
+        };
+        let caller = peko_session::SessionId::from(parent_session_key);
+        peko_session::path::resolve_reference(&metas, caller, target)
+            .ok()
+            .map(|id| id.to_string())
+    }
+
+    /// Whether a run is going in the session at `target`.
+    pub async fn is_busy(&self, target: &str, parent_session_key: &str) -> bool {
+        match self.session_at(target, parent_session_key).await {
+            Some(id) => self.has_active_run_for_child(&id).await,
+            None => false,
+        }
     }
 
     /// Streaming variant of [`Self::resume_and_execute`] (agent-session

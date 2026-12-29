@@ -100,6 +100,9 @@ pub trait SubagentRuntime: Send + Sync {
     /// when there is no such session.
     async fn session_path(&self, session_id: &str) -> Option<String>;
 
+    /// Whether a run is going in the session at `path`, as `caller` names it.
+    async fn is_busy(&self, path: &str, caller: &str) -> bool;
+
     /// Execute a subagent spawn and wait for completion (or framework
     /// detach on timeout).
     async fn execute_and_wait(&self, request: SpawnRequest) -> anyhow::Result<SubagentRunView>;

@@ -64,6 +64,13 @@ use peko_quota::{QuotaScope, UsageAttribution};
 use std::sync::Arc;
 use tracing::{debug, info, warn};
 
+/// Stands under a message someone sent while the run was at work. Without
+/// it a model often answered that message and ended the turn, with what it
+/// had just said it would do never begun.
+const WRITTEN_MEANWHILE: &str = "\n\n[peko] This came while you were working. Unless it says \
+    otherwise, it adds to what you were asked before: answer it, and also do what you have not \
+    done yet.";
+
 /// Result of running the agentic loop
 #[derive(Debug, Clone)]
 pub struct AgenticResult {
@@ -1076,6 +1083,10 @@ impl AgenticLoop {
                             "AgenticLoop: failed to persist steering message {}: {e}",
                             msg.id
                         );
+                    }
+                    // The session keeps the message as it was written.
+                    if msg.from_peer && iteration > 1 {
+                        msg.content.push_str(WRITTEN_MEANWHILE);
                     }
                     messages.push(LlmMessage::user(msg.content));
                 }

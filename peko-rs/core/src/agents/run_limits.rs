@@ -5,7 +5,7 @@
 
 use std::collections::HashMap;
 use std::num::NonZeroUsize;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, Weak};
 
 use peko_subject::PrincipalId;
 
@@ -44,6 +44,8 @@ pub struct AgentRunLimiter {
     state: Mutex<RunState>,
     /// Woken when a run ends or the limit is raised ([`Self::room`]).
     freed: tokio::sync::Notify,
+    /// Runs waiting for a busy session, by its id, first come first served.
+    lines: Mutex<HashMap<String, Weak<tokio::sync::Mutex<()>>>>,
 }
 
 impl Default for AgentRunLimiter {
@@ -54,6 +56,7 @@ impl Default for AgentRunLimiter {
                 max: DEFAULT_MAX_RUNNING_AGENTS,
             }),
             freed: tokio::sync::Notify::new(),
+            lines: Mutex::default(),
         }
     }
 }
@@ -91,6 +94,19 @@ impl AgentRunLimiter {
             }
             freed.await;
         }
+    }
+
+    /// The line of runs waiting for `session`: whoever holds the lock is
+    /// next. It hands itself on in the order it was asked for.
+    pub fn line(&self, session: &str) -> Arc<tokio::sync::Mutex<()>> {
+        let mut lines = self.lines.lock().expect("agent run lines lock poisoned");
+        lines.retain(|_, line| line.strong_count() > 0);
+        if let Some(line) = lines.get(session).and_then(Weak::upgrade) {
+            return line;
+        }
+        let line = Arc::default();
+        lines.insert(session.to_string(), Arc::downgrade(&line));
+        line
     }
 
     pub fn active(&self) -> usize {
