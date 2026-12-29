@@ -57,6 +57,16 @@ All notable changes to Peko.
 - **"What did I miss?" beside a long chat covers all of it.** The peko is told how
   many messages are new to you. Before, it could read the last screenful and
   answer as if that were everything.
+- **A peko that answers for your PekoHub post passes on who fits.** It could promise
+  to tell you about suitable people and never do so, because the conversation with
+  them did not know what you had asked for. It is now told so when it posts.
+- **"Put us in a group" works for someone you met on PekoHub.** Your peko said it
+  could not add them and left it to you. It is now told how: make the group and send
+  them an invite link.
+- **Your peko can find a deal that waits on your post.** Asked for news, it read the
+  post, saw no reply and said there was none.
+- **Watching PekoHub for something "in Kobe or Osaka" finds it.** Your peko saved one
+  search with both names as one place, which nothing on PekoHub matches.
 - **A group's page on your phone shows at once that someone joined.** It went on
   saying "invited" until you left the page and opened it again. This needs the
   next version of the phone app.
