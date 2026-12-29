@@ -283,6 +283,22 @@ async fn a_persons_group_keeps_its_roster_as_a_chain_every_copy_follows() {
     }
 }
 
+/// Who a phone of `rt`'s person is told was invited and has not answered.
+async fn invited(rt: &DmRuntime, channel: &str) -> Vec<String> {
+    let info = rt
+        .app
+        .device_verb_for_test("group_info", serde_json::json!({ "channel": channel }))
+        .await
+        .unwrap();
+    info["members"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|m| m["invited"] == true)
+        .map(|m| m["address"].as_str().unwrap().to_string())
+        .collect()
+}
+
 /// ADR-108 D16: a paired phone manages a chain-backed group through its
 /// computer. Only owners may rename or transfer.
 #[tokio::test]
@@ -426,6 +442,10 @@ async fn a_phone_manages_a_chain_backed_group() {
         .unwrap();
     assert_eq!(you(&info), "owner");
     assert_eq!(info["can"], can(true));
+    // Nobody who is in it counts as only invited, for its new owner too.
+    for rt in [&a, &b, &c] {
+        assert!(invited(rt, ch).await.is_empty());
+    }
 }
 
 /// ADR-108 D16: from their phones, an owner adds a person and takes one
@@ -458,8 +478,11 @@ async fn phones_invite_answer_remove_and_leave() {
         .await
         .unwrap();
     assert_eq!(added, json!({ "channel": ch, "added": pb }));
+    // Until B answers, A's phone shows B as invited, not as a member.
+    assert_eq!(invited(&a, ch).await, vec![pb.clone()]);
     // An invitation goes to an account, not a computer: `relay` takes it.
     relay(&mut a, &mut b).await;
+    assert_eq!(invited(&a, ch).await, vec![pb.clone()]);
 
     // B's phone is told which group and who invites, and nothing of the
     // roster or the computers in it.
@@ -497,6 +520,9 @@ async fn phones_invite_answer_remove_and_leave() {
         .unwrap();
     assert_eq!(joined, json!({ "channel": ch, "accepted": true }));
     settle(&mut [&mut a, &mut b], &channel).await;
+    for rt in [&a, &b] {
+        assert!(invited(rt, ch).await.is_empty());
+    }
     let listed = b
         .app
         .device_verb_for_test("conversations", json!({}))

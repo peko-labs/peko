@@ -531,11 +531,12 @@ computer holds it and signs its roster, the phone holds no copy.
 For a group's controls and profile cards (ADR-108 D16):
 `group_info { channel }` → `{ channel, name, created_at?, members:
 [{ address, kind, name?, display_name?, handle?, you, role: owner
-| member, wake?: human | mention | off }], add: [{ address, name?,
+| member, invited?, wake?: human | mention | off }], add: [{ address, name?,
 display_name?, avatar? }], can: { rename, transfer, invite, link, remove,
-leave } }`. `wake` is only on the person's own pekos hosted here. The
-computer verifies each change even when the phone shows the corresponding
-control.
+leave } }`. `wake` is only on the person's own pekos hosted here.
+`invited: true` is on a person who has not accepted yet, told only by the
+computer that invited them. The computer verifies each change even when the phone shows the
+corresponding control.
 `group_add { channel, peko | member }` → `{ channel, added }` (`peko`: one
 of the person's own here; `member`: `user:hub:<id>` or `peko:hub:<id>`),
 `group_remove { channel, member }` → `{ channel, removed }`,

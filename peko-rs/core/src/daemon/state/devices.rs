@@ -941,6 +941,12 @@ impl AppState {
         // Rename and transfer require a signed roster.
         let signed = group.signed;
         let manages = acting == "owner";
+        // Kept by the computer that invited them, which hears the answer.
+        let invited = self
+            .store()
+            .unanswered_invitations(&channel)
+            .await
+            .unwrap_or_default();
         let mut members = Vec::with_capacity(people.len());
         for person in &people {
             let mut member = json!({
@@ -955,6 +961,9 @@ impl AppState {
             if let Ok(actor) = ActorRef::from_str(&person.address) {
                 let info = self.channel_port.actor_info(&actor).await;
                 put(&mut member, "avatar", self.hosted_avatar(&info).await);
+            }
+            if !person.you && invited.iter().any(|i| is(person, i)) {
+                member["invited"] = json!(true);
             }
             // What makes one of the person's own pekos answer here.
             if let Some((id, _)) = own.iter().find(|(_, info)| is(person, &info.address)) {
