@@ -32,7 +32,7 @@ use std::sync::{Arc, Mutex};
 
 use crate::agents::subagent_executor::StreamingResumeOutcome;
 use crate::common::paths::PathResolver;
-use crate::daemon::session_leftovers::{take_written, STOP_NOTE};
+use crate::daemon::session_leftovers::{first_to_answer, take_written, STOP_NOTE};
 use crate::daemon::state::StreamingRunHandle;
 use crate::ipc::handlers::RequestHandler;
 use crate::ipc::packet::{
@@ -3150,15 +3150,15 @@ mod left_in_the_inbox_tests {
     }
 
     /// "Is it cold out?" is asked, and two messages are written while its
-    /// model call goes; what the conversation reads in the end.
+    /// model call goes, which get one answer; what the conversation reads
+    /// in the end.
     async fn two_more_written_meanwhile(
         t: &Talking,
         leaves_at: Option<&'static str>,
         posts: usize,
     ) -> Vec<String> {
         let release = t.adapter.hold_last();
-        t.adapter.queue_text("No, no rain.");
-        t.adapter.queue_text("Nor snow.");
+        t.adapter.queue_text("Neither rain nor snow.");
         let first = send(t, "Is it cold out?", leaves_at);
         t.until_asked(1).await;
         for text in ["Any rain?", "Snow?"] {
@@ -3173,6 +3173,10 @@ mod left_in_the_inbox_tests {
         release.notify_one();
         done(first).await;
         t.until_posted(posts).await;
+        // One turn, which read both.
+        let asked = t.asked(1);
+        let (rain, snow) = (asked.find("Any rain?"), asked.find("Snow?"));
+        assert!(rain.is_some() && rain < snow, "{asked}");
         t.posts().await
     }
 
@@ -3188,14 +3192,13 @@ mod left_in_the_inbox_tests {
             t.owner = ActorRef::User("local".into());
             t.adapter.queue_text("It is cold out.");
             assert_eq!(
-                two_more_written_meanwhile(&t, Some(leaves_at), 6).await,
+                two_more_written_meanwhile(&t, Some(leaves_at), 5).await,
                 [
                     "Is it cold out?",
                     "Any rain?",
                     "Snow?",
                     "It is cold out.",
-                    "No, no rain.",
-                    "Nor snow."
+                    "Neither rain nor snow."
                 ],
                 "the client left at {leaves_at:?}"
             );
@@ -3287,13 +3290,12 @@ mod left_in_the_inbox_tests {
             t.owner = ActorRef::User("local".into());
             t.adapter.queue_error("HTTP error 401: invalid api key");
             assert_eq!(
-                two_more_written_meanwhile(&t, leaves_at, 5).await,
+                two_more_written_meanwhile(&t, leaves_at, 4).await,
                 [
                     "Is it cold out?",
                     "Any rain?",
                     "Snow?",
-                    "No, no rain.",
-                    "Nor snow."
+                    "Neither rain nor snow."
                 ],
                 "the client left at {leaves_at:?}"
             );
@@ -4422,7 +4424,8 @@ async fn run_principal_send(
             send_response(sink, done).await?;
 
             // Gap-2: drain any steering messages that arrived during the
-            // final-iteration drain and start a successor run for each.
+            // final-iteration drain and start one successor run for all of
+            // them ([`first_to_answer`]).
             // The agentic loop only drains the inbox at the top of every
             // iteration, so a `Steer` push that races with the final
             // answer was acknowledged (`Done { success: true }`) but
@@ -4444,7 +4447,8 @@ async fn run_principal_send(
             } else {
                 drain_pending_steering(host, &session_id).await
             };
-            for msg in pending_steering {
+            let inbox = host.inbox_registry().get_or_create(&session_id).await;
+            if let Some(msg) = first_to_answer(inbox.as_ref(), pending_steering).await {
                 run_steering_successor(
                     host,
                     sink,
@@ -4572,7 +4576,8 @@ async fn run_principal_send(
             } else {
                 Vec::new()
             };
-            for msg in written {
+            let inbox = host.inbox_registry().get_or_create(&session_id).await;
+            if let Some(msg) = first_to_answer(inbox.as_ref(), written).await {
                 run_steering_successor(
                     host,
                     sink,
