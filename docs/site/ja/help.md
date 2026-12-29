@@ -1,4 +1,4 @@
-<!-- en: e085c44cfbe7 -->
+<!-- en: 5827e9fe3453 -->
 # 困ったときは
 
 ## モデルが応答しない
@@ -48,4 +48,4 @@ Peko はオープンソースで無料です。PekoHub はベータ期間中は�
 
 ## それでも解決しない
 
-[GitHub](https://github.com/peko-labs/peko/issues) で問題を報告してください。何をしたか、何を期待したか、実際に何が起きたかを書いてください。
+[support@pekohub.ai](mailto:support@pekohub.ai) にメールを送るか、[GitHub](https://github.com/peko-labs/peko/issues) で問題を報告してください（GitHub の内容は誰でも読めます）。何をしたか、何を期待したか、実際に何が起きたかを書いてください。
