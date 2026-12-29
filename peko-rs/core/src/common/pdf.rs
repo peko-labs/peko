@@ -1,11 +1,16 @@
-//! The text of a PDF, for `Read` and `Fetch`. It comes out here, so every
-//! model can read one and nothing needs to be installed.
+//! The text of a PDF, for `Read` and `Fetch`, and for `Read` the picture
+//! that a scanned page is. It comes out here, so every model can read one
+//! and nothing needs to be installed.
 
 /// Stop taking pages once their text is this long.
 const MAX_TEXT_BYTES: usize = 4 * 1024 * 1024;
 
 /// How long a file may take before it is given up on.
 const TIME: std::time::Duration = std::time::Duration::from_secs(30);
+
+/// The longer side of a scanned page that has to be made smaller: enough
+/// for the print on an A4 sheet.
+const LONGEST_SIDE: u32 = 2000;
 
 /// Whether `bytes` begin as a PDF does.
 pub(crate) fn is_pdf(bytes: &[u8]) -> bool {
@@ -22,6 +27,71 @@ pub(crate) async fn text(bytes: Vec<u8>) -> Result<String, String> {
         Ok(Err(_)) => Err("this PDF is damaged and its text could not be read".into()),
         Err(_) => Err("this PDF took too long to read".into()),
     }
+}
+
+/// A page that is a picture, as a scanner makes them.
+pub(crate) struct Scan {
+    pub(crate) picture: Vec<u8>,
+    pub(crate) mime: &'static str,
+    /// How many pages the PDF has.
+    pub(crate) pages: usize,
+}
+
+/// The largest picture on `page` (from 1) of the PDF `bytes`, which on a
+/// scan is the page itself.
+pub(crate) async fn scan(bytes: Vec<u8>, page: usize) -> Result<Scan, String> {
+    match tokio::time::timeout(
+        TIME,
+        tokio::task::spawn_blocking(move || picture(bytes, page)),
+    )
+    .await
+    {
+        Ok(Ok(scan)) => scan,
+        Ok(Err(_)) => Err("this PDF is damaged and its pages could not be shown".into()),
+        Err(_) => Err("this PDF took too long to show".into()),
+    }
+}
+
+fn picture(bytes: Vec<u8>, page: usize) -> Result<Scan, String> {
+    use pdf_oxide::extractors::ImageData;
+    let failed = |e: pdf_oxide::Error| format!("this PDF could not be read: {e}");
+    let doc = pdf_oxide::PdfDocument::from_bytes(bytes).map_err(failed)?;
+    let pages = doc.page_count().map_err(failed)?;
+    if page == 0 || page > pages {
+        return Err(format!("no page {page}: this PDF has {pages}"));
+    }
+    let image = doc
+        .extract_images(page - 1)
+        .map_err(failed)?
+        .into_iter()
+        .max_by_key(|image| u64::from(image.width()) * u64::from(image.height()))
+        .ok_or_else(|| format!("page {page} of {pages} is blank: no text and no picture"))?;
+    // A scanner's own JPEG goes on as it is.
+    let fits = peko_message::media::MediaKind::Image.max_block_bytes();
+    if let ImageData::Jpeg(jpeg) = image.data() {
+        if jpeg.len() as u64 <= fits {
+            return Ok(Scan {
+                picture: jpeg.clone(),
+                mime: "image/jpeg",
+                pages,
+            });
+        }
+    }
+    let decoded = match image.data() {
+        ImageData::Jpeg(jpeg) => image::load_from_memory(jpeg),
+        ImageData::Raw { .. } => image::load_from_memory(&image.to_png_bytes().map_err(failed)?),
+    }
+    .map_err(|e| format!("the picture on page {page} could not be read: {e}"))?;
+    let small = decoded.thumbnail(LONGEST_SIDE, LONGEST_SIDE).to_rgb8();
+    let mut jpeg = Vec::new();
+    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut jpeg, 85)
+        .encode_image(&small)
+        .map_err(|e| format!("the picture on page {page} could not be shown: {e}"))?;
+    Ok(Scan {
+        picture: jpeg,
+        mime: "image/jpeg",
+        pages,
+    })
 }
 
 fn extract(bytes: Vec<u8>) -> Result<String, String> {
@@ -111,18 +181,66 @@ pub(crate) fn sample(pages: &[&str]) -> Vec<u8> {
             stream.len()
         ));
     }
-    let mut pdf = String::from("%PDF-1.4\n");
+    assemble(objects.into_iter().map(String::into_bytes).collect())
+}
+
+/// A PDF as a scanner makes it: on each page one gray picture, `side`
+/// pixels square, and no text.
+#[cfg(test)]
+pub(crate) fn sample_scan(pages: usize, side: u32) -> Vec<u8> {
+    let mut jpeg = Vec::new();
+    image::codecs::jpeg::JpegEncoder::new(&mut jpeg)
+        .encode_image(&image::GrayImage::from_pixel(
+            side,
+            side,
+            image::Luma([200]),
+        ))
+        .unwrap();
+    let kids: Vec<String> = (0..pages).map(|i| format!("{} 0 R", 5 + i)).collect();
+    let mut picture = format!(
+        "<</Type/XObject/Subtype/Image/Width {side}/Height {side}/ColorSpace/DeviceGray\
+         /BitsPerComponent 8/Filter/DCTDecode/Length {}>>stream\n",
+        jpeg.len()
+    )
+    .into_bytes();
+    picture.extend(jpeg);
+    picture.extend(b"\nendstream");
+    let draw = "q 595 0 0 842 0 0 cm /Im0 Do Q";
+    let mut objects = vec![
+        b"<</Type/Catalog/Pages 2 0 R>>".to_vec(),
+        format!("<</Type/Pages/Kids[{}]/Count {pages}>>", kids.join(" ")).into_bytes(),
+        picture,
+        format!("<</Length {}>>stream\n{draw}\nendstream", draw.len()).into_bytes(),
+    ];
+    for _ in 0..pages {
+        objects.push(
+            b"<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]/Contents 4 0 R\
+              /Resources<</XObject<</Im0 3 0 R>>>>>>"
+                .to_vec(),
+        );
+    }
+    assemble(objects)
+}
+
+#[cfg(test)]
+fn assemble(objects: Vec<Vec<u8>>) -> Vec<u8> {
+    let mut pdf = b"%PDF-1.4\n".to_vec();
     let mut offsets = String::new();
     for (i, object) in objects.iter().enumerate() {
         offsets.push_str(&format!("{:010} 00000 n \n", pdf.len()));
-        pdf.push_str(&format!("{} 0 obj{object}endobj\n", i + 1));
+        pdf.extend(format!("{} 0 obj", i + 1).bytes());
+        pdf.extend(object);
+        pdf.extend(b"endobj\n");
     }
     let (size, xref) = (objects.len() + 1, pdf.len());
-    pdf.push_str(&format!(
-        "xref\n0 {size}\n0000000000 65535 f \n{offsets}trailer<</Size {size}/Root 1 0 R>>\n\
-         startxref\n{xref}\n%%EOF"
-    ));
-    pdf.into_bytes()
+    pdf.extend(
+        format!(
+            "xref\n0 {size}\n0000000000 65535 f \n{offsets}trailer<</Size {size}/Root 1 0 R>>\n\
+             startxref\n{xref}\n%%EOF"
+        )
+        .bytes(),
+    );
+    pdf
 }
 
 #[cfg(test)]

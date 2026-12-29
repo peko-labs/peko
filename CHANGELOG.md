@@ -38,6 +38,8 @@ All notable changes to Peko.
 
 ### Fixed
 
+- **A scanned PDF can be read.** `Read` refused a PDF whose pages are pictures, such as
+  a paper form scanned with a phone. It now shows them, one page at a time.
 - **A small job is one message, not two.** Asked to take eggs off a list, a peko said
   it would, then said it had. For a quick job it is now asked to react first, and
   keeps the opening line for longer work.
