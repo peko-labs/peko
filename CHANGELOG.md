@@ -122,6 +122,9 @@ All notable changes to Peko.
   could you ...?" without the `@` that wakes Mio, took it for asked, and nothing
   came. It is now told when a post reached no one. It also no longer thanks Mio
   for the answer and repeats it to you, who read it already.
+- **A photo sent on a weak signal arrives whole.** When a phone repeated a piece of a
+  file while the first try was still on its way, the peko kept that piece twice and the
+  picture was damaged.
 
 ## [0.22.1] - 2026-12-28
 

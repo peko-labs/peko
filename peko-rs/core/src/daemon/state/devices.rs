@@ -87,6 +87,9 @@ pub(crate) struct DeviceRuntime {
     /// Held from looking for a post to making it, so two tries at one
     /// post, arriving together, make it once.
     posting: tokio::sync::Mutex<()>,
+    /// Held from looking at what an upload holds to adding a piece, so
+    /// two tries at one piece, arriving together, add it once.
+    uploading: tokio::sync::Mutex<()>,
     pump_started: AtomicBool,
 }
 
@@ -99,6 +102,7 @@ impl DeviceRuntime {
             grouped: Mutex::new(HashMap::new()),
             asks_pushed: Mutex::new(HashSet::new()),
             posting: tokio::sync::Mutex::new(()),
+            uploading: tokio::sync::Mutex::new(()),
             pump_started: AtomicBool::new(false),
         }
     }
@@ -1553,6 +1557,7 @@ impl AppState {
         tokio::fs::create_dir_all(&dir)
             .await
             .map_err(|e| format!("cannot keep the file: {e}"))?;
+        let _uploading = self.devices.uploading.lock().await;
         let held = tokio::fs::metadata(&path).await.map_or(0, |m| m.len());
         if offset == 0 && held == 0 {
             // A new file: what this phone left unfinished long ago goes
@@ -3792,6 +3797,43 @@ mod tests {
     /// ADR-108 D8: a phone sends a file in pieces, names it on a post,
     /// and reads it back in pieces; a file is reached only through a post
     /// in one of the person's conversations.
+    /// A phone whose signal was gone sends a piece again; the first try,
+    /// held up on the way, arrives in the same moment.
+    #[tokio::test]
+    async fn a_piece_that_arrives_twice_at_once_is_kept_once() {
+        use base64::Engine as _;
+        let mut rig = Rig::new().await;
+        let piece = base64::engine::general_purpose::STANDARD.encode(vec![7u8; 1000]);
+        let tries: Vec<_> = (0..8)
+            .map(|_| {
+                rig.phone.request(
+                    &rig.runtime,
+                    "upload",
+                    json!({ "id": "upload-0001", "offset": 0, "data": piece }),
+                )
+            })
+            .collect();
+        futures::future::join_all(tries.into_iter().map(|(request_id, signature)| {
+            rig.app
+                .on_device_message(TunnelMessage::TunnelDeviceRequest {
+                    request_id,
+                    device_id: rig.phone.device_id.clone(),
+                    runtime_id: rig.runtime.clone(),
+                    signature,
+                })
+        }))
+        .await;
+        rig.sent_within(Duration::from_millis(200)).await;
+        let next = rig
+            .ask(
+                "upload",
+                json!({ "id": "upload-0001", "offset": 1000, "data": "AA==" }),
+            )
+            .await
+            .unwrap();
+        assert_eq!(next["received"], 1001);
+    }
+
     #[tokio::test]
     async fn a_phone_sends_a_file_and_reads_it_back() {
         use base64::Engine as _;
