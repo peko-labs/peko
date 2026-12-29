@@ -39,7 +39,7 @@ impl AttachTool {
 
 /// `raw` as an absolute path: `~` expanded, relative paths taken from
 /// the workspace (as the file tools do).
-fn resolve(raw: &str, workspace: &Path) -> PathBuf {
+pub(super) fn resolve(raw: &str, workspace: &Path) -> PathBuf {
     let path = crate::tools::builtin::paths::expand_tilde(raw);
     if path.is_absolute() {
         path

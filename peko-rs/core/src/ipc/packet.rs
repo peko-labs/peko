@@ -1043,7 +1043,18 @@ pub enum RequestPacket {
         approve: bool,
         #[serde(default)]
         always: bool,
+        /// A `draft` the owner edited: the text they sent themself
+        /// (ADR-165 D4), with `approve: false`. The peko reads it.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        sent_text: Option<String>,
     },
+
+    /// The messages your pekos drafted for you to send in `channel_id`,
+    /// oldest first (ADR-165 D5). The owner only, local callers only;
+    /// decided with `approval_decide`. Answered with
+    /// `ChannelDraftsResult`.
+    #[serde(rename = "channel_drafts")]
+    ChannelDrafts { request_id: u64, channel_id: String },
 
     /// A peko's secrets and the secret requests waiting for its owner
     /// (ADR-116 D3): names only, never values. Owner only, local callers
@@ -2354,6 +2365,7 @@ impl RequestPacket {
             | Self::PrincipalSetupStatus { request_id, .. }
             | Self::PrincipalSetupRun { request_id, .. }
             | Self::ApprovalDecide { request_id, .. }
+            | Self::ChannelDrafts { request_id, .. }
             | Self::SecretList { request_id, .. }
             | Self::SecretProvide { request_id, .. }
             | Self::SecretDecline { request_id, .. }
@@ -2656,6 +2668,19 @@ pub struct ApprovalInfo {
     /// may also take them out (ADR-133 D11, `channel_remove`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub group: Option<String>,
+    /// `draft`: the message as it would be sent (ADR-165 D2). Approving
+    /// sends it as the owner; it is never *always*.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub draft: Option<crate::principal::drafts::Draft>,
+}
+
+/// One of `ChannelDraftsResult`'s rows: whose draft, and the request.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct ChannelDraft {
+    /// The peko's name, for `approval_decide`.
+    pub peko: String,
+    pub request: ApprovalInfo,
 }
 
 /// A conversation's last failed run, as `principal_log` reports it
@@ -4437,6 +4462,13 @@ pub enum ResponsePacket {
         approvals: Vec<ApprovalInfo>,
     },
 
+    /// Response to `ChannelDrafts` (ADR-165 D5).
+    #[serde(rename = "channel_drafts_result")]
+    ChannelDraftsResult {
+        request_id: u64,
+        drafts: Vec<ChannelDraft>,
+    },
+
     /// What the owner's decision did (`message`: e.g. "Approved apr_…
     /// Running it for … now").
     #[serde(rename = "approval_decided")]
@@ -5559,6 +5591,7 @@ impl ResponsePacket {
             | Self::ApprovalList { request_id, .. }
             | Self::PrincipalSetupStatus { request_id, .. }
             | Self::ApprovalDecided { request_id, .. }
+            | Self::ChannelDraftsResult { request_id, .. }
             | Self::SecretList { request_id, .. }
             | Self::SecretDone { request_id, .. }
             | Self::BrowserResult { request_id, .. }
@@ -5705,6 +5738,7 @@ impl ResponsePacket {
             Self::ApprovalList { .. } => "ApprovalList",
             Self::PrincipalSetupStatus { .. } => "PrincipalSetupStatus",
             Self::ApprovalDecided { .. } => "ApprovalDecided",
+            Self::ChannelDraftsResult { .. } => "ChannelDraftsResult",
             Self::SecretList { .. } => "SecretList",
             Self::SecretDone { .. } => "SecretDone",
             Self::BrowserResult { .. } => "BrowserResult",

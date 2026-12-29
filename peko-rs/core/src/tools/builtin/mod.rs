@@ -41,7 +41,7 @@ pub use bash::BashTool;
 pub use browser::BrowserTool;
 pub use changes::ChangesTool;
 pub use channel::{
-    AnnotateTool, AskTool, AttachTool, ChannelReadTool, ChannelSendTool, SuggestTool,
+    AnnotateTool, AskTool, AttachTool, ChannelReadTool, ChannelSendTool, DraftTool, SuggestTool,
 };
 pub use computer::ComputerTool;
 pub use fetch::{FetchTool, FETCH_TOOL_NAME};

@@ -106,6 +106,17 @@
     "visitorBudget": "Jemand hat erreicht, was er über {{peko}} ausgeben darf. Sein Gespräch wartet.",
     "visitorBudgetAllow": "Noch einmal so viel erlauben"
   },
+  "draft": {
+    "title": "{{name}} hat das für dich zum Senden geschrieben. Nur du siehst es.",
+    "to": "An {{name}}",
+    "toGroup": "An „{{group}}“: {{people}}",
+    "reply": "Als Antwort",
+    "replyTo": "Als Antwort auf: {{text}}",
+    "send": "Senden",
+    "edit": "Bearbeiten",
+    "open": "Chat öffnen",
+    "dismiss": "Verwerfen"
+  },
   "secret": {
     "request": "{{peko}} bittet um <name/>",
     "mcpRequest": "{{peko}} bittet um <name/> für seinen MCP-Server <server/>",

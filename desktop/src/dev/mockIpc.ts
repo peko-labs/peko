@@ -351,6 +351,38 @@ const channels = [
 const mockWakes = { perHour: "60", perDay: "300", spentHour: 12, spentDay: 40, held: 0, freeAt: null };
 
 const RIN = { channelId: "dm_rin", peer: "user:hub:rin-account", account: "rin-account", name: "Rin" };
+/** Messages a peko wrote for you to send (runtime ADR-165): one to Rin, one to a group. */
+const mockDraft = (id: string, peko: string, draft: Record<string, unknown>) => ({
+  peko,
+  request: {
+    id,
+    actor: "user:local",
+    trust: "trusted",
+    summary: String(draft.text),
+    reason: "",
+    created_at: ago(1),
+    expires_at: ago(-1400),
+    kind: "draft",
+    draft,
+  },
+});
+let mockDrafts = [
+  mockDraft("apr_msg1", "aria", {
+    channel: RIN.channelId,
+    conversation: "dm",
+    to: "Rin",
+    recipients: ["Rin"],
+    text: "Here is the booking for the hut. We should be at the trailhead by eight, so let's take the 6:10 train.",
+    files: [{ name: "hut-booking.pdf", path: "/tmp/hut-booking.pdf", mime: "application/pdf", size: 48_200 }],
+  }),
+  mockDraft("apr_msg2", "aria", {
+    channel: "chan_launch",
+    conversation: "group",
+    to: "launch-plan",
+    recipients: ["Ben", "Rin", "bolt"],
+    text: "I'm running ten minutes late. Please start without me.",
+  }),
+];
 const rinPost = (author: string, text: string, mins: number, id: string) => ({
   kind: "posted",
   channel: RIN.channelId,
@@ -1206,8 +1238,14 @@ function handle(cmd: string, args: Record<string, unknown> = {}): unknown {
       return [];
     case "principal_answer_secret":
       return args.decline ? "Declined." : "Saved.";
+    // One message a peko wrote for you to send (runtime ADR-165).
     case "principal_approvals":
-      return [];
+      return mockDrafts.filter((d) => d.peko === args.name).map((d) => d.request);
+    case "channel_drafts":
+      return mockDrafts.filter((d) => d.request.draft.channel === args.channelId);
+    case "principal_decide_approval":
+      mockDrafts = mockDrafts.filter((d) => d.request.id !== args.id);
+      return "";
     case "channel_list":
       return channels.map((c) => ({ channelId: c.channelId, runtimeId: "local" }));
     case "channel_undelivered":

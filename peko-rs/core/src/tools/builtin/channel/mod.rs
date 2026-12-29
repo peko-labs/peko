@@ -26,6 +26,7 @@ pub mod channel_read;
 pub mod channel_send;
 pub mod channel_tool;
 pub mod contacts;
+pub mod draft;
 pub(crate) mod invite_links;
 pub mod suggest;
 pub use annotate::{AnnotateTool, ANNOTATE_TOOL_NAME};
@@ -37,6 +38,7 @@ pub use channel_send::{
     ChannelSendArgs, ChannelSendResult, ChannelSendTool, CHANNEL_SEND_TOOL_NAME,
 };
 pub use channel_tool::{ChannelTool, CHANNEL_TOOL_NAME};
+pub use draft::{DraftTool, DRAFT_TOOL_NAME};
 pub use suggest::{SuggestTool, SUGGEST_TOOL_NAME};
 
 /// The log line of the message `reference` names: a post's line `id` as it

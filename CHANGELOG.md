@@ -12,6 +12,11 @@ All notable changes to Peko.
   message shows the new text and is marked "Edited"; an edit sends no
   notification. The phone app shows this from its next version; until then, and
   on computers with an older Peko, the new text may arrive as one more line.
+- **Your peko can write a message for you to send.** Ask it to tell Bob something
+  or to send a friend a picture, and it drafts the message in that chat, files
+  included. You see all of it and who would get it, and you send or dismiss it:
+  nothing goes out in your name without that. A peko that sits in on a chat can
+  suggest an answer there the same way.
 - **Your phone can show what your pekos keep beside a chat**: their notes on
   messages, and which peko sits in, which it can also switch on or off. You can
   ask your peko about a chat or a message from there too. This needs a version of

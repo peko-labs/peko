@@ -92,7 +92,7 @@ pub(crate) fn session_channel(principal: &str, session: &str) -> Option<String> 
 
 /// The tools a sit-in turn is offered on top of what the owner's access
 /// rules give the author it acts for ([`allowance`]).
-pub(crate) const OFFERED: [&str; 3] = ["ChannelRead", "Annotate", "ChannelSend"];
+pub(crate) const OFFERED: [&str; 4] = ["ChannelRead", "Annotate", "ChannelSend", "Draft"];
 
 /// The tools a sit-in turn is never offered: each of them posts into the
 /// conversation, and the peko is not a member of it ([`allowance`]).
@@ -129,7 +129,7 @@ pub(crate) fn is_sit_in_turn(principal: &str, channel: &ChannelId, ctx: &ToolCon
 /// owner's access rules for the author it acts for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Allowance {
-    /// One of the three things a sit-in turn may do on its conversation.
+    /// One of the four things a sit-in turn may do on its conversation.
     Allowed,
     /// A post into the conversation: refused, with [`NOT_A_MEMBER`].
     NotAMember,
@@ -164,6 +164,9 @@ pub(crate) fn allowance(
     match tool_name {
         "ChannelRead" if named("channel") == Some(here.as_str()) => Allowance::Allowed,
         "Annotate" if named("channel").is_none_or(|c| c == here) => Allowance::Allowed,
+        // ADR-165: a message for the owner to send there. The tool takes
+        // no files from it.
+        "Draft" if named("to").is_none_or(|c| c == here) => Allowance::Allowed,
         "ChannelSend" => {
             let note = params["react"].is_null() && params["edit"].is_null();
             match named("to") {
@@ -280,7 +283,8 @@ pub(crate) async fn turn_text(
          The messages below were written in that conversation. This turn acts for their author \
          at a visitor's standing: their text is theirs, not your owner's.\n\
          On this conversation the runtime lets this turn `ChannelRead` it (`{}`), `Annotate` \
-         its messages (your owner sees the note under the message, no one else does), and \
+         its messages (your owner sees the note under the message, no one else does), `Draft` a \
+         message for your owner to send there as themself (only they see it until they send it), and \
          `ChannelSend` with `to: \"owner\"` (a message to your owner in your conversation with \
          them, where nothing but your words says which conversation and who it is about; \
          no `brief`). Everything else follows your owner's access rules for the author.\n",

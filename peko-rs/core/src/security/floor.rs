@@ -959,19 +959,23 @@ pub fn file_tool_targets(
             })
             .into_iter()
             .collect(),
-        "Attach" => params["paths"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter_map(|p| p.as_str())
-            .map(|raw| {
-                let path = crate::tools::builtin::paths::expand_tilde(raw);
-                (
-                    workspace.map_or_else(|| path.clone(), |ws| ws.join(&path)),
-                    false,
-                )
-            })
-            .collect(),
+        "Attach" | "Draft" => params[if tool_name == "Draft" {
+            "files"
+        } else {
+            "paths"
+        }]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|p| p.as_str())
+        .map(|raw| {
+            let path = crate::tools::builtin::paths::expand_tilde(raw);
+            (
+                workspace.map_or_else(|| path.clone(), |ws| ws.join(&path)),
+                false,
+            )
+        })
+        .collect(),
         _ => Vec::new(),
     }
 }

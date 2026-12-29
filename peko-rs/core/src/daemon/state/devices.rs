@@ -2223,6 +2223,7 @@ impl AppState {
                     "created_at": record.created_at.to_rfc3339(),
                     "expires_at": record.expires_at.to_rfc3339(),
                     "kind": crate::principal::policy_gate::request_kind(&record),
+                    "draft": crate::principal::drafts::draft_of(&record),
                 }));
             }
         }
@@ -2268,7 +2269,7 @@ impl AppState {
         device: &DeviceRecord,
         args: &Value,
     ) -> Result<Value, String> {
-        use crate::principal::policy_gate::{decide_request_via, Decision};
+        use crate::principal::policy_gate::{close_edited_draft, decide_request_via, Decision};
         let id = arg_str(args, "id")?;
         let approve = args
             .get("approve")
@@ -2306,6 +2307,14 @@ impl AppState {
             .into_iter()
             .find(|(owned, _)| owned == name)
             .ok_or("[forbidden] Only the peko's owner decides its approval requests.")?;
+        // ADR-165 D4: a draft the person edited and sent from the phone.
+        if let (false, Some(text)) = (approve, args.get("sent_text").and_then(Value::as_str)) {
+            let message =
+                close_edited_draft(&self.principal_manager, &principal, id, text, Some(&via))
+                    .await
+                    .map_err(|e| format!("{e}"))?;
+            return Ok(json!({ "message": message }));
+        }
         let decision = if approve {
             Decision::Approve { always }
         } else {
@@ -6726,50 +6735,12 @@ mod tests {
 
     #[tokio::test]
     async fn a_phone_decides_an_approval_request_as_the_owner() {
-        use crate::principal::config::{
-            PrincipalConfig, PrincipalGovernanceConfig, PrincipalIdentityConfig,
-            PrincipalIntentConfig, PrincipalRoutingConfig,
-        };
         use crate::principal::policy_gate::{pending_requests, PrincipalPolicyGate};
         use crate::security::judge::{GatedCall, PolicyGate as _};
         use peko_tools_core::{ActingFor, Compartment, Origin, Trust};
 
         let mut rig = Rig::new().await;
-        let roles = rig.app.data_dir.join("pekos").join("mochi").join("roles");
-        tokio::fs::create_dir_all(&roles).await.unwrap();
-        tokio::fs::write(
-            roles.join("primary.md"),
-            "---\ndescription: \"Test\"\n---\n\nYou are mochi.\n",
-        )
-        .await
-        .unwrap();
-        let peko = rig
-            .app
-            .principal_manager()
-            .create(PrincipalConfig {
-                actor_key: None,
-                name: "mochi".into(),
-                id: None,
-                did: None,
-                owner: me(),
-                identity: PrincipalIdentityConfig {
-                    display_name: Some("mochi".into()),
-                    description: None,
-                    avatar: None,
-                },
-                intent: PrincipalIntentConfig::default(),
-                governance: PrincipalGovernanceConfig::default(),
-                routing: PrincipalRoutingConfig::default(),
-                exposure: peko_auth::Exposure::LocalOnly,
-                status: None,
-                boot_state: None,
-                permissions: Vec::new(),
-                preferred_model_id: None,
-                quota: None,
-                bootstrap: None,
-            })
-            .await
-            .unwrap();
+        let peko = mochi(&rig).await;
         let gate = PrincipalPolicyGate::new(Arc::downgrade(rig.app.principal_manager()));
         let mut call = GatedCall {
             call_id: Some("call_gated".into()),
@@ -6884,6 +6855,191 @@ mod tests {
             .unwrap();
         let here = sink.0.into_inner().unwrap().pop().expect("one response");
         assert_eq!(here["approvals"][0]["actor_name"], "Maya", "{here}");
+    }
+
+    /// A peko of the person's, `mochi`.
+    async fn mochi(rig: &Rig) -> Arc<crate::principal::Principal> {
+        use crate::principal::config::{
+            PrincipalConfig, PrincipalGovernanceConfig, PrincipalIdentityConfig,
+            PrincipalIntentConfig, PrincipalRoutingConfig,
+        };
+        let roles = rig.app.data_dir.join("pekos").join("mochi").join("roles");
+        tokio::fs::create_dir_all(&roles).await.unwrap();
+        tokio::fs::write(
+            roles.join("primary.md"),
+            "---\ndescription: \"Test\"\n---\n\nYou are mochi.\n",
+        )
+        .await
+        .unwrap();
+        rig.app
+            .principal_manager()
+            .create(PrincipalConfig {
+                actor_key: None,
+                name: "mochi".into(),
+                id: None,
+                did: None,
+                owner: me(),
+                identity: PrincipalIdentityConfig {
+                    display_name: Some("mochi".into()),
+                    description: None,
+                    avatar: None,
+                },
+                intent: PrincipalIntentConfig::default(),
+                governance: PrincipalGovernanceConfig::default(),
+                routing: PrincipalRoutingConfig::default(),
+                exposure: peko_auth::Exposure::LocalOnly,
+                status: None,
+                boot_state: None,
+                permissions: Vec::new(),
+                preferred_model_id: None,
+                quota: None,
+                bootstrap: None,
+            })
+            .await
+            .unwrap()
+    }
+
+    /// ADR-165: what a peko wrote for the person shows on the phone and in
+    /// its chat, is sent from either as the person's own message, once, and
+    /// never "always"; one they changed is closed with what they sent.
+    #[tokio::test]
+    async fn a_phone_sends_what_a_peko_drafted() {
+        use crate::ipc::handlers::RequestHandler as _;
+        use crate::principal::drafts;
+        use peko_channel::ChannelPort as _;
+
+        const KAI: &str = "3f0f3c55-0a53-4f0e-9f0e-1a2b3c4d5e6f";
+        struct Sink(Mutex<Vec<Value>>);
+        #[async_trait::async_trait]
+        impl crate::ipc::response_sink::ResponseSink for Sink {
+            async fn send_bytes(&self, bytes: &[u8]) -> std::io::Result<()> {
+                self.0
+                    .lock()
+                    .unwrap()
+                    .push(serde_json::from_slice(bytes).map_err(std::io::Error::other)?);
+                Ok(())
+            }
+        }
+        async fn in_chat(rig: &Rig, channel: &str) -> Vec<Value> {
+            let sink = Sink(Mutex::default());
+            crate::ipc::handlers::principal::PrincipalHandler::new(Arc::new(rig.app.clone()))
+                .handle(
+                    crate::ipc::packet::RequestPacket::ChannelDrafts {
+                        request_id: 1,
+                        channel_id: channel.into(),
+                    },
+                    &peko_auth::caller::CallerContext::local(),
+                    &sink,
+                    &crate::ipc::server::PeerAddr::Ip("127.0.0.1:0".parse().unwrap()),
+                )
+                .await
+                .unwrap();
+            let said = sink.0.into_inner().unwrap().pop().expect("one response");
+            said["drafts"]
+                .as_array()
+                .cloned()
+                .unwrap_or_else(|| panic!("{said}"))
+        }
+
+        let mut rig = Rig::new().await;
+        let peko = mochi(&rig).await;
+        let opened = rig
+            .ask("open_dm", json!({ "account": KAI, "name": "Kai" }))
+            .await
+            .unwrap();
+        let dm = opened["channel"].as_str().unwrap().to_string();
+        let channel = peko_channel::ChannelId::parse(&dm).unwrap();
+        let dir = peko
+            .memory
+            .sessions_dir()
+            .parent()
+            .unwrap()
+            .join("approvals");
+        let port = Arc::clone(&rig.app.tunnel_channel_port);
+        let write = |text: &'static str| {
+            let (port, dir, channel, id) = (
+                Arc::clone(&port),
+                dir.clone(),
+                channel.clone(),
+                peko.id.0.clone(),
+            );
+            async move {
+                let wanted = drafts::Wanted {
+                    text,
+                    reply_to: None,
+                    files: &[],
+                };
+                let draft = drafts::prepare(port.as_ref(), &channel, wanted)
+                    .await
+                    .unwrap();
+                let call = crate::security::judge::GatedCall {
+                    call_id: None,
+                    principal_id: id,
+                    principal_name: Some("mochi".into()),
+                    session_id: None,
+                    agent_id: None,
+                    workspace: None,
+                    stamp: peko_tools_core::ActingFor::runtime(),
+                    tool_name: drafts::DRAFT_TOOL_NAME.into(),
+                    params: serde_json::to_value(&draft).unwrap(),
+                };
+                drafts::file(&dir, call).unwrap().id
+            }
+        };
+
+        let id = write("On my way").await;
+        let listed = rig.ask("approvals", json!({})).await.unwrap();
+        let row = &listed["approvals"][0];
+        assert_eq!(
+            (row["kind"].as_str(), row["draft"]["text"].as_str()),
+            (Some("draft"), Some("On my way")),
+            "{row}"
+        );
+        assert_eq!(row["draft"]["recipients"], json!(["Kai"]), "{row}");
+        let here = in_chat(&rig, &dm).await;
+        assert_eq!(here.len(), 1);
+        assert_eq!(
+            (here[0]["peko"].as_str(), here[0]["request"]["id"].as_str()),
+            (Some("mochi"), Some(id.as_str()))
+        );
+
+        let decide = |id: &str, more: Value| {
+            let mut args = json!({ "peko": "mochi", "id": id });
+            args.as_object_mut()
+                .unwrap()
+                .extend(more.as_object().unwrap().clone());
+            args
+        };
+        let always = decide(&id, json!({ "approve": true, "always": true }));
+        assert!(rig.ask("approval_decide", always).await.is_err());
+        let yes = decide(&id, json!({ "approve": true }));
+        rig.ask("approval_decide", yes.clone()).await.unwrap();
+        assert!(rig.ask("approval_decide", yes).await.is_err());
+        assert!(in_chat(&rig, &dm).await.is_empty());
+
+        // Changed on the phone: closed, and nothing more is posted by it.
+        let id = write("At seven").await;
+        let changed = decide(&id, json!({ "approve": false, "sent_text": "At eight" }));
+        let said = rig.ask("approval_decide", changed).await.unwrap();
+        assert!(
+            said["message"].as_str().unwrap().contains("At eight"),
+            "{said}"
+        );
+        assert!(in_chat(&rig, &dm).await.is_empty());
+
+        let posts: Vec<_> = port
+            .peek_with_ids(&channel, &peko_channel::Checkpoint::zero())
+            .await
+            .unwrap()
+            .into_iter()
+            .filter_map(|(_, event)| match event {
+                peko_channel::ChannelEvent::Posted { text, author, .. } => Some((text, author)),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(posts.len(), 1, "{posts:?}");
+        assert_eq!(posts[0].0, "On my way");
+        assert!(posts[0].1.starts_with("user:"), "{posts:?}");
     }
 
     #[tokio::test]

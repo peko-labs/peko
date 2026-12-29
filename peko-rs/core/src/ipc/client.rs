@@ -696,6 +696,7 @@ impl DaemonClient {
             id: id.into(),
             approve,
             always,
+            sent_text: None,
         })
         .await
     }
