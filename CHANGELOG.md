@@ -87,6 +87,9 @@ All notable changes to Peko.
 - **One bad moment no longer takes all your pekos offline.** When a file could
   not be read for an instant, the part of Peko that sends messages stopped, and
   every connection to PekoHub closed at once until Peko was restarted.
+- **Your phone can say why a peko isn't answering.** When its plan is used up, its
+  provider is down or the last reply failed, the phone is told, with the time of the next
+  try. Until now only the computer app was.
 - **A reminder says what is true when it comes.** Asked to remind you to buy
   what is on your list, a peko named the eggs you had bought since and left out
   the tofu you had added.
