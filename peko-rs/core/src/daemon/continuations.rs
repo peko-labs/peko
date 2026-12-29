@@ -324,6 +324,53 @@ mod tests {
         );
     }
 
+    /// The engine stopped during a turn, with one more message queued: the
+    /// turn goes on when it is back and takes both in. The first is in the
+    /// session already and is not given twice.
+    #[tokio::test(flavor = "multi_thread")]
+    #[serial_test::serial]
+    async fn a_turn_cut_off_by_a_restart_answers_what_was_written() {
+        let t = Talking::new().await;
+        let session = t
+            .manager
+            .ensure_peer_child_ingress(&t.principal, &t.owner)
+            .await
+            .unwrap()
+            .child_id;
+        let turns = t.manager.peer_child_turns_for(&t.principal).await.unwrap();
+        let mut handle = turns.session_manager().write().await;
+        let saved = handle.open_session(&session).await.unwrap().unwrap();
+        saved.add_user("Is it cold?".to_string()).await.unwrap();
+        drop(handle);
+
+        // As the last engine left it.
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("parked.json");
+        let before = crate::principal::parking::Parking::load(path.clone());
+        before.underway(&session, None, "mock", Some("Is it cold?"));
+        before.underway(&session, None, "mock", Some("Any rain?"));
+        t.principal
+            .parking
+            .take_over(crate::principal::parking::Parking::load(path));
+
+        let run = t.principal.parking.get(&session).expect("it goes on");
+        t.adapter.queue_text("Cold, and no rain.");
+        let (inbox, port) = (
+            t.manager.shared_inbox_registry(),
+            t.manager.channel_port().unwrap(),
+        );
+        let continued = continue_run(&t.manager, &inbox, &port, &t.principal, &run).await;
+        assert_eq!(continued, Some(true));
+        assert_eq!(t.posts().await, ["Cold, and no rain."]);
+        let asked = format!(
+            "{:?}",
+            t.adapter.recorded_requests().last().unwrap().messages
+        );
+        assert_eq!(asked.matches("Is it cold?").count(), 1, "{asked}");
+        assert_eq!(asked.matches("Any rain?").count(), 1, "{asked}");
+        assert!(t.principal.parking.get(&session).is_none());
+    }
+
     /// A turn of the nightly pass that waits for its provider goes on later
     /// from the history it read: still with the pass's limits. Any other
     /// scheduled turn goes on with everything.

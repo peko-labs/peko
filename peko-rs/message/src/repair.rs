@@ -18,7 +18,8 @@ use crate::{ContentBlock, LlmMessage, MessageRole};
 /// Text used for synthetic results backfilled when an assistant
 /// `ToolCall` has no recorded result anywhere in the history.
 const INTERRUPTED_RESULT: &str =
-    "[repair] tool execution was interrupted before a result was recorded";
+    "[repair] tool execution was interrupted before a result was recorded; it may have taken \
+     effect all the same, so check before you do it again";
 
 /// Repair a loaded message history so it satisfies provider-side
 /// structural invariants:

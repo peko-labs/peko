@@ -3620,6 +3620,18 @@ reads as nothing parked.
 Sessions on one lane share `attempts` and `next_attempt_at`; a `peko_limit`
 entry holds every lane until the meter resets.
 
+### 5¾.2⅞a¼ Turns under way — `<local>/turns.json` (2026-12-29)
+
+A JSON array, one entry per conversation turn that is running: `{ session_id,
+conversation?, lane, since, cut_off, written }`. `written` is what the turn
+was started with and what people wrote to it meanwhile. Written when a turn starts, removed
+when it ends in any way. What an engine finds here when it starts was cut off
+by its restart: each becomes a parked run of kind `engine_stopped`, due at
+once, whose turn goes on from its history plus whatever of `written` the
+history lacks. `cut_off` counts the times in a row; at the third the turn
+is given up. Groups' community turns, cron jobs and the runtime's own turns
+are not listed.
+
 ### 5¾.2⅞a½ What root has looked at — `<local>/activity.json`, `<local>/last_runs/` (2026-12-25)
 
 `last_runs/<session_id>.json` is how a session's last run stands: `{ run_id,

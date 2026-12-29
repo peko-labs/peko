@@ -15,7 +15,7 @@
 //! session until the meter resets (or the owner lifts it).
 
 use std::collections::BTreeMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::Duration;
 
@@ -24,7 +24,7 @@ use serde::{Deserialize, Serialize};
 
 pub use crate::common::disruption::Disrupted;
 use crate::common::disruption::{
-    next_attempt, PEKO_LIMIT, PROVIDER_QUOTA, PROVIDER_UNREACHABLE, VISITOR_BUDGET,
+    next_attempt, ENGINE_STOPPED, PEKO_LIMIT, PROVIDER_QUOTA, PROVIDER_UNREACHABLE, VISITOR_BUDGET,
 };
 
 /// When a lane comes back, its waiting sessions continue this far apart.
@@ -43,7 +43,8 @@ pub struct ParkedRun {
     pub conversation: Option<String>,
     /// The model the run uses (catalog id).
     pub lane: String,
-    /// `peko_limit`, `provider_quota`, or `provider_unreachable`.
+    /// `peko_limit`, `provider_quota`, `provider_unreachable`, or
+    /// `engine_stopped`.
     pub kind: String,
     pub since: DateTime<Utc>,
     /// Failed attempts so far (the first disruption is 1).
@@ -82,11 +83,37 @@ impl ParkedRun {
     }
 }
 
+/// A turn that is going on now, kept on disk (`<local>/turns.json`) so
+/// that one the engine stopped in the middle of goes on when it is back.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct Underway {
+    session_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    conversation: Option<String>,
+    lane: String,
+    since: DateTime<Utc>,
+    /// How often an engine already stopped during it.
+    #[serde(default)]
+    cut_off: u32,
+    /// What people wrote for it and while it ran.
+    #[serde(default)]
+    written: Vec<String>,
+    /// `written`, as the last engine left it, until a turn looked at it.
+    #[serde(skip)]
+    lost: Vec<String>,
+}
+
+/// A turn that the engine stopped in the middle of this often is left
+/// alone: it may be what stops the engine.
+const MAX_CUT_OFF: u32 = 3;
+
 /// A principal's parked runs, by session id.
 #[derive(Debug)]
 pub struct Parking {
     path: Option<PathBuf>,
     runs: Mutex<BTreeMap<String, ParkedRun>>,
+    /// The turns going on now, by session id.
+    underway: Mutex<BTreeMap<String, Underway>>,
 }
 
 impl Parking {
@@ -98,10 +125,113 @@ impl Parking {
             .into_iter()
             .map(|run| (run.session_id.clone(), run))
             .collect();
-        Self {
+        let parking = Self {
             path,
             runs: Mutex::new(runs),
+            underway: Mutex::new(BTreeMap::new()),
+        };
+        parking.take_up_cut_off(Utc::now());
+        parking
+    }
+
+    fn turns_path(&self) -> Option<PathBuf> {
+        self.path
+            .as_ref()
+            .map(|path| path.with_file_name("turns.json"))
+    }
+
+    /// The turns the last engine stopped in the middle of go on now, as
+    /// parked runs do.
+    fn take_up_cut_off(&self, now: DateTime<Utc>) {
+        let (_, cut) = crate::security::open_state::<Vec<Underway>>(self.turns_path());
+        for mut turn in cut {
+            let id = turn.session_id.clone();
+            // One that waited for its provider goes on waiting.
+            if self.get(&id).is_none_or(|run| run.kind == ENGINE_STOPPED) {
+                turn.cut_off += 1;
+                if turn.cut_off >= MAX_CUT_OFF {
+                    tracing::warn!(session = %id, "the engine keeps stopping during this turn; not going on with it");
+                    self.unpark(&id);
+                    continue;
+                }
+                let run = ParkedRun {
+                    session_id: id.clone(),
+                    conversation: turn.conversation.clone(),
+                    lane: turn.lane.clone(),
+                    kind: ENGINE_STOPPED.to_string(),
+                    since: turn.since,
+                    attempts: 0,
+                    next_attempt_at: now,
+                    brought_forward_at: None,
+                    parked_at: None,
+                    message: "the engine stopped during the turn".to_string(),
+                    resets_at: None,
+                    actor: None,
+                    declined: false,
+                    memory_run: false,
+                };
+                self.with(|runs| (runs.insert(id.clone(), run), true));
+            }
+            turn.lost = turn.written.clone();
+            self.with_turns(|turns| turns.insert(id, turn));
         }
+    }
+
+    fn with_turns<T>(&self, f: impl FnOnce(&mut BTreeMap<String, Underway>) -> T) -> T {
+        let mut turns = self.underway.lock().expect("turns lock poisoned");
+        let out = f(&mut turns);
+        self.save_turns(&turns);
+        out
+    }
+
+    /// A turn is going in `session_id`; `written` is what a person wrote
+    /// for it, or while it ran. One that goes on after a stop keeps its
+    /// count. It is over when the session is unparked ([`Self::unpark`]).
+    pub fn underway(
+        &self,
+        session_id: &str,
+        conversation: Option<String>,
+        lane: &str,
+        written: Option<&str>,
+    ) {
+        self.with_turns(|turns| {
+            let turn = turns
+                .entry(session_id.to_string())
+                .or_insert_with(|| Underway {
+                    session_id: session_id.to_string(),
+                    conversation,
+                    lane: lane.to_string(),
+                    since: Utc::now(),
+                    cut_off: 0,
+                    written: Vec::new(),
+                    lost: Vec::new(),
+                });
+            turn.written.extend(written.map(str::to_string));
+        });
+    }
+
+    /// What people wrote for a turn before the engine stopped, once: the
+    /// session may not have all of it.
+    #[must_use]
+    pub fn take_lost(&self, session_id: &str) -> Vec<String> {
+        let mut turns = self.underway.lock().expect("turns lock poisoned");
+        turns
+            .get_mut(session_id)
+            .map(|turn| std::mem::take(&mut turn.lost))
+            .unwrap_or_default()
+    }
+
+    fn save_turns(&self, turns: &BTreeMap<String, Underway>) {
+        if let Some(path) = self.turns_path() {
+            save_list(&path, turns.values());
+        }
+    }
+
+    /// Hold what `other` does, as after a restart.
+    #[cfg(test)]
+    pub(crate) fn take_over(&self, other: Self) {
+        *self.runs.lock().unwrap() = other.runs.into_inner().unwrap();
+        *self.underway.lock().unwrap() = other.underway.into_inner().unwrap();
     }
 
     /// Not saved anywhere (tests, standalone principals).
@@ -110,6 +240,7 @@ impl Parking {
         Self {
             path: None,
             runs: Mutex::new(BTreeMap::new()),
+            underway: Mutex::new(BTreeMap::new()),
         }
     }
 
@@ -123,20 +254,8 @@ impl Parking {
     }
 
     fn save(&self, runs: &BTreeMap<String, ParkedRun>) {
-        let Some(path) = &self.path else { return };
-        let list: Vec<&ParkedRun> = runs.values().collect();
-        let result = serde_json::to_vec_pretty(&list)
-            .map_err(std::io::Error::other)
-            .and_then(|bytes| {
-                if let Some(dir) = path.parent() {
-                    std::fs::create_dir_all(dir)?;
-                }
-                let tmp = path.with_extension("json.tmp");
-                std::fs::write(&tmp, bytes)?;
-                std::fs::rename(&tmp, path)
-            });
-        if let Err(e) = result {
-            tracing::warn!(path = %path.display(), "parked runs not saved: {e}");
+        if let Some(path) = &self.path {
+            save_list(path, runs.values());
         }
     }
 
@@ -248,8 +367,13 @@ impl Parking {
         })
     }
 
-    /// The session's run went through: it is no longer parked.
+    /// The session's run is over (it went through, failed or was stopped):
+    /// it is no longer parked, and nothing of it goes on after a restart.
     pub fn unpark(&self, session_id: &str) -> Option<ParkedRun> {
+        let known = |turns: &BTreeMap<_, _>| turns.contains_key(session_id);
+        if known(&self.underway.lock().expect("turns lock poisoned")) {
+            self.with_turns(|turns| turns.remove(session_id));
+        }
         self.with(|runs| {
             let removed = runs.remove(session_id);
             let changed = removed.is_some();
@@ -425,6 +549,22 @@ impl Parking {
     }
 }
 
+fn save_list<'a, T: Serialize + 'a>(path: &Path, items: impl Iterator<Item = &'a T>) {
+    let result = serde_json::to_vec_pretty(&items.collect::<Vec<_>>())
+        .map_err(std::io::Error::other)
+        .and_then(|bytes| {
+            if let Some(dir) = path.parent() {
+                std::fs::create_dir_all(dir)?;
+            }
+            let tmp = path.with_extension("json.tmp");
+            std::fs::write(&tmp, bytes)?;
+            std::fs::rename(&tmp, path)
+        });
+    if let Err(e) = result {
+        tracing::warn!(path = %path.display(), "not saved: {e}");
+    }
+}
+
 /// What a sender is told when their message waits with a parked run:
 /// transport UX, never a conversation row (ADR-089 D5).
 #[must_use]
@@ -437,6 +577,7 @@ pub fn waiting_notice(peko: &str, run: &ParkedRun) -> String {
             at.format("%Y-%m-%d %H:%M UTC")
         ),
         (PROVIDER_QUOTA, None) => "its model's quota is used up".to_string(),
+        (ENGINE_STOPPED, _) => "it is taking up what a restart interrupted".to_string(),
         _ => "its model can't be reached".to_string(),
     };
     format!(
@@ -624,6 +765,50 @@ mod tests {
         assert!(parking.bring_forward("a", now));
         assert!(!parking.bring_forward("a", now + chrono::Duration::seconds(30)));
         assert!(parking.bring_forward("a", now + chrono::Duration::seconds(61)));
+    }
+
+    /// A turn the engine stopped in the middle of goes on when it is back,
+    /// with what was written for it. One that ended does not, nor one the
+    /// engine keeps stopping during.
+    #[test]
+    fn a_turn_cut_off_by_a_restart_goes_on() {
+        let dir = tempfile::tempdir().unwrap();
+        let load = || Parking::load(dir.path().join("parked.json"));
+
+        let parking = load();
+        parking.underway("a", Some("dm_a".into()), "luna", Some("Weather?"));
+        parking.underway("a", None, "luna", Some("And tomorrow?"));
+        parking.underway("b", None, "luna", None);
+        parking.unpark("b");
+        assert!(parking.all().is_empty(), "nothing waits while it runs");
+
+        let parking = load();
+        let due = parking.due(Utc::now());
+        assert_eq!(due.len(), 1);
+        assert_eq!(due[0].kind, ENGINE_STOPPED);
+        assert_eq!(due[0].conversation.as_deref(), Some("dm_a"));
+        assert_eq!(parking.take_lost("a"), ["Weather?", "And tomorrow?"]);
+        assert!(parking.take_lost("a").is_empty(), "handed over once");
+
+        assert_eq!(load().due(Utc::now()).len(), 1, "stopped a second time");
+        assert!(load().all().is_empty(), "and a third");
+        assert!(load().all().is_empty());
+    }
+
+    /// A run that waits for its provider goes on waiting for it, however
+    /// often the engine restarts, and keeps what was written for it.
+    #[test]
+    fn a_waiting_run_keeps_what_was_written_for_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let load = || Parking::load(dir.path().join("parked.json"));
+        let parking = load();
+        parking.underway("a", None, "luna", Some("Weather?"));
+        parking.park("a", None, "luna", unreachable(), Utc::now());
+        for _ in 0..4 {
+            let parking = load();
+            assert_eq!(parking.get("a").unwrap().kind, PROVIDER_UNREACHABLE);
+            assert_eq!(parking.take_lost("a"), ["Weather?"]);
+        }
     }
 
     #[test]

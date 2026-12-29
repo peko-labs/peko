@@ -1831,6 +1831,7 @@ impl PrincipalManager {
                             &principal.workspace_path,
                             attachments,
                         );
+                        turns.written_meanwhile(&child_id, &text).await;
                         inbox.push(SteeringMessage::from_peer(text).into()).await;
                         // A queued message is someone talking to the
                         // principal, though no new turn starts yet.
@@ -2401,6 +2402,11 @@ impl PrincipalManager {
                 &principal.workspace_path,
                 &attachments,
             );
+            // Queued even if that peko cannot take a turn of its own now.
+            let turns = self.peer_child_turns_for(&principal).await;
+            if let Ok(turns) = &turns {
+                turns.written_meanwhile(&child_id, &text).await;
+            }
             self.inbox_registry
                 .get_or_create(&child_id)
                 .await
@@ -2409,8 +2415,7 @@ impl PrincipalManager {
             if let Some(detector) = &self.idle_detector {
                 detector.record_activity(&principal.id.0).await;
             }
-            let turns = self.peer_child_turns_for(&principal).await?;
-            self.settle_queued(turns, &principal, &child_id).await;
+            self.settle_queued(turns?, &principal, &child_id).await;
             return Ok(());
         };
         let turns = self.peer_child_turns_for(&principal).await?;

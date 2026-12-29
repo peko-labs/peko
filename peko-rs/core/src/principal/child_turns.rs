@@ -985,6 +985,7 @@ impl PeerChildTurns {
         let lane = self.lane(override_model.as_deref()).await;
         let stopped = cancel.clone();
         let gate = self.budget_gate(&stamp);
+        self.note_underway(session_id, message, &lane, &stamp).await;
         let outcome = peko_quota::usage::with_gate(
             gate,
             self.drive_turn(
@@ -1250,6 +1251,83 @@ impl PeerChildTurns {
             }
         }
         "default".to_string()
+    }
+
+    /// Before a turn: keep on disk that it is going, so it goes on after a
+    /// restart (`Parking::underway`), and hand it what people wrote for a
+    /// turn the engine stopped in the middle of and the session never got.
+    /// A scheduled turn is not kept: its job says what happens to it.
+    async fn note_underway(
+        &self,
+        session_id: &str,
+        message: &str,
+        lane: &str,
+        stamp: &peko_tools_core::ActingFor,
+    ) {
+        use peko_tools_core::Origin;
+        let Some(principal) = self.live.as_ref().and_then(|l| l.principal.upgrade()) else {
+            return;
+        };
+        let lost = principal.parking.take_lost(session_id);
+        if !lost.is_empty() {
+            self.hand_over(session_id, message, lost).await;
+        }
+        if stamp.compartment.is_community()
+            || matches!(stamp.origin, Origin::Cron { .. } | Origin::Runtime)
+        {
+            return;
+        }
+        let written = matches!(stamp.origin, Origin::Ingress { .. }).then_some(message);
+        principal.parking.underway(
+            session_id,
+            self.conversation_channel(session_id).await,
+            lane,
+            written.filter(|text| !text.is_empty()),
+        );
+    }
+
+    /// Queue those of `lost` for the session's next iteration that its
+    /// history does not have.
+    async fn hand_over(&self, session_id: &str, message: &str, lost: Vec<String>) {
+        let session = self
+            .session_manager
+            .write()
+            .await
+            .open_session(session_id)
+            .await;
+        let history = match session {
+            Ok(Some(session)) => session.load_history().await.unwrap_or_default(),
+            _ => return,
+        };
+        let has = |text: &str| {
+            history.iter().flat_map(|m| &m.content).any(
+                |block| matches!(block, peko_message::ContentBlock::Text { text: t } if t.contains(text)),
+            )
+        };
+        let Some(inboxes) = self.executor.inbox_registry() else {
+            return;
+        };
+        let inbox = inboxes.get_or_create(session_id).await;
+        for text in lost
+            .into_iter()
+            .filter(|text| text != message && !has(text))
+        {
+            inbox
+                .push(peko_session::SteeringMessage::from_peer(text).into())
+                .await;
+        }
+    }
+
+    /// Someone wrote `text` while a turn was going in `session_id`.
+    pub(crate) async fn written_meanwhile(&self, session_id: &str, text: &str) {
+        if let Some(principal) = self.live.as_ref().and_then(|l| l.principal.upgrade()) {
+            principal.parking.underway(
+                session_id,
+                self.conversation_channel(session_id).await,
+                &self.lane(None).await,
+                Some(text),
+            );
+        }
     }
 
     /// After a turn (ADR-089 D2, D5): a run that went through unparks its
