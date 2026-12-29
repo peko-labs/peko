@@ -57,6 +57,9 @@ All notable changes to Peko.
   told your peko that the job repeats by itself. It is now told.
 - **A scanned PDF can be read.** `Read` refused a PDF whose pages are pictures, such as
   a paper form scanned with a phone. It now shows them, one page at a time.
+- **A helper's result survives a restart.** One that came in just before the engine
+  stopped, while your peko was busy with something else, was lost. The next engine
+  now hands it over.
 - **Work in the background no longer vanishes when the engine restarts.** Your
   peko promised "I'll let you know", an update or a crash ended the helper or the
   command, and you never heard of it again. It now learns what was cut off, and
