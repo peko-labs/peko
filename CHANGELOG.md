@@ -40,6 +40,9 @@ All notable changes to Peko.
 
 - **A peko says at once when it cannot hear a voice memo.** With a model that takes no
   audio it offered to transcribe one, and `Read` said its sound would follow.
+- **Asked to keep an eye on something, your peko keeps looking.** "Look every
+  minute and tell me when it's delivered" could end after one look, because nothing
+  told your peko that the job repeats by itself. It is now told.
 - **A scanned PDF can be read.** `Read` refused a PDF whose pages are pictures, such as
   a paper form scanned with a phone. It now shows them, one page at a time.
 - **Work in the background no longer vanishes when the engine restarts.** Your

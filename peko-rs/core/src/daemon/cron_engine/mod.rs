@@ -3003,18 +3003,29 @@ fn is_trunk_keepalive(job: &CronJob, session: &str, trunk: &str) -> bool {
 /// posted to that conversation as written. Without saying so, the model
 /// delivered a reminder twice (once with `ChannelSend`, once as the
 /// reply) and posted job bookkeeping ("reminder delivered, job fired")
-/// to the person.
+/// to the person. It also says whether the job goes on: asked to look at
+/// something every minute, a model that was not told looked once, took the
+/// job for a run that would not end, and switched it off.
 fn conversation_fire_message(job: &peko_cron::CronJob, message: &str) -> String {
     let name = if job.name.is_empty() {
         &job.id
     } else {
         &job.name
     };
+    let goes_on = match &job.schedule {
+        peko_cron::ScheduleKind::At { .. } => "This was its only run.".to_string(),
+        repeating => format!(
+            "It repeats by itself ({}) until you delete it, so its next run needs nothing from \
+             you.",
+            repeating.display()
+        ),
+    };
     format!(
-        "[cron] Your scheduled job `{name}` fired in this conversation. Your reply is posted \
-         here exactly as you write it; sending it with ChannelSend as well posts it twice. \
-         Unless your role says otherwise, reply with only what the people here should read: \
-         for a reminder, the reminder itself.\n\n{message}"
+        "[cron] Your scheduled job `{name}` fired in this conversation. {goes_on} Your reply is \
+         posted here exactly as you write it; sending it with ChannelSend as well posts it \
+         twice, and exactly `NO_REPLY` posts nothing. Unless your role says otherwise, reply \
+         with only what the people here should read: for a reminder, the reminder itself.\
+         \n\n{message}"
     )
 }
 
@@ -3099,6 +3110,15 @@ pub(crate) mod tests {
             framed.ends_with("\n\nRemind Sam to drink water."),
             "{framed}"
         );
+
+        job.schedule = peko_cron::ScheduleKind::Every { every_ms: 60_000 };
+        let framed = super::conversation_fire_message(&job, "Look.");
+        assert!(framed.contains("repeats by itself (every 1m)"), "{framed}");
+        job.schedule = peko_cron::ScheduleKind::At {
+            at: "2026-12-29T03:00:00Z".into(),
+        };
+        let framed = super::conversation_fire_message(&job, "Look.");
+        assert!(framed.contains("its only run"), "{framed}");
     }
 
     use super::*;
