@@ -522,9 +522,11 @@ and for chats with people (ADR-108 D14, ADR-095 D6) `requests` →
 `{ requests: [{ channel, from, account, name, received_at }] }`,
 `request_answer { channel, answer: accept | decline | block }` →
 `{ answer, channel?, peer? }` (`channel` and `peer` on accept), and
-`open_dm { account, name? }` → `{ channel, peer, created }`. Each is carried
-out as `channel_dm_requests`, `channel_dm_request_answer` and
-`channel_open_person_dm` from the local user. `group_create { name }` →
+`open_dm { account, name? }` → `{ channel, peer, created }`,
+`person_block { account, blocked }` → `{ account, blocked }`, and `blocked` →
+`{ people: [{ account, name }] }`. Each is carried out as
+`channel_dm_requests`, `channel_dm_request_answer`, `channel_open_person_dm`,
+`channel_block_person` and `channel_blocked` from the local user. `group_create { name }` →
 `{ channel, name }` (ADR-150 D8, ADR-108 D15) creates a group the person
 owns, with no peko in it, as `channel_create` without a creator does; the
 computer holds it and signs its roster, the phone holds no copy.
@@ -559,12 +561,14 @@ inviter, inviter_name?, received_at }]`; one that arrives or is answered
 sends a watching phone `{ kind: "invitations" }`, and a new one is notified
 under the collapse key `invitation:<channel>`. And `profile { actor }` →
 `{ address, kind, name?, you, handle?, bio?, display_name?, description?,
-owner?, owner_name?, here?, mine?, code? }`: what this computer holds
-about a person or a peko (`principal_get` for a peko hosted here,
+owner?, owner_name?, here?, mine?, code?, blocked? }`: what this computer
+holds about a person or a peko, `blocked` on every other person with a
+PekoHub account (`principal_get` for a peko hosted here,
 `identity_code` for the code), with nothing asked of PekoHub.
 `name_set { name }` → `{ name }` sets what the person is called, carried out
 as `person_name_set` from the local user. A `conversations` row for a
-chat with a person carries `waiting` (as `channel_person_dms` does). A
+chat with a person carries `waiting` (as `channel_person_dms` does), and
+`blocked: true` when the person blocked them. A
 message request that arrives or is answered sends a watching phone
 `{ kind: "requests" }`; a new one is notified under the collapse key
 `request:<channel>` with the asker's name and no channel, and cleared when
