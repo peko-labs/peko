@@ -70,10 +70,20 @@ pub struct ToolExecutor {
 /// the others depend on, so it clears every count.
 const MAX_IDENTICAL_FAILURES: u8 = 2;
 
+/// From this many identical successful calls in one run, each result says
+/// so. A run has no iteration limit, and a peko that has no way to do what
+/// it was asked may go round in circles: one asked to skip a week of a
+/// reminder deleted and re-created it over a hundred times, and ended
+/// between the two (2026-12-29 pilot test). The call still runs: checking
+/// on something again is ordinary.
+const REPEATS_TOLD: u32 = 5;
+
 #[derive(Debug, Default)]
 pub(crate) struct IdenticalFailureBreaker {
     /// Failures so far and the last error, by call.
     failed: std::sync::Mutex<std::collections::HashMap<String, (u8, String)>>,
+    /// Successes so far, by call.
+    succeeded: std::sync::Mutex<std::collections::HashMap<String, u32>>,
 }
 
 impl IdenticalFailureBreaker {
@@ -92,6 +102,21 @@ impl IdenticalFailureBreaker {
                  nothing succeeding in between. Last error: {}\nChange the call, or do \
                  something that changes the outcome first.",
                 error.strip_prefix("Error: ").unwrap_or(error)
+            )
+        })
+    }
+
+    /// Count a call that succeeded. Returns what to tell the model once it
+    /// has made this exact call [`REPEATS_TOLD`] times.
+    fn repeated(&self, name: &str, arguments: &serde_json::Value) -> Option<String> {
+        let mut succeeded = self.succeeded.lock().expect("breaker mutex poisoned");
+        let times = succeeded.entry(Self::key(name, arguments)).or_default();
+        *times += 1;
+        (*times >= REPEATS_TOLD).then(|| {
+            format!(
+                "[You have made this exact {name} call {times} times in this turn. If it is not \
+                 getting you there, stop: leave things in a good state and say what you could \
+                 not do.]"
             )
         })
     }
@@ -250,7 +275,7 @@ impl ToolExecutor {
         // F31x: the observe-only PreToolUse hook fires inside the
         // dispatcher (ADR-066 P3), not here.
 
-        let (tool_result_str, tool_result_json, success) =
+        let (mut tool_result_str, tool_result_json, success) =
             match crate::funnel::execute_tool_via_core_with_invocation(
                 tool_funnel,
                 name,
@@ -285,6 +310,12 @@ impl ToolExecutor {
             arguments,
             (!success).then_some(tool_result_str.as_str()),
         );
+        if let Some(note) = success
+            .then(|| self.breaker.repeated(name, arguments))
+            .flatten()
+        {
+            tool_result_str = format!("{tool_result_str}\n\n{note}");
+        }
         // F31x: PostToolUse fires inside the dispatcher (ADR-066 P3).
 
         let duration_ms = start_time.elapsed().as_millis() as u64;
@@ -333,7 +364,7 @@ impl ToolExecutor {
 
 #[cfg(test)]
 mod tests {
-    use super::IdenticalFailureBreaker;
+    use super::{IdenticalFailureBreaker, REPEATS_TOLD};
 
     #[test]
     fn breaker_allows_first_two_failures_then_refuses() {
@@ -350,6 +381,23 @@ mod tests {
             refusal.contains("Last error: `at` is in the past\n"),
             "{refusal}"
         );
+    }
+
+    /// A call that keeps succeeding without getting anywhere is pointed
+    /// out, and still runs.
+    #[test]
+    fn the_fifth_identical_success_says_so() {
+        let b = IdenticalFailureBreaker::default();
+        let create = serde_json::json!({"action": "create", "cron": "0 18 * * 4"});
+        for turn in 1..REPEATS_TOLD {
+            assert_eq!(b.repeated("Cron", &create), None, "{turn}");
+            let delete = serde_json::json!({"action": "delete", "id": turn});
+            assert_eq!(b.repeated("Cron", &delete), None, "{turn}");
+        }
+        let note = b.repeated("Cron", &create).expect("the fifth says so");
+        assert!(note.contains("exact Cron call 5 times"), "{note}");
+        assert!(b.repeated("Cron", &create).unwrap().contains("6 times"));
+        assert!(b.refusal("Cron", &create).is_none());
     }
 
     /// Whatever succeeded may be what the failing call was waiting for.

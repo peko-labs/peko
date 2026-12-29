@@ -35,6 +35,10 @@ All notable changes to Peko.
 
 ### Fixed
 
+- **A peko that goes round in circles is told so.** One that had no way to do what
+  it was asked changed the same reminder over a hundred times in a few minutes.
+  From the fifth time it makes the very same call in one turn, the result says
+  so, and to stop and tell you what it could not do.
 - **The phone app shows your peko's face.** Chats, groups and profiles showed its
   first letter: the computer never said which face it has.
 - **A peko keeps what you told it that day.** Its nightly pass had to copy a long
