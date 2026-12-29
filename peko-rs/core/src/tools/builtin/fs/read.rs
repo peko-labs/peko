@@ -348,7 +348,7 @@ async fn scan_result(
         result["next_offset"] = (page + 1).into();
     }
     tokio::spawn(async move {
-        tokio::time::sleep(std::time::Duration::from_secs(600)).await;
+        tokio::time::sleep(std::time::Duration::from_mins(10)).await;
         drop(picture);
     });
     Ok(result)
