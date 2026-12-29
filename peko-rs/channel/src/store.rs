@@ -859,6 +859,9 @@ const PERSON_PENDING_KEY: &str = "person_pending";
 // ChannelStore
 // ---------------------------------------------------------------------------
 
+/// A channel's edits, and the count of log lines they were read from.
+type EditsRead = (u64, Arc<crate::Edits>);
+
 /// File-backed [`ChannelPort`] implementation. `Send + Sync` via
 /// `Clone` (every field is cheap to clone; the lock map lives per-event
 /// inside helper methods, not on the struct).
@@ -896,10 +899,9 @@ pub struct ChannelStore {
     /// Rotated pages are immutable once renamed aside, so their cached
     /// counts stay valid indefinitely.
     line_counts: Arc<Mutex<HashMap<PathBuf, (u64, u64)>>>,
-    /// Each channel's edits ([`crate::edits`]) with the count of log lines
-    /// they were read from, by channel directory: a read takes in only the
-    /// lines added since.
-    edits: Arc<Mutex<HashMap<PathBuf, (u64, Arc<crate::Edits>)>>>,
+    /// Each channel's edits ([`crate::edits`]) by channel directory: a read
+    /// takes in only the lines added since the last.
+    edits: Arc<Mutex<HashMap<PathBuf, EditsRead>>>,
     /// Byte cap on the current page of a channel's event log. When an
     /// append would push the current page past this, the page is
     /// renamed aside to `events.<n>.jsonl` first (mirroring
