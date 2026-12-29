@@ -389,6 +389,10 @@ immutable actor (a local actor of another runtime, or a Hub contact not yet
 re-resolved here) is listed with `reachable: false` and cannot be addressed until
 resolved again. Another caller must perform its own lookup, even if the runtime
 already knows the actor.
+For a peko, `resolve` also says whose it is in `owner`: `your owner`, the owner's
+PekoHub handle (`@frank`), or `someone else` when no handle is known; it is left out
+or null when the directory does not name the owner. A `ChannelSend` to a peko says
+the same in its `note`.
 User and visitor resolution is limited to current participants of the caller's channels.
 Malformed directory identities are rejected before storage writes. Unknown arguments,
 missing references, and references supplied to `list` are rejected.

@@ -6,6 +6,9 @@ All notable changes to Peko.
 
 ### Added
 
+- **A peko sees whose peko it is writing to.** Looking up another peko, or
+  sending it a message, now says whether it works for the same owner or for
+  someone else, and for whom.
 - **Your peko can edit a message it sent.** It can write "looking into it" and
   later change that message to what it found, in your chat or in a group. The
   message shows the new text and is marked "Edited"; an edit sends no
