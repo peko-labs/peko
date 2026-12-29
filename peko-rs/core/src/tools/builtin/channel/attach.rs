@@ -59,7 +59,7 @@ impl Tool for AttachTool {
 
 An `.html` file shows as a page (a chart, a table, a mockup): one self-contained file up to 2 MB; nothing loads from the network. The `peko` skill's `pages-in-chat` page says how to write one, with buttons that answer you; its `mods` page does so for a Peko Chat theme (`mod.toml`).
 
-Up to 8 files per call, each up to 20 MB — or, when someone in the conversation is on another computer, each up to 10 MB and 25 MB in all. Only in a conversation (not in cron or internal work). In the result, `path` is your copy, and `reads_as` is how a PDF's text begins for whoever opens it: if that is not what you wrote, its font lacks those characters. For an `.xlsx` it is the first sheet as a phone preview shows it: check that every row and total is there."#
+Up to 8 files per call, each up to 20 MB — or, when someone in the conversation is on another computer, each up to 10 MB and 25 MB in all. Only in a conversation (not in cron or internal work). In the result, `path` is your copy, and `reads_as` is how a PDF's text begins for whoever opens it: if that is not what you wrote, its font lacks those characters. An `.xlsx` is calculated before it is sent, so its formulas need no saved values, and `reads_as` is its first sheet as a phone shows it: take the totals you mention from there, and check that every row is there."#
             .to_string()
     }
 
@@ -77,10 +77,6 @@ Up to 8 files per call, each up to 20 MB — or, when someone in the conversatio
                 "text": {
                     "type": "string",
                     "description": "Optional caption posted with the files."
-                },
-                "as_is": {
-                    "type": "boolean",
-                    "description": "Send a workbook even though its formulas show 0 in a phone preview."
                 }
             },
             "required": ["paths"]
@@ -152,17 +148,22 @@ Up to 8 files per call, each up to 20 MB — or, when someone in the conversatio
             .iter()
             .map(|raw| resolve(raw, &workspace).display().to_string())
             .collect();
-        if !params["as_is"].as_bool().unwrap_or(false) {
-            refuse_unsaved_totals(&paths).await?;
-        }
         if remote {
             attachments::validate(&paths, attachments::Limits::REMOTE)
                 .await
                 .map_err(|e| anyhow::anyhow!("Attach: {e}"))?;
         }
-        let copies = attachments::ingest(&workspace, &paths)
+        let mut copies = attachments::ingest(&workspace, &paths)
             .await
             .map_err(|e| anyhow::anyhow!("Attach: {e}"))?;
+        for copy in copies
+            .iter_mut()
+            .filter(|c| is_workbook(Path::new(&c.path)))
+        {
+            let path = attachments::absolute(&workspace, copy);
+            calculate(&path).await?;
+            copy.size = tokio::fs::metadata(&path).await?.len();
+        }
         // ADR-094: the bytes go to the channel's file store, where the
         // other runtimes pull them from.
         let posted = if remote {
@@ -213,35 +214,19 @@ Up to 8 files per call, each up to 20 MB — or, when someone in the conversatio
     }
 }
 
-async fn sheet_preview(path: &Path) -> Option<crate::common::sheet::Preview> {
-    if !path
-        .extension()
+fn is_workbook(path: &Path) -> bool {
+    path.extension()
         .is_some_and(|e| e.eq_ignore_ascii_case("xlsx"))
-    {
-        return None;
-    }
-    let path = path.to_path_buf();
-    tokio::task::spawn_blocking(move || crate::common::sheet::preview(&path))
-        .await
-        .ok()?
 }
 
-/// A workbook whose totals would read 0 on the person's phone is not sent.
-/// Told of it after sending, a peko left it so or sent a second file.
-async fn refuse_unsaved_totals(paths: &[String]) -> anyhow::Result<()> {
-    for path in paths {
-        let Some(sheet) = sheet_preview(Path::new(path)).await else {
-            continue;
-        };
-        anyhow::ensure!(
-            sheet.unsaved == 0,
-            "Attach: nothing was sent. {} formulas in {path} have no saved value, so a phone \
-             preview shows 0 for them until Excel opens the file. Write it with Python's \
-             XlsxWriter, which saves the value too: `write_formula(cell, formula, format, \
-             value)`. To send it as it is, pass `as_is: true`. A phone would show:\n{}",
-            sheet.unsaved,
-            sheet.rows
-        );
+/// Save the values of a workbook's formulas in it. One that cannot be
+/// calculated, or takes too long, goes out as it is.
+async fn calculate(path: &Path) -> std::io::Result<()> {
+    const PATIENCE: std::time::Duration = std::time::Duration::from_secs(10);
+    let file = path.to_path_buf();
+    let work = tokio::task::spawn_blocking(move || crate::common::sheet::calculate(&file));
+    if let Ok(Ok(Some(bytes))) = tokio::time::timeout(PATIENCE, work).await {
+        tokio::fs::write(path, bytes).await?;
     }
     Ok(())
 }
@@ -249,8 +234,11 @@ async fn refuse_unsaved_totals(paths: &[String]) -> anyhow::Result<()> {
 /// How the PDF or workbook at `path` begins for whoever opens it; `None` for
 /// any other file.
 async fn opening(path: &Path) -> Option<String> {
-    if let Some(sheet) = sheet_preview(path).await {
-        return Some(sheet.rows);
+    if is_workbook(path) {
+        let path = path.to_path_buf();
+        return tokio::task::spawn_blocking(move || crate::common::sheet::preview(&path))
+            .await
+            .ok()?;
     }
     pdf_opening(path).await
 }
@@ -301,7 +289,8 @@ mod tests {
         let pdf = crate::common::pdf::sample(&["奈良 日帰りプラン"]);
         std::fs::write(h.workspace().join("plan.pdf"), pdf).unwrap();
         h.write("plan.md", "# Nara");
-        let sheet = crate::common::sheet::sample("<row><c><f>1+1</f><v>2</v></c></row>", "");
+        let sheet =
+            crate::common::sheet::sample(r#"<row r="1"><c r="A1"><f>1+1</f></c></row>"#, "");
         std::fs::write(h.workspace().join("costs.xlsx"), sheet).unwrap();
         let value = h
             .call_as(
@@ -318,33 +307,6 @@ mod tests {
         let reads_as = sent[2]["reads_as"].as_str().unwrap();
         assert_eq!(reads_as, "2 (=1+1)");
         assert!(value["note"].is_string(), "{value}");
-    }
-
-    /// A workbook whose totals would read 0 on a phone goes back to the peko
-    /// first, and goes out when it says so.
-    #[tokio::test]
-    async fn a_workbook_without_saved_totals_is_not_sent_unless_asked() {
-        let h = ToolHarness::new().await;
-        let channel = h.channel(PRINCIPAL, "chat").await;
-        let sheet = crate::common::sheet::sample("<row><c><f>1+1</f></c></row>", "");
-        std::fs::write(h.workspace().join("costs.xlsx"), sheet).unwrap();
-        let run = in_conversation(channel.as_str(), Trust::Owner);
-        let error = h
-            .call_as(&run, "Attach", json!({"paths": ["costs.xlsx"]}))
-            .await
-            .err("nothing was sent");
-        assert!(
-            error.contains("nothing was sent") && error.ends_with("\n0 (=1+1)"),
-            "{error}"
-        );
-        assert!(!h.workspace().join("attachments").exists());
-        h.call_as(
-            &run,
-            "Attach",
-            json!({"paths": ["costs.xlsx"], "as_is": true}),
-        )
-        .await
-        .ok();
     }
 
     /// The files are copied into the workspace and posted on the run's

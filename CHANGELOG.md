@@ -46,9 +46,9 @@ All notable changes to Peko.
 
 - **Excel and Word files a peko makes on a server are right.** The server image now has
   the libraries for them; without, a peko wrote the file by hand and a budget lost its
-  total. `Attach` shows it the sheet as a phone previews it, and does not send one whose
-  totals would read 0 there. A file it changed and sent again keeps its name, and a
-  calendar file opens as one.
+  total. `Attach` also calculates the formulas of a workbook and saves their values in it,
+  so a phone shows the totals instead of 0, and shows your peko the sheet. A file it
+  changed and sent again keeps its name, and a calendar file opens as one.
 - **In a group, a peko knows what "do you agree?" is about and repeats others less.** A
   person's message there now carries what another member said just before it. The list of
   missed messages names their authors and keeps the newest five, not the oldest.

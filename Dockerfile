@@ -47,7 +47,7 @@ FROM debian:bookworm-slim
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates bash git curl tini \
         python3-reportlab fontconfig fonts-ipafont-gothic \
-        python3-openpyxl python3-xlsxwriter python3-docx unzip \
+        python3-openpyxl python3-docx unzip \
     && rm -rf /var/lib/apt/lists/* \
     && useradd --uid 10001 --create-home --shell /bin/bash peko \
     && mkdir -p /data /seeds /opt/peko/bin \
