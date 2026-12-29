@@ -93,6 +93,9 @@ pub struct AsyncTaskEntry {
     /// `enable_completion_delivery` can deliver a terminal outcome
     /// itself when the flip races a fast-finishing task.
     delivered: bool,
+    /// The outcome is in the parent session's inbox, and the session has
+    /// not written it down yet.
+    unread: bool,
     /// Live progress buffer (§4.1). Shared with the executing closure —
     /// long-running tools append what they have produced so far, and the
     /// buffer is surfaced through `Async action output` on non-terminal tasks and
@@ -127,6 +130,7 @@ impl Clone for AsyncTaskEntry {
             // read-path snapshots, and the delivery claim is made on the
             // registry-owned entry.
             delivered: false,
+            unread: false,
             progress: self.progress.clone(),
         }
     }
@@ -158,6 +162,7 @@ impl AsyncTaskEntry {
             completion_tx: None,
             cancel_signal: None,
             delivered: false,
+            unread: false,
         }
     }
 
@@ -187,6 +192,7 @@ impl AsyncTaskEntry {
             completion_tx: None,
             cancel_signal: None,
             delivered: false,
+            unread: false,
         }
     }
 
@@ -228,6 +234,7 @@ impl AsyncTaskEntry {
     /// late `enable_completion_delivery` flip) cannot both deliver.
     pub fn mark_delivered(&mut self) {
         self.delivered = true;
+        self.unread = true;
     }
 
     /// Format a result value using the formatter registry
@@ -297,14 +304,20 @@ pub struct PromisedTask {
     pub compartment: peko_tools_core::Compartment,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub from_memory_run: bool,
+    /// How it ended, while the session has yet to write that down.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ended: Option<(AsyncTaskStatus, Option<Value>)>,
 }
 
 impl PromisedTask {
-    /// `None` for work that ended, that its own caller waits for, or that
-    /// a schedule started: its job starts it again.
+    /// `None` for work whose result the session has, that was stopped, that
+    /// its own caller waits for, or that a schedule started: its job starts
+    /// it again.
     fn of(entry: &AsyncTaskEntry) -> Option<Self> {
         let config = &entry.config;
-        if entry.status.is_terminal()
+        let ended = entry.status.is_terminal();
+        let settled = entry.delivered || matches!(entry.status, AsyncTaskStatus::Cancelled);
+        if (ended && settled && !entry.unread)
             || !config.deliver_completion
             || config.principal_root_session_key.is_some()
         {
@@ -319,6 +332,7 @@ impl PromisedTask {
             wake: config.wake_on_completion,
             compartment: config.compartment.clone(),
             from_memory_run: config.from_memory_run,
+            ended: ended.then(|| (entry.status.clone(), entry.result.clone())),
         })
     }
 }
@@ -364,6 +378,14 @@ impl AsyncTaskRegistry {
             promised.extend(self.tasks.values().filter_map(PromisedTask::of));
             crate::principal::parking::save_list(path, promised.iter());
         }
+    }
+
+    /// The session has written down how `task_id` ended.
+    pub fn mark_read(&mut self, task_id: &AsyncTaskId) {
+        if let Some(entry) = self.tasks.get_mut(task_id) {
+            entry.unread = false;
+        }
+        self.save_promised();
     }
 
     pub fn register(&mut self, entry: AsyncTaskEntry) {

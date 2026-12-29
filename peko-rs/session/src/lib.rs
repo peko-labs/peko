@@ -76,6 +76,7 @@ pub mod metadata_controller;
 pub mod overlay;
 pub mod pages;
 pub mod path;
+pub mod receipts;
 pub mod session_core;
 pub mod session_core_impl;
 pub mod spawn;
