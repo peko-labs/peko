@@ -1310,11 +1310,12 @@ impl ChannelSendTool {
         parent: &str,
         ctx: &peko_tools_core::exec::ToolContext,
     ) -> Option<String> {
-        use crate::session::last_runs::{of_session, RunState};
         let me = PrincipalId(ctx.principal_id.clone()?);
         let sessions_dir =
             crate::principal::child_turns::sessions_dir_for_workspace(ctx.workspace.as_deref()?)?;
-        let since = of_session(&sessions_dir, ctx.session_id.as_deref()?)?.started_at;
+        let since =
+            crate::session::last_runs::of_session(&sessions_dir, ctx.session_id.as_deref()?)?
+                .started_at;
         if let Some(said) = self.answer_since(channel, parent, &me, since).await {
             return Some(format!(
                 "ChannelSend: nothing was sent. Your turn in that conversation has answered this \
@@ -1322,18 +1323,11 @@ impl ChannelSendTool {
                  without `parent`."
             ));
         }
-        let running = peko_session::manager::SessionManager::new()
-            .with_sessions_dir_internal(&sessions_dir)
-            .list_all_sessions(false)
-            .await
-            .ok()?
-            .iter()
-            .filter(|m| m.channel_id.as_deref() == Some(channel.as_str()))
-            .filter_map(|m| of_session(&sessions_dir, &m.session_id.as_str()))
-            .any(|run| run.state_now() == RunState::Running);
-        running.then(|| {
-            "ChannelSend: nothing was sent. Your turn in that conversation is at work now and \
-             answers what was asked there. Look again when it is done, if you still need to."
+        let work = super::at_work(&sessions_dir, channel.as_str()).await;
+        work.turn.then(|| {
+            "ChannelSend: nothing was sent. Your turn in that conversation is at work now, on what \
+             was asked there and with helpers of its own. Leave it to that turn: do not start the \
+             same work."
                 .to_string()
         })
     }

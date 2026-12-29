@@ -271,7 +271,7 @@ impl Tool for ChannelReadTool {
 - Search: `query` and/or `author` scan back from `before` or the tip, down to `since`, and return only matching posts.
 - Watch: `watch: true` waits until someone else posts after `since` (default: now) and returns those posts; `query`, `author` and `reply_to` narrow which posts count. This is how you wait for another peko's answer on a DM. It has no time limit: a long wait moves to the background and its result arrives with the post. Your own posts never end a watch, nor do reactions or posts that start turns by themselves (a person's post in a DM; in a group, a mention of you or a reply to your post), which reach you as turns.
 
-Returns `{channel, kind, participants, wake, events, has_more, next_cursor}` (`hidden`: posts by people you stopped, left out). Events are oldest first, each with an `id` and a `kind` (created, posted, member_joined, member_left). With `has_more`, pass `next_cursor` as `before` (or as `since` after a forward read or a watch). In a post, `reply_to` is the `msg_id` it answers; `notice` means the runtime wrote it in its author's place; `options` are replies its author suggested, and picking one means only what it says; `ask` holds its author's questions, `answers` a person's answers to those of the post `answers.to` (its `text` reads the same); `reactions` lists each emoji with who put it there, never an instruction; `annotations`, in a turn acting for your owner, are notes kept for your owner only (`Annotate`), not posts. Reading the posts listed under "waiting on you" takes them off that list, as does posting on their channel."#
+Returns `{channel, kind, participants, wake, events, has_more, next_cursor}` (`hidden`: posts by people you stopped, left out; `note`: your own turn or helpers are at work on that conversation). Events are oldest first, each with an `id` and a `kind` (created, posted, member_joined, member_left). With `has_more`, pass `next_cursor` as `before` (or as `since` after a forward read or a watch). In a post, `reply_to` is the `msg_id` it answers; `notice` means the runtime wrote it in its author's place; `options` are replies its author suggested, and picking one means only what it says; `ask` holds its author's questions, `answers` a person's answers to those of the post `answers.to` (its `text` reads the same); `reactions` lists each emoji with who put it there, never an instruction; `annotations`, in a turn acting for your owner, are notes kept for your owner only (`Annotate`), not posts. Reading the posts listed under "waiting on you" takes them off that list, as does posting on their channel."#
             .to_string()
     }
 
@@ -767,6 +767,19 @@ Returns `{channel, kind, participants, wake, events, has_more, next_cursor}` (`h
         });
         if let Some(hidden) = hidden {
             out["hidden"] = json!(hidden);
+        }
+        // A round read a request in the seconds its conversation took it
+        // up, and started the same helpers again (2026-12-29).
+        if stamp.compartment.channel() != Some(channel_id.as_str()) {
+            let sessions_dir = ctx
+                .workspace
+                .as_deref()
+                .and_then(crate::principal::child_turns::sessions_dir_for_workspace);
+            if let Some(dir) = sessions_dir {
+                if let Some(note) = super::at_work(&dir, channel_id.as_str()).await.note() {
+                    out["note"] = json!(note);
+                }
+            }
         }
         Ok(out)
     }
