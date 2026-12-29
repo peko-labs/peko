@@ -282,7 +282,8 @@ pub(crate) async fn turn_text(
          On this conversation the runtime lets this turn `ChannelRead` it (`{}`), `Annotate` \
          its messages (your owner sees the note under the message, no one else does), and \
          `ChannelSend` with `to: \"owner\"` (a message to your owner in your conversation with \
-         them). Everything else follows your owner's access rules for the author.\n",
+         them, where nothing but your words says which conversation and who it is about; \
+         no `brief`). Everything else follows your owner's access rules for the author.\n",
         owner_conversations::conversation_line(port, channel).await,
         channel.as_str(),
     );
@@ -304,11 +305,13 @@ pub(crate) async fn turn_text(
             text: body,
             msg_id,
             reply_to,
+            attachments,
             ..
         } = event
         else {
             continue;
         };
+        let body = crate::principal::attachments::with_named(body, attachments);
         let who = match port.resolve_actor(author).await {
             Ok(actor) if shown_name(&actor) != actor.address => {
                 format!("{} ({})", shown_name(&actor), actor.address)
@@ -880,6 +883,26 @@ mod tests {
         );
         assert!(text.contains("] user:hub:jun (id msg_"), "{text}");
         assert!(text.ends_with("): こんにちは"), "{text}");
+        // A photo sent without words is still something they sent.
+        let mut photo = posts[0].clone();
+        if let ChannelEvent::Posted {
+            text, attachments, ..
+        } = &mut photo
+        {
+            text.clear();
+            attachments.push(peko_protocol::channel::Attachment {
+                name: "beach.jpg".into(),
+                mime: "image/jpeg".into(),
+                size: 2048,
+                path: String::new(),
+                sha256: None,
+            });
+        }
+        let text = turn_text(port, &dm, &state, &[photo]).await;
+        assert!(
+            text.ends_with("): [attached: beach.jpg (image/jpeg, 2.0 KB)]"),
+            "{text}"
+        );
         state.brief.clear();
         let bare = turn_text(port, &dm, &state, &[]).await;
         assert!(bare.contains("Your owner left no words for what you do here.\n</sitting-in>"));

@@ -4,9 +4,11 @@
 //! conversation's log from the sit-in cursor (`sit_in.json`), and when
 //! messages that start a turn have arrived it drives **one** turn of the
 //! peko with all of them: so what arrives while a turn runs is given to
-//! the next turn together. The cursor moves once the turn ended, and is
-//! kept on disk, so a restart starts no turn for history and none twice
-//! for what a finished turn had.
+//! the next turn together. The cursor is kept on disk and moves when the
+//! turn starts: from then on the engine sees the turn through, also after
+//! a restart or a model outage (`Parking`), as it does a conversation's
+//! own. Moved only at the end, a turn cut off was given its messages
+//! again here while the engine continued it, and both ran.
 //!
 //! The turn runs through the same driver conversation turns use
 //! ([`PeerChildTurns::drive_turn_streaming`]), in the peko's session in
@@ -23,7 +25,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use peko_channel::{ChannelEvent, ChannelId, ChannelPort, Checkpoint, SitIn};
-use peko_subject::PrincipalId;
+use peko_subject::{ActorRef, PrincipalId};
 use tracing::{debug, warn};
 
 use crate::daemon::channel_binding::{register_run, StreamingRuns};
@@ -144,6 +146,21 @@ impl SitInSupervisor {
         let Some(state) = self.port.sit_in(channel).await? else {
             return Ok(false);
         };
+        // A peko that has joined the conversation reads and answers it as a
+        // member; sitting in on it too would be a second turn per message.
+        let me = ActorRef::from(&PrincipalId(state.principal.clone()));
+        if self.port.list_members(channel).await?.contains(&me) {
+            sit_in::set(
+                self.port.as_ref(),
+                channel,
+                Some(&state.principal),
+                Some("off"),
+                None,
+            )
+            .await
+            .map_err(anyhow::Error::msg)?;
+            return Ok(false);
+        }
         self.keep_session_known(&state, channel);
         // ADR-151 D7: a signed-out folder's pekos wait for its person.
         if crate::principal::paused::is() {
@@ -163,13 +180,13 @@ impl SitInSupervisor {
                 messages.push(event);
             }
         }
-        let mut session = state.session.clone();
-        if !messages.is_empty() {
-            session = Some(self.drive(channel, &state, &messages).await?);
+        if messages.is_empty() {
+            self.port
+                .advance_sit_in(channel, &state.principal, seen, None)
+                .await?;
+        } else {
+            self.drive(channel, &state, &messages, seen).await?;
         }
-        self.port
-            .advance_sit_in(channel, &state.principal, seen, session.as_deref())
-            .await?;
         // Another peko may have taken its place meanwhile: the loop goes
         // on for as long as anyone sits in here.
         Ok(self.port.sit_in(channel).await?.is_some())
@@ -183,13 +200,15 @@ impl SitInSupervisor {
         }
     }
 
-    /// Run one sit-in turn with `messages`; the session it ran in.
+    /// Run one sit-in turn with `messages`, which end at `seen` in the log.
+    /// An error means the turn did not start and its messages are kept.
     async fn drive(
         &self,
         channel: &ChannelId,
         state: &SitIn,
         messages: &[ChannelEvent],
-    ) -> anyhow::Result<String> {
+        seen: u64,
+    ) -> anyhow::Result<()> {
         let principal = self
             .principal_manager
             .get(PrincipalId(state.principal.clone()))
@@ -210,12 +229,6 @@ impl SitInSupervisor {
         )
         .await?;
         sit_in::register(&state.principal, &session, channel.as_str());
-        // Recorded before the turn, so its calls are a sit-in turn's even
-        // if the engine stops before the turn ends.
-        self.port
-            .advance_sit_in(channel, &state.principal, state.cursor, Some(&session))
-            .await?;
-
         // The turn acts for the author of the newest message it was
         // started with.
         let author = messages
@@ -233,10 +246,15 @@ impl SitInSupervisor {
             Some(runs) => register_run(runs, &session, &name),
             None => (tokio_util::sync::CancellationToken::new(), None),
         };
+        // Recorded before the turn: its calls are a sit-in turn's, and its
+        // messages are its own, even if the engine stops before it ends.
+        self.port
+            .advance_sit_in(channel, &state.principal, seen, Some(&session))
+            .await?;
         debug!(%channel, session = %session, messages = messages.len(), "sitting in: a turn starts");
         // Its final text is posted nowhere, and it is not asked again
         // (ADR-128 D5's check is for a person left without a reply).
-        turns
+        if let Err(e) = turns
             .drive_turn_streaming(
                 &session,
                 &text,
@@ -246,17 +264,15 @@ impl SitInSupervisor {
                 stamp,
             )
             .await
-            .map(|_outcome| ())
-            .or_else(|e| {
-                // A turn its owner stopped is done: its messages are not
-                // given again.
-                if cancel.is_cancelled() {
-                    Ok(())
-                } else {
-                    Err(e)
-                }
-            })?;
-        Ok(session)
+        {
+            // Not given again: one a disruption stopped is parked and the
+            // engine continues it, one its owner stopped is done, and one
+            // that failed for good would fail the same way.
+            if !cancel.is_cancelled() {
+                warn!(%channel, "sitting in: a turn did not end: {e:#}");
+            }
+        }
+        Ok(())
     }
 }
 
@@ -268,7 +284,6 @@ mod tests {
         PrincipalRoutingConfig,
     };
     use peko_channel::{ChannelConfig, ChannelStore, PostMsg};
-    use peko_subject::ActorRef;
     use serde_json::json;
 
     fn config(name: &str) -> PrincipalConfig {
@@ -451,7 +466,7 @@ mod tests {
         adapter.queue_tool_call(
             "c5",
             "ChannelSend",
-            json!({"to": "owner", "text": "Jun said hello", "brief": "none"}),
+            json!({"to": "owner", "text": "Jun said hello"}),
         );
         adapter.queue_text("My final words, which nobody is shown.");
 
@@ -548,6 +563,23 @@ mod tests {
             "{to_owner:?}"
         );
 
+        // The owner's app is told which conversation it is about.
+        let about: Vec<_> = port
+            .peek(&owner_dm, &Default::default())
+            .await
+            .unwrap()
+            .into_iter()
+            .filter_map(|event| match event {
+                ChannelEvent::Posted { text, about, .. } if text.contains("Jun said hello") => {
+                    Some(about.map(|about| about.channel_id))
+                }
+                _ => None,
+            })
+            .collect();
+        assert_eq!(about, [Some(dm.as_str().to_string())]);
+        // It answers nobody here, so it is not told that someone waits.
+        assert!(!whole.contains("has heard nothing from you"), "{whole}");
+
         // The session is the peko's, in the conversation's compartment,
         // and its run was stamped untrusted.
         let state = port.sit_in(&dm).await.unwrap().unwrap();
@@ -575,18 +607,51 @@ mod tests {
             assert_eq!(stamp.compartment.channel(), Some(dm.as_str()));
         }
 
+        // A turn that fails is not given its messages again: the engine
+        // continues a parked one itself.
+        adapter.queue_error("the model is away");
+        post(&store, &dm, &jun, "while the model is away").await;
+        assert!(supervisor.tick(&dm).await.unwrap(), "nothing is queued");
+        let state = port.sit_in(&dm).await.unwrap().unwrap();
+        assert_eq!(state.cursor, port.log_len(&dm).await.unwrap());
+        let before = adapter.recorded_requests().len();
+        assert!(supervisor.tick(&dm).await.unwrap());
+        assert_eq!(adapter.recorded_requests().len(), before, "not run again");
+
         // Nothing new: no turn. Then `off` ends it, and a later message
         // starts nothing.
         assert!(supervisor.tick(&dm).await.unwrap());
-        assert_eq!(adapter.recorded_requests().len(), 6);
+        assert_eq!(adapter.recorded_requests().len(), before);
         let ended = sit_in::set(port.as_ref(), &dm, None, Some("off"), None)
             .await
             .unwrap();
         assert_eq!(ended.on, "off");
         post(&store, &dm, &jun, "after it ended").await;
         assert!(!supervisor.tick(&dm).await.unwrap(), "no one sits in");
-        assert_eq!(adapter.recorded_requests().len(), 6);
+        assert_eq!(adapter.recorded_requests().len(), before);
         assert_eq!(sit_in::session_channel(&peko.id.0, &session), None);
+
+        // Joining a group ends sitting in on it: the peko answers there as
+        // a member now.
+        let group = port
+            .create_as(
+                &me,
+                peko_channel::CreateOpts {
+                    name: "trip".into(),
+                    ..Default::default()
+                },
+            )
+            .await
+            .unwrap();
+        sit_in::set(port.as_ref(), &group, Some(&peko.id.0), Some("all"), None)
+            .await
+            .unwrap();
+        assert!(supervisor.tick(&group).await.unwrap());
+        port.invite_as(&group, &me, &ActorRef::from(&peko.id))
+            .await
+            .unwrap();
+        assert!(!supervisor.tick(&group).await.unwrap());
+        assert_eq!(port.sit_in(&group).await.unwrap(), None);
     }
 
     /// The supervisor starts a watcher where a peko sits in, the watcher

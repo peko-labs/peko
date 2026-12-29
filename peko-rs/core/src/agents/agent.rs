@@ -1507,6 +1507,10 @@ impl peko_engine::AgentView for Agent {
         Agent::conversation_channel(self)
     }
 
+    fn final_text_unposted(&self, session: &str) -> bool {
+        crate::agents::unposted_turns::is_unposted(session)
+    }
+
     fn acting_for(&self) -> Option<&peko_tools_core::ActingFor> {
         Agent::acting_for(self)
     }

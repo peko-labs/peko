@@ -1,7 +1,8 @@
 //! Conversation turns whose final text is posted nowhere.
 //!
 //! In a group, a turn another peko's post started posts only what it sends
-//! with `ChannelSend`. The subagent executor marks the session while such
+//! with `ChannelSend`; a turn sitting in on a conversation posts nothing
+//! there (ADR-155 D4). The subagent executor marks the session while such
 //! a run is live; the dispatcher reads the mark into each call's
 //! [`peko_tools_core::ToolContext`], so a tool can say what will be posted.
 

@@ -99,6 +99,13 @@ pub trait AgentView: Send + Sync + 'static {
     /// non-conversation runs (Agent-tool spawns, trunk turns).
     fn conversation_channel(&self) -> Option<&str>;
 
+    /// Whether the final text of the run in `session` is posted nowhere,
+    /// as when it sits in on [`Self::conversation_channel`] (ADR-155 D4):
+    /// nobody there waits for it.
+    fn final_text_unposted(&self, _session: &str) -> bool {
+        false
+    }
+
     /// Whom this run acts for (ADR-078). Rendered into the `identity`
     /// section and forwarded with every tool call. `None` only in
     /// standalone contexts; the dispatcher then treats calls as

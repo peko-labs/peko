@@ -1646,7 +1646,7 @@ impl PeerChildTurns {
             conversation_channel,
             acting_for: Some(acting_for),
             media,
-            final_text_unposted: !final_text_posted(),
+            final_text_unposted: sits_in || !final_text_posted(),
             ..ExecutionConfig::default()
         };
         let executor = self

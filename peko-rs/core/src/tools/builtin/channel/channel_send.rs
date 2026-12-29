@@ -747,7 +747,14 @@ Result: `id` of the post, usable as `parent`; `delivery: queued` means the other
             };
         // ADR-155 D3: a post in the turn's own direct message is part of
         // its reply, and is about what the message it answers was about.
+        // What a turn sitting in tells its owner is about the conversation
+        // it sits in on: the owner's app names it beside the message.
+        let watched = if to_owner { sat_in_on(ctx) } else { None };
         let about = match (here, ctx.principal_id.as_deref(), ctx.acting_for.as_ref()) {
+            _ if watched.is_some() => watched.map(|channel| peko_protocol::channel::About {
+                channel_id: channel.as_str().to_string(),
+                msg_id: None,
+            }),
             (true, Some(principal), Some(stamp)) => {
                 match stamp.compartment.channel().and_then(ProtoChannelId::parse) {
                     Some(channel)
@@ -871,6 +878,14 @@ tokio::task_local! {
     /// ADR-155 D3: what a post this call makes in the turn's own direct
     /// message is about.
     static POST_ABOUT: Option<peko_protocol::channel::About>;
+}
+
+/// The conversation the calling run sits in on, if it is a sit-in turn
+/// (ADR-155 D4). Such a turn can write only to its owner.
+fn sat_in_on(ctx: &peko_tools_core::ToolContext) -> Option<ProtoChannelId> {
+    let channel = ProtoChannelId::parse(ctx.acting_for().compartment.channel()?)?;
+    crate::principal::sit_in::is_sit_in_turn(ctx.principal_id.as_deref()?, &channel, ctx)
+        .then_some(channel)
 }
 
 /// [`POST_ABOUT`] in this call, if set.
@@ -1119,7 +1134,10 @@ impl ChannelSendTool {
             }
         };
         let elsewhere = !self.is_own_conversation(&channel_id, ctx).await;
-        if elsewhere && brief.is_none() {
+        // A turn sitting in writes to its owner about a conversation the
+        // owner is in and their peko can read: there is nothing the turns
+        // there would lack.
+        if elsewhere && brief.is_none() && sat_in_on(ctx).is_none() {
             anyhow::bail!(NEEDS_BRIEF);
         }
         let brief = brief.filter(|b| elsewhere && !b.eq_ignore_ascii_case("none"));

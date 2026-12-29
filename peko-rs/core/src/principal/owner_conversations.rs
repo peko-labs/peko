@@ -158,7 +158,11 @@ pub(crate) async fn about_note(
         .map(|(_, event)| event)
         .filter(peko_channel::ChannelEvent::is_message);
     let Some(peko_channel::ChannelEvent::Posted {
-        author, text, at, ..
+        author,
+        text,
+        at,
+        attachments,
+        ..
     }) = post
     else {
         return Err(format!(
@@ -169,11 +173,17 @@ pub(crate) async fn about_note(
         Ok(actor) => format!("{} ({})", shown_name(&actor), actor.address),
         Err(_) => author.clone(),
     };
+    let files = crate::principal::attachments::named(&attachments);
     let shown: String = text.chars().take(ABOUT_TEXT_CHARS).collect();
     let cut = if text.chars().count() > ABOUT_TEXT_CHARS {
         format!("\n(the first {ABOUT_TEXT_CHARS} characters; `ChannelRead` has the whole message)")
     } else {
         String::new()
+    };
+    let files = if files.is_empty() {
+        String::new()
+    } else {
+        format!("\n{}", defused(&files))
     };
     Ok(format!(
         "<about>\n\
@@ -184,12 +194,87 @@ pub(crate) async fn about_note(
          message: {msg_id}\n\
          author: {}\n\
          at: {at}\n\
-         text:\n{}{cut}\n\
+         text:\n{}{cut}{files}\n\
          </about>",
         conversation_line(port, &channel).await,
         defused(&who),
         defused(&shown),
     ))
+}
+
+/// How much `channel` holds and how much of it is new to the owner. Asked
+/// "what did I miss?", a turn that was not told read the last screenful of
+/// a long group and took it for all there was.
+async fn unread_lines(port: &dyn ChannelPort, channel: &ChannelId) -> Vec<String> {
+    let Ok(events) = port
+        .peek_with_ids(channel, &peko_channel::Checkpoint::default())
+        .await
+    else {
+        return Vec::new();
+    };
+    let owner = port.actor_info(&local_owner()).await.identity_key;
+    let mut owners = std::collections::HashMap::<String, bool>::new();
+    let mut posts = Vec::new();
+    for (_, event) in events {
+        if !event.is_message() {
+            continue;
+        }
+        let peko_channel::ChannelEvent::Posted {
+            author, at, msg_id, ..
+        } = event
+        else {
+            continue;
+        };
+        let own = match owners.get(&author) {
+            Some(own) => *own,
+            None => {
+                let own = port
+                    .resolve_actor(&author)
+                    .await
+                    .is_ok_and(|actor| actor.identity_key == owner);
+                owners.insert(author, own);
+                own
+            }
+        };
+        posts.push((own, at, msg_id));
+    }
+    let others = |from: usize| posts[from..].iter().filter(|(own, ..)| !own).count();
+    let mut lines = vec![format!("messages in it: {}", posts.len())];
+    lines.push(match posts.iter().rposition(|(own, ..)| *own) {
+        Some(last) => format!(
+            "from others since your owner last wrote there ({}): {}",
+            posts[last].1,
+            others(last + 1)
+        ),
+        None => format!(
+            "your owner has not written there; from others: {}",
+            others(0)
+        ),
+    });
+    // Opening a conversation marks it read, so this is often nothing.
+    let mark = port
+        .read_mark(channel, peko_channel::PERSON_MARK_KEY)
+        .await
+        .ok()
+        .flatten();
+    let read = mark
+        .and_then(|mark| {
+            posts
+                .iter()
+                .position(|(.., id)| id.as_deref() == Some(&*mark))
+        })
+        .map_or(0, |at| at + 1);
+    let unread = others(read);
+    if unread > 0 {
+        let first = posts[read..]
+            .iter()
+            .find(|(own, ..)| !own)
+            .and_then(|(.., id)| id.clone())
+            .map(|id| format!("; the first is {id}"))
+            .unwrap_or_default();
+        lines.push(format!("your owner has not read: {unread}{first}"));
+    }
+    lines
 }
 
 /// The `<about>` block for a message about a conversation as a whole:
@@ -248,6 +333,7 @@ async fn open_conversation_note(
         }
         .to_string(),
     );
+    lines.extend(unread_lines(port, channel).await);
     format!(
         "<about>\n\
          Your owner wrote this message with a conversation of theirs open. The runtime states \
@@ -380,6 +466,13 @@ mod tests {
         );
         assert!(note.ends_with("\n</about>"), "{note}");
         assert!(
+            note.contains(
+                "messages in it: 1\nyour owner has not written there; from others: 1\n\
+                 your owner has not read: 1; the first is msg_"
+            ),
+            "{note}"
+        );
+        assert!(
             note.contains(&format!(
                 "conversation: {}\nkind: direct message\nin it:\n",
                 dm.as_str()
@@ -388,10 +481,7 @@ mod tests {
         );
         assert!(note.contains("- user:hub:jun\n"), "{note}");
         assert!(note.contains("user:local:local, your owner\n"), "{note}");
-        assert!(
-            note.ends_with("you: not a member of it\n</about>"),
-            "{note}"
-        );
+        assert!(note.contains("\nyou: not a member of it\n"), "{note}");
         assert!(!note.contains("a secret plan"), "no message text: {note}");
         assert!(
             !note.contains("name:"),
@@ -406,7 +496,7 @@ mod tests {
             .await
             .unwrap();
         assert!(
-            note.ends_with("you: not a member of it; you sit in on it\n</about>"),
+            note.contains("\nyou: not a member of it; you sit in on it\n"),
             "{note}"
         );
 
@@ -431,7 +521,9 @@ mod tests {
             note.contains(&format!("principal:local:{PRINCIPAL}, you\n")),
             "{note}"
         );
-        assert!(note.ends_with("you: a member of it\n</about>"), "{note}");
+        assert!(note.contains("\nyou: a member of it\n"), "{note}");
+        assert!(note.contains("messages in it: 0\n"), "{note}");
+        assert!(!note.contains("has not read"), "{note}");
 
         // The same refusals as for a message.
         let elsewhere = h.channel("prin_other", "theirs").await;
