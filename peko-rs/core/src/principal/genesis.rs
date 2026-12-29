@@ -1044,7 +1044,7 @@ pub fn seed_default_roles(workspace: &std::path::Path) -> Result<Vec<&'static st
 const CURRENT_ROOT_SEED: &str = "f46e9ee76a7288c63055fd4682b44b1420543d358515e758f7e40ccf2e70e21f";
 #[cfg(test)]
 const CURRENT_CONVERSATION_SEED: &str =
-    "c94345138c54ab0b2775964834b54dd7d92cb4e3163ec90d7a46e176935422dd";
+    "a31c2b0c4df72c0fd195dfb1423e2c85765f9c5e80357cc8ea38232e2738dcaf";
 #[cfg(test)]
 const CURRENT_GROUP_SEED: &str = "44f787ffb154ded8b563aa64f564a89d68fa61d8aa7a6596b0cbe3682c279536";
 /// Earlier `group` seeds (see [`PREVIOUS_ROOT_SEEDS`]).
