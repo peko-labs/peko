@@ -6940,6 +6940,9 @@ mod tests {
                         )
                         .await;
                     let _ = socket.shutdown().await;
+                    // Closing with some of the request unread resets the
+                    // connection, and the client may lose the answer.
+                    let _ = tokio::io::copy(&mut socket, &mut tokio::io::sink()).await;
                 });
             }
         });

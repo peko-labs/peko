@@ -797,7 +797,7 @@ async fn detached_foreground_call_runs_uncapped_and_reports_to_its_session() {
 async fn list_counts_active_tasks_and_output_blocks_on_its_default_timeout() {
     let harness = harness().await;
     let quick = spawn(&harness, json!({"tool":"Emit", "params":{"lines":1}})).await;
-    let slow = spawn(&harness, json!({"tool":"Sleep", "params":{"ms":1500}})).await;
+    let slow = spawn(&harness, json!({"tool":"Sleep", "params":{"ms":5000}})).await;
     async_call(&harness, "output", &quick, json!({"block": true})).await;
 
     let listed = harness.call("Async", json!({"action":"list"})).await.ok();
@@ -805,7 +805,7 @@ async fn list_counts_active_tasks_and_output_blocks_on_its_default_timeout() {
 
     let out = async_call(&harness, "output", &slow, json!({"block": true})).await;
     assert_eq!(out["is_terminal"], true, "{out}");
-    assert_eq!(out["result"]["slept_ms"], 1500, "{out}");
+    assert_eq!(out["result"]["slept_ms"], 5000, "{out}");
     assert!(out["elapsed_seconds"].as_i64().unwrap() >= 1, "{out}");
     let status = async_call(&harness, "status", &slow, json!({})).await;
     assert!(status["elapsed_seconds"].as_i64().unwrap() >= 1, "{status}");

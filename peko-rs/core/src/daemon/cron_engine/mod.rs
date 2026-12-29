@@ -3277,6 +3277,7 @@ pub(crate) mod tests {
     }
 
     #[tokio::test]
+    #[serial_test::serial]
     async fn first_open_send_recovery_unblocks_fires_and_never_reaps_live_alias_runs() {
         let tmp = TempDir::new().unwrap();
         let manager = setup_principal_manager(&tmp).await;
@@ -3375,6 +3376,7 @@ pub(crate) mod tests {
     }
 
     #[tokio::test]
+    #[serial_test::serial]
     async fn first_open_untracked_spawn_recovery_unblocks_tools_and_preserves_live_runs() {
         let tmp = TempDir::new().unwrap();
         let manager = setup_principal_manager(&tmp).await;
@@ -3469,6 +3471,7 @@ pub(crate) mod tests {
     /// A job stored with a field its tool does not have runs without it;
     /// another name for a field still reaches the tool.
     #[tokio::test]
+    #[serial_test::serial]
     async fn a_stored_tool_job_with_a_stray_field_still_runs() {
         let tmp = TempDir::new().unwrap();
         let manager = setup_principal_manager(&tmp).await;
@@ -3530,6 +3533,7 @@ pub(crate) mod tests {
     }
 
     #[tokio::test]
+    #[serial_test::serial]
     async fn attached_task_restart_recovery_preserves_partial_effects_and_unblocks_future_ticks() {
         let tmp = TempDir::new().unwrap();
         let manager = setup_principal_manager(&tmp).await;
@@ -4686,6 +4690,7 @@ pub(crate) mod tests {
     /// ADR-104 D5: the owner stops a first turn. The fire is recorded as
     /// stopped, the peko is organized, and genesis is not run again.
     #[tokio::test(flavor = "multi_thread")]
+    #[serial_test::serial]
     async fn a_first_turn_the_owner_stops_is_over() {
         peko_identity::init_test_env();
         let tmp = TempDir::new().unwrap();
@@ -4761,6 +4766,7 @@ pub(crate) mod tests {
     }
 
     #[tokio::test(flavor = "multi_thread")]
+    #[serial_test::serial]
     async fn test_check_and_run_executes_principal_job() {
         let tmp = TempDir::new().unwrap();
         let manager = setup_principal_manager(&tmp).await;
@@ -4877,6 +4883,7 @@ pub(crate) mod tests {
     /// A turn that crashes is a failed run: its row is closed with the
     /// reason, it counts toward the retry budget, and the job fires again.
     #[tokio::test]
+    #[serial_test::serial]
     async fn a_crashed_run_is_closed_and_the_job_fires_again() {
         peko_identity::init_test_env();
         let tmp = TempDir::new().unwrap();
@@ -4975,6 +4982,7 @@ pub(crate) mod tests {
     /// is deferred to the lane's next attempt — no run, no model call, no
     /// failure counted.
     #[tokio::test(flavor = "multi_thread")]
+    #[serial_test::serial]
     async fn a_fire_waits_while_the_peko_s_model_is_down() {
         let tmp = TempDir::new().unwrap();
         let path_resolver = PathResolver::with_dirs(
@@ -5063,6 +5071,7 @@ pub(crate) mod tests {
     /// tick (no model call, no run row); a job that failed since the last
     /// turn, or a last turn an hour old, makes the next fire run.
     #[tokio::test(flavor = "multi_thread")]
+    #[serial_test::serial]
     async fn attention_fires_are_quiet_until_something_waits() {
         let tmp = TempDir::new().unwrap();
         let path_resolver = PathResolver::with_dirs(
@@ -5186,6 +5195,7 @@ pub(crate) mod tests {
     /// four hours after that, writing no run row; once the principal has
     /// been quiet that long, the fire runs.
     #[tokio::test(flavor = "multi_thread")]
+    #[serial_test::serial]
     async fn quiet_fires_wait_for_a_quiet_stretch() {
         let tmp = TempDir::new().unwrap();
         let manager = setup_principal_manager(&tmp).await;
@@ -5251,6 +5261,7 @@ pub(crate) mod tests {
     /// each `now` and awaits the run itself, so no step waits on the
     /// clock or on a detached task.
     #[tokio::test(flavor = "multi_thread")]
+    #[serial_test::serial]
     async fn idle_job_fires_once_per_idle_stretch() {
         let tmp = TempDir::new().unwrap();
         let manager = setup_principal_manager(&tmp).await;
@@ -5608,6 +5619,7 @@ pub(crate) mod tests {
     /// carries the agent's full transcript (engine context), and the
     /// run lands in `CronRun` history (operator-facing).
     #[tokio::test(flavor = "multi_thread")]
+    #[serial_test::serial]
     async fn test_send_job_fires_into_trunk_and_is_silent_to_user() {
         let tmp = TempDir::new().unwrap();
 
@@ -6163,6 +6175,7 @@ pub(crate) mod tests {
     }
 
     #[tokio::test(flavor = "multi_thread")]
+    #[serial_test::serial]
     async fn test_interval_coalesces_native_dispatch_and_catches_up_once() {
         let tmp = TempDir::new().unwrap();
         let resolver = PathResolver::with_dirs(
@@ -6452,6 +6465,7 @@ pub(crate) mod tests {
     /// event carrying that error — instead of the placeholder
     /// "running" row that silently vanished.
     #[tokio::test(flavor = "multi_thread")]
+    #[serial_test::serial]
     async fn test_spawn_tool_failure_records_failed_with_error() {
         let tmp = TempDir::new().unwrap();
         // Same manager-without-global-core setup as the wake test
@@ -6593,6 +6607,7 @@ pub(crate) mod tests {
     /// provider call disabled a healthy worker (peko-benchmark
     /// `docs/RESPONSIBILITY_MASTER_RERUN2_MIMO_2026-10-20.md`).
     #[tokio::test(flavor = "multi_thread")]
+    #[serial_test::serial]
     async fn test_spawn_tool_in_flight_collision_is_skipped_not_failed() {
         let tmp = TempDir::new().unwrap();
         let path_resolver = PathResolver::with_dirs(
@@ -6670,6 +6685,7 @@ pub(crate) mod tests {
     /// scheduler, returns a fresh `run_id`, and actually fires the
     /// job (a closed success row appears in the run history).
     #[tokio::test]
+    #[serial_test::serial]
     async fn execute_job_for_id_fires_job_for_loaded_principal() {
         let tmp = TempDir::new().unwrap();
         let manager = setup_principal_manager(&tmp).await;
@@ -6776,6 +6792,7 @@ pub(crate) mod tests {
     /// PR 2: `execute_job_for_id` errors when the principal's schedule
     /// has no such job.
     #[tokio::test]
+    #[serial_test::serial]
     async fn execute_job_for_id_returns_error_for_unknown_job() {
         let tmp = TempDir::new().unwrap();
         let manager = setup_principal_manager(&tmp).await;
@@ -6813,6 +6830,7 @@ pub(crate) mod tests {
     /// due jobs is a slow Send — the per-job execution is detached
     /// onto a `tokio::spawn`, so the poll tick is not blocked.
     #[tokio::test(flavor = "multi_thread")]
+    #[serial_test::serial]
     async fn check_and_run_does_not_block_on_slow_send_job() {
         let tmp = TempDir::new().unwrap();
         let manager = setup_principal_manager(&tmp).await;
@@ -7101,6 +7119,7 @@ pub(crate) mod tests {
     /// runs one turn there and records the check-in as fired, so it does
     /// not bring the group back again.
     #[tokio::test(flavor = "multi_thread")]
+    #[serial_test::serial]
     async fn a_board_check_in_runs_the_keepalive_in_its_group_once() {
         use crate::principal::genesis::KEEPALIVE_JOB_ID;
         use peko_channel::{ChannelEvent, ChannelPort};
@@ -7677,6 +7696,7 @@ pub(crate) mod tests {
     /// responder, the keepalive becomes due, and the next poll runs a
     /// turn for it (a run row; a quiet tick writes none).
     #[tokio::test(flavor = "multi_thread")]
+    #[serial_test::serial]
     async fn peer_dm_post_runs_the_keepalive_on_the_next_poll() {
         use crate::principal::genesis::KEEPALIVE_JOB_ID;
         use peko_channel::{ChannelEvent, ChannelPort, PostMsg};
@@ -7872,6 +7892,7 @@ pub(crate) mod tests {
     /// conversation, acting for bo (untrusted), so the floor refuses it
     /// (ADR-078 D6), and the reply is posted to bo there.
     #[tokio::test(flavor = "multi_thread")]
+    #[serial_test::serial]
     async fn a_peer_request_on_the_keepalive_does_not_run_with_owner_authority() {
         use crate::principal::genesis::KEEPALIVE_JOB_ID;
         use peko_channel::{ChannelPort, PostMsg};
@@ -8034,6 +8055,7 @@ pub(crate) mod tests {
     /// trunk's own waits, and runs the trunk when something does. The
     /// trunk turn never sees the peer's words.
     #[tokio::test(flavor = "multi_thread")]
+    #[serial_test::serial]
     async fn the_trunk_runs_for_its_own_work_and_never_sees_peer_text() {
         use crate::principal::genesis::KEEPALIVE_JOB_ID;
         use peko_channel::{ChannelPort, PostMsg};
@@ -8194,6 +8216,7 @@ pub(crate) mod tests {
     /// cause is not found: it never failed alone, on Linux, or in 34
     /// instrumented Windows CI suites. Linux keeps the coverage.
     #[tokio::test(flavor = "multi_thread")]
+    #[serial_test::serial]
     #[cfg_attr(windows, ignore = "flaky on Windows CI; cause not found")]
     async fn a_reply_written_before_the_pekos_own_post_elsewhere_is_asked_again() {
         use crate::principal::genesis::KEEPALIVE_JOB_ID;
@@ -8965,7 +8988,8 @@ pub(crate) mod tests {
     async fn a_one_shot_that_was_only_tried_early_is_not_late() {
         let t = Talking::new().await;
         let id = t.one_shot().await.id;
-        let at = Utc::now() + Duration::seconds(2);
+        // Far enough ahead that a slow run ends before it.
+        let at = Utc::now() + Duration::hours(1);
         t.falls_due_at(at);
         let mut job = t.job(&id);
         job.next_run = at;
@@ -8973,7 +8997,10 @@ pub(crate) mod tests {
         t.adapter.queue_error(REFUSED_KEY);
         t.engine.execute_job(job).await.unwrap();
         assert_eq!(t.job(&id).next_run, at, "its own time");
-        tokio::time::sleep(std::time::Duration::from_millis(2100)).await;
+        // Its time comes.
+        let at = Utc::now() - Duration::seconds(1);
+        t.falls_due_at(at);
+        t.scheduler.bring_forward(&id, at).unwrap();
         t.adapter.queue_text("Dentist today.");
         assert_eq!(run_due_jobs(&t.engine).await, 1);
         assert!(!t.asked(1).contains("This was due at"), "{}", t.asked(1));
