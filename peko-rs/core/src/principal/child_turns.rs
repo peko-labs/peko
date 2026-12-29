@@ -1191,6 +1191,29 @@ impl PeerChildTurns {
         Ok(outcome)
     }
 
+    /// The last posts this peko wrote on `channel` after `time` from other
+    /// sessions than `session_id`, oldest first.
+    pub(crate) async fn said_since(
+        &self,
+        port: &Arc<dyn peko_channel::ChannelPort>,
+        channel: &peko_channel::ChannelId,
+        session_id: &str,
+        time: chrono::DateTime<chrono::Utc>,
+    ) -> Vec<String> {
+        const SHOWN: usize = 5;
+        let since = crate::principal::channel_digest::line_at(port, channel, time).await;
+        let own_path = self.session_path(session_id).await;
+        let mut said = crate::principal::channel_digest::own_posts_from_elsewhere(
+            port,
+            &self.principal_id,
+            channel,
+            since.as_deref(),
+            own_path.as_deref(),
+        )
+        .await;
+        said.split_off(said.len().saturating_sub(SHOWN))
+    }
+
     /// `session_id`'s slug path, as the `via` of its posts carries it.
     async fn session_path(&self, session_id: &str) -> Option<String> {
         let id = peko_session::id::SessionId::parse(session_id)?;

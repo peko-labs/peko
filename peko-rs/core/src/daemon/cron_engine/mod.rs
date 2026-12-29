@@ -1779,6 +1779,8 @@ impl CronEngine {
                     model.clone(),
                     acting_for.clone(),
                     hello_to.as_ref(),
+                    matches!(job.schedule, peko_cron::ScheduleKind::At { .. })
+                        .then_some(job.created_at),
                 )
                 .await
             {
@@ -1898,6 +1900,7 @@ impl CronEngine {
         model: Option<String>,
         acting_for: peko_tools_core::ActingFor,
         hello_to: Option<&peko_subject::ActorRef>,
+        set_at: Option<DateTime<Utc>>,
     ) -> std::result::Result<std::result::Result<String, String>, String> {
         let Some(resolver) = pm.llm_resolver() else {
             return Ok(Err(
@@ -1939,7 +1942,7 @@ impl CronEngine {
             Some(surface) => surface.conversation_channel(session).await,
             None => None,
         };
-        let turn_message = match &channel {
+        let mut turn_message = match &channel {
             Some(_) => conversation_message,
             None => message,
         };
@@ -1951,6 +1954,14 @@ impl CronEngine {
             .and_then(|core| core.services().channel_port());
         let id = channel.as_deref().and_then(peko_channel::ChannelId::parse);
         let watched = port.as_ref().zip(id.as_ref());
+        // Something set for one moment may have been told before it came.
+        if let (Some(set_at), Some((port, id))) = (set_at, watched) {
+            let said = turns.said_since(port, id, session, set_at).await;
+            if !said.is_empty() {
+                turn_message.push_str("\n\n");
+                turn_message.push_str(&crate::principal::genesis::said_since_message(&said));
+            }
+        }
         let sink: crate::agents::subagent_executor::AgenticEventSink = Arc::new(|_| {});
         let reply_owner = crate::security::memory_gate::writes_for_owner(&acting_for);
         let mut outcome = turns
@@ -2372,6 +2383,7 @@ impl CronEngine {
                 model,
                 stamp,
                 None,
+                follow_ups.iter().map(|todo| todo.created_at).min(),
             )
             .await?;
         // Its budget spent, or its model away: the turn is kept and goes on
@@ -8843,6 +8855,44 @@ pub(crate) mod tests {
             db["jobs"][0]["schedule"]["at"] = at.to_rfc3339().into();
             std::fs::write(&path, db.to_string()).unwrap();
         }
+    }
+
+    /// Another run may have told them before the reminder came: the
+    /// reminder is shown what was written since it was set, and what this
+    /// conversation itself wrote is not counted.
+    #[tokio::test(flavor = "multi_thread")]
+    #[serial_test::serial]
+    async fn a_one_shot_knows_what_another_run_already_told() {
+        use peko_channel::ChannelPort as _;
+        let t = Talking::new().await;
+        t.adapter.queue_text("I'll look out for it.");
+        done(t.write("Tell me when the quote comes."))
+            .await
+            .unwrap();
+        let (dm, _) = t.last_post().await;
+        let me = ActorRef::from(&t.principal.id);
+        let from = |text: &str, via: &str| {
+            let post = peko_channel::PostMsg::root(text).with_via(via);
+            t.store.post(&dm, &me, post)
+        };
+        from("The hall is booked.", "sess:/round").await.unwrap();
+        let id = t.one_shot().await.id;
+        from("The quote came: 91,700 yen.", "sess:/round")
+            .await
+            .unwrap();
+        t.adapter.queue_text("NO_REPLY");
+        t.fire_next(&id).await;
+
+        let asked = t.asked(1);
+        let (_, told) = asked
+            .split_once("Since this was set, you also wrote")
+            .unwrap();
+        let (told, _) = told.split_once("NO_REPLY").unwrap();
+        assert!(told.contains("> The quote came: 91,700 yen."), "{told}");
+        assert!(!told.contains("The hall is booked."), "{told}");
+        assert!(!told.contains("I'll look out for it."), "{told}");
+        let last = t.posts().await.pop().unwrap();
+        assert_eq!(last, "The quote came: 91,700 yen.");
     }
 
     /// A reminder that falls due while the key is refused used to be

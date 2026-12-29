@@ -274,7 +274,33 @@ it twice."
 /// reply: the reply was held back, and the turn answers again knowing it.
 #[must_use]
 pub fn conversation_overlap_message(own_posts: &[String]) -> String {
-    let quoted = own_posts
+    let quoted = quoted_posts(own_posts);
+    format!(
+        "[runtime] While you were writing that reply, you also posted in this conversation from \
+another of your sessions (another run of yours, with its own tools and context):\n\n{quoted}\n\n\
+Your reply was not posted. Your next message is posted to this conversation exactly as you \
+write it, and an empty one posts nothing. Unless your role says otherwise, write it in light \
+of what you posted there, without repeating or contradicting it."
+    )
+}
+
+/// What a reminder or a promise that comes due in a conversation is told
+/// when another run of the peko has written there since it was set. A round
+/// told the owner that the file they waited for had come, and the reminder
+/// set for the end of the day told them again (2026-12-29).
+#[must_use]
+pub fn said_since_message(own_posts: &[String]) -> String {
+    format!(
+        "Since this was set, you also wrote here from another of your sessions:\n\n{}\n\n\
+Leave out what that already told them. If it says the very thing this was set to tell them, \
+answer exactly `NO_REPLY`. If this is about anything else, they have not been told: write it now, \
+as it was set.",
+        quoted_posts(own_posts)
+    )
+}
+
+fn quoted_posts(own_posts: &[String]) -> String {
+    own_posts
         .iter()
         .map(|text| {
             let text = text.trim();
@@ -283,14 +309,7 @@ pub fn conversation_overlap_message(own_posts: &[String]) -> String {
             format!("> {}{cut}", short.replace('\n', "\n> "))
         })
         .collect::<Vec<_>>()
-        .join("\n\n");
-    format!(
-        "[runtime] While you were writing that reply, you also posted in this conversation from \
-another of your sessions (another run of yours, with its own tools and context):\n\n{quoted}\n\n\
-Your reply was not posted. Your next message is posted to this conversation exactly as you \
-write it, and an empty one posts nothing. Unless your role says otherwise, write it in light \
-of what you posted there, without repeating or contradicting it."
-    )
+        .join("\n\n")
 }
 
 /// The runtime-authored brief for the trunk's FIRST self-turn (P2).

@@ -498,6 +498,25 @@ pub(crate) async fn posts_from_here(
     texts
 }
 
+/// The last post on `channel` at `time`, as a line to count from.
+pub(crate) async fn line_at(
+    port: &Arc<dyn ChannelPort>,
+    channel: &peko_channel::ChannelId,
+    time: chrono::DateTime<chrono::Utc>,
+) -> Option<String> {
+    let events = port
+        .peek_with_ids(channel, &Checkpoint::default())
+        .await
+        .ok()?;
+    events.into_iter().rev().find_map(|(id, event)| {
+        let ChannelEvent::Posted { at, .. } = event else {
+            return None;
+        };
+        let at: chrono::DateTime<chrono::Utc> = at.parse().ok()?;
+        (at <= time).then_some(id)
+    })
+}
+
 pub(crate) async fn own_posts_from_elsewhere(
     port: &Arc<dyn ChannelPort>,
     principal: &peko_subject::PrincipalId,
@@ -529,6 +548,8 @@ pub(crate) async fn own_posts_from_elsewhere(
             answers: None,
             // ADR-126: a reaction says nothing another run could contradict.
             react: None,
+            // The runtime's own words, not a run's.
+            notice: None,
             ..
         } = ev
         else {
