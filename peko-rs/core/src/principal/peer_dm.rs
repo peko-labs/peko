@@ -265,6 +265,52 @@ pub(crate) async fn replying_to(
     }
 }
 
+/// "just before it {author} wrote: “…”" for a group post `msg_id` by
+/// `author` that replies to nothing, when somebody other than `me` and
+/// `author` wrote the post before it. "@mio what do you think of that?" is
+/// about that post, and mio has not read it: listed among the others in the
+/// turn's context, it was passed over for an older one (2026-12-29 runs).
+pub(crate) async fn said_before(
+    port: &dyn ChannelPort,
+    channel: &ChannelId,
+    msg_id: &str,
+    author: &str,
+    me: &peko_subject::ActorRef,
+    stopped: Option<&std::collections::HashSet<String>>,
+) -> Option<String> {
+    use peko_channel::ChannelEvent::Posted;
+    let page = port.peek_tail(channel, 20, None).await.ok()?;
+    let (who, text) = page
+        .events
+        .iter()
+        .rev()
+        .skip_while(|(_, ev)| !matches!(ev, Posted { msg_id: Some(id), .. } if id == msg_id))
+        .skip(1)
+        .find_map(|(_, ev)| match ev {
+            Posted {
+                author,
+                text,
+                react: None,
+                ..
+            } => Some((author, text)),
+            _ => None,
+        })?;
+    let mine = who
+        .parse::<peko_subject::ActorRef>()
+        .is_ok_and(|a| port.key_of(&a) == port.key_of(me));
+    let hidden =
+        stopped.is_some_and(|keys| crate::principal::stopped_view::is_stopped(port, keys, who));
+    if mine || hidden || who == author {
+        return None;
+    }
+    let name = port.resolve_actor(who).await.ok().and_then(|a| a.name);
+    Some(format!(
+        "just before it {} wrote: “{}”",
+        name.as_deref().unwrap_or(who),
+        peko_channel::reactions::excerpt(text, QUOTE_CHARS)
+    ))
+}
+
 /// The id of the message a person just posted on `channel` with `text`:
 /// the newest such post in the last few lines of this copy's log, never a
 /// reaction. The turn it starts names it, so the peko can react to it or

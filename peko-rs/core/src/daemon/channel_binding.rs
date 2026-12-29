@@ -1559,13 +1559,35 @@ impl GroupWakeResponder {
     /// The turn input for `event` (ADR-126 D6).
     async fn input(&self, event: &ChannelEvent) -> String {
         let stopped = self.stopped_keys();
-        turn_input(
-            self.inner.port.as_ref(),
-            &self.inner.channel,
-            event,
-            Some(&stopped),
-        )
-        .await
+        let (port, channel) = (self.inner.port.as_ref(), &self.inner.channel);
+        if let ChannelEvent::Posted {
+            author,
+            text,
+            reply_to: None,
+            msg_id: Some(id),
+            ..
+        } = event
+        {
+            let me = ActorRef::from(&self.inner.principal);
+            // Another peko's post says what it wants; a person's "do you
+            // agree?" is about what was just said.
+            let person = !author.starts_with("principal:");
+            if let (true, Some(said)) = (
+                person,
+                crate::principal::peer_dm::said_before(
+                    port,
+                    channel,
+                    id,
+                    author,
+                    &me,
+                    Some(&stopped),
+                )
+                .await,
+            ) {
+                return format!("{author} (id {id}; {said}): {text}");
+            }
+        }
+        turn_input(port, channel, event, Some(&stopped)).await
     }
 
     /// The keys this peko stopped now (ADR-133 D10).
@@ -5420,6 +5442,35 @@ mod tests {
         .await;
         tokio::time::sleep(Duration::from_millis(100)).await;
         assert_eq!(calls.lock().unwrap().len(), 1, "off wakes nothing");
+    }
+
+    /// A person's "do you agree?" carries what another peko said just
+    /// before it; nothing is quoted that this peko wrote itself.
+    #[tokio::test]
+    async fn a_persons_post_carries_what_was_said_just_before() {
+        let driver = CollisionStubDriver::steady("yes");
+        let calls = Arc::clone(&driver.calls);
+        let (responder, store, channel, me, peer, _tmp) = peko_group(driver).await;
+        let alice = ActorRef::User("alice".into());
+        let mine = ActorRef::from(&me);
+        for (n, (by, said)) in [(&peer, "inari sushi"), (&mine, "or onigiri")]
+            .into_iter()
+            .enumerate()
+        {
+            store.post(&channel, by, PostMsg::root(said)).await.unwrap();
+            let tag = tag(&store, &me).await;
+            let ask = PostMsg::root(format!("{tag} do you agree?"));
+            post_and_consider(&store, &responder, &me, &channel, &alice, ask).await;
+            assert!(eventually(|| async { calls.lock().unwrap().len() > n }).await);
+        }
+        let calls = calls.lock().unwrap();
+        assert!(
+            calls[0].1.contains("; just before it ")
+                && calls[0].1.contains(" wrote: “inari sushi”): @"),
+            "{}",
+            calls[0].1
+        );
+        assert!(!calls[1].1.contains("just before it"), "{}", calls[1].1);
     }
 
     /// ADR-126 D6: a reply's turn input quotes the message from this
