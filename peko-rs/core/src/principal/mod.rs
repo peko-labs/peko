@@ -176,6 +176,18 @@ fn config_file_stamp(path: &std::path::Path) -> Option<ConfigFileStamp> {
     Some((meta.modified().ok()?, meta.len()))
 }
 
+/// Keys of `peko.toml` a running peko cannot be without. A peko that
+/// describes itself in its first turn may save only the sections it wrote.
+const KEPT_KEYS: &[&str] = &[
+    "name",
+    "id",
+    "did",
+    "actor_key",
+    "owner",
+    "boot_state",
+    "preferred_model_id",
+];
+
 /// ADR-142 D3: in a peko's Local tier, the name its PekoHub instance id is
 /// made from, written when it is first renamed.
 pub const INSTANCE_KEY_FILE: &str = "instance_key";
@@ -250,8 +262,8 @@ impl Principal {
     ///
     /// The identity fields (`name`, `id`, `did`, `actor_key`, `[owner]`)
     /// keep their loaded values: runtime state is keyed by them. A file
-    /// that no longer parses keeps the loaded config and is reported
-    /// once per edit.
+    /// that lost one of [`KEPT_KEYS`] gets it back. A file that no longer
+    /// parses keeps the loaded config and is reported once per edit.
     pub async fn reload_config_if_changed(&self) {
         let mut seen = self.config_file_stamp.lock().await;
         self.reload_config_locked(&mut seen).await;
@@ -269,7 +281,7 @@ impl Principal {
         }
         *seen = Some(stamp);
         let parsed = match tokio::fs::read_to_string(&path).await {
-            Ok(text) => toml::from_str::<PrincipalConfig>(&text).map_err(anyhow::Error::from),
+            Ok(text) => self.with_kept_keys(&path, &text).await,
             Err(e) => Err(e.into()),
         };
         let mut edited = match parsed {
@@ -295,6 +307,37 @@ impl Principal {
             config.preferred_model_id.clone()
         };
         self.mcp.set_model(model);
+    }
+
+    /// The config `text`, just read from `path`, describes, with the
+    /// [`KEPT_KEYS`] it lost taken from the loaded one and put back in the
+    /// file. Without them the peko would be gone after a restart, or be
+    /// another one.
+    async fn with_kept_keys(
+        &self,
+        path: &std::path::Path,
+        text: &str,
+    ) -> anyhow::Result<PrincipalConfig> {
+        let mut edited: toml::Table = text.parse()?;
+        let loaded = toml::Table::try_from(&*self.config.read().await)?;
+        let mut lost = Vec::new();
+        for key in KEPT_KEYS {
+            if let (false, Some(value)) = (edited.contains_key(*key), loaded.get(*key)) {
+                edited.insert((*key).to_string(), value.clone());
+                lost.push(*key);
+            }
+        }
+        let config: PrincipalConfig = edited.try_into()?;
+        if !lost.is_empty() {
+            tracing::warn!(
+                principal = %self.id,
+                path = %path.display(),
+                "peko.toml was saved without {}; put back",
+                lost.join(", ")
+            );
+            manager::write_config(path, &config).await?;
+        }
+        Ok(config)
     }
 
     /// The stable DID. New Principals always generate a real identity at
