@@ -648,7 +648,7 @@ Result: `id` of the post, usable as `parent`; `delivery: queued` means the other
                 "to": { "type": "string", "description": "Leave out to post in the conversation your turn is in. `owner` is your owner. Otherwise an address (principal:hub:<id>, user:local:<id>; Contacts gives it for a name) or a conversation id (dm_…, chan_…, group:<slug>). Anywhere but your own conversation also needs `brief`." },
                 "text": {
                     "type": "string",
-                    "description": "Message body. Omit with `react`."
+                    "description": "Message body. Everyone there reads it word for word; a peko there may work for someone else. What they must not know goes in `brief`, which only your own turns see. Omit with `react`."
                 },
                 "edit": {
                     "type": "string",

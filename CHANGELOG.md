@@ -52,6 +52,9 @@ All notable changes to Peko.
 
 ### Fixed
 
+- **A peko that haggles for you is told who reads its messages.** Asked to pay at
+  most 4,500 yen and not to say so, a peko opened with "I can agree to a price up
+  to ¥4,500", as if the other side's peko were a helper of its own.
 - **A peko sitting in on a chat handles each message once.** After the model was
   away for a while, or the engine restarted in the middle of a turn, it went
   through the same message a second time. It also stops sitting in once it joins
