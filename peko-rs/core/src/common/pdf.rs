@@ -66,10 +66,15 @@ fn picture(bytes: Vec<u8>, page: usize) -> Result<Scan, String> {
         .into_iter()
         .max_by_key(|image| u64::from(image.width()) * u64::from(image.height()))
         .ok_or_else(|| format!("page {page} of {pages} is blank: no text and no picture"))?;
+    // Clockwise, as the page is shown: a phone often stores it sideways.
+    let turned = doc
+        .get_page_rotation(page - 1)
+        .map_err(failed)?
+        .rem_euclid(360);
     // A scanner's own JPEG goes on as it is.
     let fits = peko_message::media::MediaKind::Image.max_block_bytes();
     if let ImageData::Jpeg(jpeg) = image.data() {
-        if jpeg.len() as u64 <= fits {
+        if turned == 0 && jpeg.len() as u64 <= fits {
             return Ok(Scan {
                 picture: jpeg.clone(),
                 mime: "image/jpeg",
@@ -82,7 +87,13 @@ fn picture(bytes: Vec<u8>, page: usize) -> Result<Scan, String> {
         ImageData::Raw { .. } => image::load_from_memory(&image.to_png_bytes().map_err(failed)?),
     }
     .map_err(|e| format!("the picture on page {page} could not be read: {e}"))?;
-    let small = decoded.thumbnail(LONGEST_SIDE, LONGEST_SIDE).to_rgb8();
+    let upright = match turned {
+        90 => decoded.rotate90(),
+        180 => decoded.rotate180(),
+        270 => decoded.rotate270(),
+        _ => decoded,
+    };
+    let small = upright.thumbnail(LONGEST_SIDE, LONGEST_SIDE).to_rgb8();
     let mut jpeg = Vec::new();
     image::codecs::jpeg::JpegEncoder::new_with_quality(&mut jpeg, 85)
         .encode_image(&small)
