@@ -73,7 +73,7 @@ mod dm_history;
 mod group_people;
 
 #[path = "group_hub.rs"]
-mod group_hub;
+pub(crate) mod group_hub;
 
 #[path = "person_group.rs"]
 mod person_group;

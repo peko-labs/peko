@@ -93,6 +93,9 @@ pub struct AsyncTaskEntry {
     /// `enable_completion_delivery` can deliver a terminal outcome
     /// itself when the flip races a fast-finishing task.
     delivered: bool,
+    /// The outcome is in the parent session's inbox, and the session has
+    /// not written it down yet.
+    unread: bool,
     /// Live progress buffer (§4.1). Shared with the executing closure —
     /// long-running tools append what they have produced so far, and the
     /// buffer is surfaced through `Async action output` on non-terminal tasks and
@@ -127,6 +130,7 @@ impl Clone for AsyncTaskEntry {
             // read-path snapshots, and the delivery claim is made on the
             // registry-owned entry.
             delivered: false,
+            unread: false,
             progress: self.progress.clone(),
         }
     }
@@ -158,6 +162,7 @@ impl AsyncTaskEntry {
             completion_tx: None,
             cancel_signal: None,
             delivered: false,
+            unread: false,
         }
     }
 
@@ -187,6 +192,7 @@ impl AsyncTaskEntry {
             completion_tx: None,
             cancel_signal: None,
             delivered: false,
+            unread: false,
         }
     }
 
@@ -228,6 +234,7 @@ impl AsyncTaskEntry {
     /// late `enable_completion_delivery` flip) cannot both deliver.
     pub fn mark_delivered(&mut self) {
         self.delivered = true;
+        self.unread = true;
     }
 
     /// Format a result value using the formatter registry
@@ -281,12 +288,65 @@ impl AsyncTaskEntry {
 /// How much of a running task's printed output `Async action output` shows.
 const PARTIAL_OUTPUT_PREVIEW_BYTES: usize = 4 * 1024;
 
+/// Work in the background whose result a session waits for, as kept on
+/// disk (`<local>/tasks.json`) until the session has the result: what an
+/// engine finds there when it starts ended with the last one.
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct PromisedTask {
+    pub task_id: AsyncTaskId,
+    pub tool: String,
+    pub session: String,
+    pub started_at: chrono::DateTime<chrono::Utc>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
+    #[serde(default)]
+    pub wake: bool,
+    pub compartment: peko_tools_core::Compartment,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub from_memory_run: bool,
+    /// How it ended, while the session has yet to write that down.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ended: Option<(AsyncTaskStatus, Option<Value>)>,
+}
+
+impl PromisedTask {
+    /// `None` for work whose result the session has, that was stopped, that
+    /// its own caller waits for, or that a schedule started: its job starts
+    /// it again.
+    fn of(entry: &AsyncTaskEntry) -> Option<Self> {
+        let config = &entry.config;
+        let ended = entry.status.is_terminal();
+        let settled = entry.delivered || matches!(entry.status, AsyncTaskStatus::Cancelled);
+        if (ended && settled && !entry.unread)
+            || !config.deliver_completion
+            || config.principal_root_session_key.is_some()
+        {
+            return None;
+        }
+        Some(Self {
+            task_id: entry.task_id.clone(),
+            tool: entry.tool_name.clone(),
+            session: entry.parent_session_key.clone(),
+            started_at: entry.created_at,
+            label: config.label.clone(),
+            wake: config.wake_on_completion,
+            compartment: config.compartment.clone(),
+            from_memory_run: config.from_memory_run,
+            ended: ended.then(|| (entry.status.clone(), entry.result.clone())),
+        })
+    }
+}
+
 /// Registry for tracking async tasks.
 ///
 /// Wraps a [`SimpleRegistry`] for task storage.
 #[derive(Debug, Default)]
 pub struct AsyncTaskRegistry {
     tasks: SimpleRegistry<AsyncTaskId, AsyncTaskEntry>,
+    /// Where promised work is kept, once the principal is loaded.
+    kept_at: Option<std::path::PathBuf>,
+    /// What the last engine left there, until its sessions are told.
+    lost: Vec<PromisedTask>,
 }
 
 impl AsyncTaskRegistry {
@@ -294,11 +354,46 @@ impl AsyncTaskRegistry {
     pub fn new() -> Self {
         Self {
             tasks: SimpleRegistry::new(),
+            ..Self::default()
         }
     }
 
+    /// Keep promised work at `path` from now on, and take up what the last
+    /// engine left there.
+    pub fn keep_at(&mut self, path: std::path::PathBuf) {
+        if self.kept_at.is_none() {
+            (self.kept_at, self.lost) = crate::security::open_state(Some(path));
+        }
+    }
+
+    /// The work that ended with the last engine, once.
+    pub fn take_lost(&mut self) -> Vec<PromisedTask> {
+        std::mem::take(&mut self.lost)
+    }
+
+    /// Write down the promised work there is.
+    pub fn save_promised(&self) {
+        if let Some(path) = &self.kept_at {
+            let mut promised = self.lost.clone();
+            promised.extend(self.tasks.values().filter_map(PromisedTask::of));
+            crate::principal::parking::save_list(path, promised.iter());
+        }
+    }
+
+    /// The session has written down how `task_id` ended.
+    pub fn mark_read(&mut self, task_id: &AsyncTaskId) {
+        if let Some(entry) = self.tasks.get_mut(task_id) {
+            entry.unread = false;
+        }
+        self.save_promised();
+    }
+
     pub fn register(&mut self, entry: AsyncTaskEntry) {
+        let promised = PromisedTask::of(&entry).is_some();
         self.tasks.insert(entry.task_id.clone(), entry);
+        if promised {
+            self.save_promised();
+        }
     }
 
     #[must_use]
@@ -453,6 +548,28 @@ impl AsyncTaskRegistry {
         })
     }
 
+    /// Stop what a run that was stopped had going in the background: the
+    /// commands and helpers of its session, `key` or `id`. Nothing is
+    /// delivered for them, since a result would wake a session whose work
+    /// was called off.
+    pub fn cancel_work_of(&mut self, key: &str, id: &str) {
+        let going: Vec<AsyncTaskId> = self
+            .tasks
+            .values()
+            .filter(|e| {
+                !e.status.is_terminal()
+                    && (e.parent_session_key == key || e.parent_session_key == id)
+            })
+            .map(|e| e.task_id.clone())
+            .collect();
+        for task_id in going {
+            if let Some(entry) = self.tasks.get_mut(&task_id) {
+                entry.config.deliver_completion = false;
+            }
+            self.cancel(&task_id);
+        }
+    }
+
     /// Cancel a task by ID: its body is told to stop, and it counts as
     /// cancelled from here on.
     pub fn cancel(&mut self, task_id: &AsyncTaskId) -> CancelResult {
@@ -466,6 +583,7 @@ impl AsyncTaskRegistry {
                     entry.status = AsyncTaskStatus::Cancelled;
                     entry.completed_at = Some(chrono::Utc::now());
                     entry.notify_completion();
+                    self.save_promised();
                     CancelResult::Success { previous }
                 }
             }

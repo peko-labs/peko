@@ -172,13 +172,15 @@ impl AppState {
     /// phone.
     async fn as_local_user(&self, request: RequestPacket) -> Result<ResponsePacket, String> {
         let sink = Collect(Mutex::new(Vec::new()));
-        crate::ipc::handlers::RequestDispatcher::dispatch(
+        // Boxed: every verb here would otherwise carry the whole
+        // dispatcher's future in its own.
+        Box::pin(crate::ipc::handlers::RequestDispatcher::dispatch(
             self.clone(),
             request,
             &CallerContext::local(),
             &sink,
             &crate::ipc::server::PeerAddr::Ip(([127, 0, 0, 1], 0).into()),
-        )
+        ))
         .await
         .map_err(|e| format!("{e:#}"))?;
         match sink.0.into_inner().expect("collect sink").pop() {
@@ -331,6 +333,12 @@ impl AppState {
             "group_add" => self.verb_group_add(device, args).await,
             "group_transfer" => self.verb_group_transfer(device, args).await,
             "group_rename" => self.verb_group_rename(device, args).await,
+            "group_remove" => self.verb_group_remove(device, args).await,
+            "group_leave" => self.verb_group_leave(device, args).await,
+            "group_link" => self.verb_group_link(device, args).await,
+            "group_join" => self.verb_group_join(args).await,
+            "group_wake" => self.verb_group_wake(args).await,
+            "group_invitation_answer" => self.verb_group_invitation_answer(args).await,
             "profile" => self.verb_profile(args).await,
             "name_set" => self.verb_name_set(args).await,
             "board" => {
@@ -657,10 +665,10 @@ impl AppState {
             at(b, began_b).cmp(&at(a, began_a))
         });
         let rows: Vec<Value> = rows.into_iter().map(|(_, row)| row).collect();
-        let invitations = match account.as_deref() {
-            Some(account) => store.invitations(account).await.unwrap_or_default(),
-            None => Vec::new(),
-        };
+        let mut invitations = Vec::new();
+        for invitation in self.waiting_invitations().await {
+            invitations.push(self.invitation_row(&invitation).await);
+        }
         Ok(json!({ "conversations": rows, "invitations": invitations }))
     }
 
@@ -706,6 +714,85 @@ impl AppState {
             }
             _ => Err("unexpected answer".into()),
         }
+    }
+
+    /// The group invitations waiting for the person's answer. One they
+    /// asked for with a link waits for the group, not for them.
+    async fn waiting_invitations(&self) -> Vec<peko_channel::GroupInvitation> {
+        let Some(account) = self.store().actor_info(&me()).await.hub_id else {
+            return Vec::new();
+        };
+        let mut waiting = self.store().invitations(&account).await.unwrap_or_default();
+        waiting.retain(|i| !i.requested);
+        waiting
+    }
+
+    /// An invitation as a phone is told of it: which group and who
+    /// invites, never its roster or the computers in it.
+    async fn invitation_row(&self, invitation: &peko_channel::GroupInvitation) -> Value {
+        let mut row = json!({
+            "channel": invitation.channel.as_str(),
+            "name": invitation.name,
+            "inviter": invitation.inviter,
+            "received_at": invitation.received_at,
+        });
+        put(
+            &mut row,
+            "inviter_name",
+            self.inviter_name(invitation).await,
+        );
+        row
+    }
+
+    /// Who invites: what they are called here, or, for someone not known
+    /// yet, the name the invitation gives them, as the group will show.
+    async fn inviter_name(&self, invitation: &peko_channel::GroupInvitation) -> Option<String> {
+        if let Some(name) = self.known_name(&invitation.inviter).await {
+            return Some(name);
+        }
+        invitation
+            .initial_members
+            .iter()
+            .find(|m| m.principal_did == invitation.inviter)
+            .and_then(|m| m.name.clone())
+            .filter(|name| !name.trim().is_empty())
+    }
+
+    /// What an actor is called here, when it is known.
+    async fn known_name(&self, address: &str) -> Option<String> {
+        let info = self
+            .channel_port
+            .actor_info(&ActorRef::from_str(address).ok()?)
+            .await;
+        info.display_name.or(info.name)
+    }
+
+    /// Accept or decline a group's invitation, as the desktop does
+    /// (`channel_invitation_answer`).
+    async fn verb_group_invitation_answer(&self, args: &Value) -> Result<Value, String> {
+        let channel = ChannelId::parse(arg_str(args, "channel")?)
+            .ok_or_else(|| "[not_found] no such invitation".to_string())?;
+        let accept = args
+            .get("accept")
+            .and_then(Value::as_bool)
+            .ok_or("[bad_request] `accept` is true or false")?;
+        if !self
+            .waiting_invitations()
+            .await
+            .iter()
+            .any(|i| i.channel == channel)
+        {
+            return Err("[not_found] no such invitation".into());
+        }
+        Self::group_change_done(
+            self.as_local_user(RequestPacket::ChannelInvitationAnswer {
+                request_id: 1,
+                channel: channel.as_str().to_string(),
+                accept,
+            })
+            .await?,
+        )?;
+        Ok(json!({ "channel": channel.as_str(), "accepted": accept }))
     }
 
     /// Open, or find, the person's chat with another person, by that
@@ -771,7 +858,7 @@ impl AppState {
     /// local user, read for a phone.
     async fn verb_group_info(&self, args: &Value) -> Result<Value, String> {
         let channel = self.person_channel(arg_str(args, "channel")?).await?;
-        let (name, group, people, created_at) = match self
+        let (name, group, people, wakes, created_at) = match self
             .as_local_user(RequestPacket::ChannelInfo {
                 request_id: 1,
                 channel: channel.as_str().to_string(),
@@ -783,9 +870,10 @@ impl AppState {
                 name,
                 group: Some(group),
                 people,
+                pekos,
                 created_at,
                 ..
-            } => (name, group, people, created_at),
+            } => (name, group, people, pekos, created_at),
             ResponsePacket::ChannelInfoResult { .. } => {
                 return Err("[bad_request] that conversation is not a group".into());
             }
@@ -803,19 +891,21 @@ impl AppState {
         };
         // The person or a peko they own can own the group.
         // hosted here, else themself.
+        let mut own = Vec::new();
+        for (_, peko) in self.owned_pekos().await {
+            let info = self
+                .channel_port
+                .actor_info(&ActorRef::from(&peko.id))
+                .await;
+            own.push((peko.id.clone(), info));
+        }
         let mut acting = people.iter().find(|p| p.you).map_or("member", role_of);
         if let Some(owner) = people.iter().find(|p| is(p, &group.owner)) {
-            if owner.kind == "principal" && owner.here {
-                for (_, peko) in self.owned_pekos().await {
-                    let address = self
-                        .channel_port
-                        .actor_info(&ActorRef::from(&peko.id))
-                        .await
-                        .address;
-                    if is(owner, &address) {
-                        acting = "owner";
-                    }
-                }
+            if owner.kind == "principal"
+                && owner.here
+                && own.iter().any(|(_, info)| is(owner, &info.address))
+            {
+                acting = "owner";
             }
         }
         // Rename and transfer require a signed roster.
@@ -836,14 +926,19 @@ impl AppState {
                 let info = self.channel_port.actor_info(&actor).await;
                 put(&mut member, "avatar", self.hosted_avatar(&info).await);
             }
+            // What makes one of the person's own pekos answer here.
+            if let Some((id, _)) = own.iter().find(|(_, info)| is(person, &info.address)) {
+                if let Some(peko) = wakes.iter().find(|w| w.local_id == id.0) {
+                    member["wake"] = json!(peko.wake.as_str());
+                }
+            }
             members.push(member);
         }
         // The person's pekos that are not in a group they own.
+        let owns = people.iter().any(|p| p.you && is(p, &group.owner));
         let mut add = Vec::new();
-        if people.iter().any(|p| p.you && is(p, &group.owner)) {
-            for (_, peko) in self.owned_pekos().await {
-                let actor = ActorRef::from(&peko.id);
-                let info = self.channel_port.actor_info(&actor).await;
+        if owns {
+            for (_, info) in &own {
                 if people.iter().any(|p| is(p, &info.address)) {
                     continue;
                 }
@@ -852,7 +947,7 @@ impl AppState {
                     "name": info.name,
                     "display_name": info.display_name,
                 });
-                put(&mut row, "avatar", self.hosted_avatar(&info).await);
+                put(&mut row, "avatar", self.hosted_avatar(info).await);
                 add.push(row);
             }
         }
@@ -865,6 +960,11 @@ impl AppState {
             "can": {
                 "rename": signed && manages,
                 "transfer": signed && acting == "owner",
+                // Someone from elsewhere joins by the signed roster.
+                "invite": signed && owns,
+                "link": signed && manages,
+                "remove": manages,
+                "leave": people.iter().any(|p| p.you) && people.len() > 1,
             },
         }))
     }
@@ -896,36 +996,212 @@ impl AppState {
         }
     }
 
-    /// Add one of the person's own pekos on this computer to a group
-    /// they own, as the desktop does (`channel_invite`): someone whose
-    /// peko runs on a server has only their phone to do it on.
-    async fn verb_group_add(&self, device: &DeviceRecord, args: &Value) -> Result<Value, String> {
-        let channel = self.person_channel(arg_str(args, "channel")?).await?;
-        let peko = arg_str(args, "peko")?;
-        let mut name = None;
-        for (called, own) in self.owned_pekos().await {
+    /// The name of the person's peko at `address`, hosted here.
+    async fn own_peko_name(&self, address: &str) -> Result<String, String> {
+        for (name, own) in self.owned_pekos().await {
             let actor = ActorRef::from(&own.id);
-            if self.channel_port.actor_info(&actor).await.address == peko {
-                name = Some(called);
-                break;
+            if self.channel_port.actor_info(&actor).await.address == address {
+                return Ok(name);
             }
         }
-        let name = name.ok_or("[not_found] `peko` is not one of your pekos on this computer")?;
+        Err("[not_found] `peko` is not one of your pekos on this computer".into())
+    }
+
+    /// Add to a group the person owns, as the desktop does
+    /// (`channel_invite`): with `peko`, one of their own pekos on this
+    /// computer; with `member`, a person or a peko elsewhere by PekoHub
+    /// address. Someone whose peko runs on a server has only their phone
+    /// to do it on.
+    async fn verb_group_add(&self, device: &DeviceRecord, args: &Value) -> Result<Value, String> {
+        let channel = self.person_channel(arg_str(args, "channel")?).await?;
+        let (added, invitee) = if args.get("member").is_some() {
+            let member = arg_str(args, "member")?.trim();
+            let actor = ActorRef::from_str(member)
+                .ok()
+                .filter(ActorRef::is_hub_route)
+                .ok_or(
+                    "[bad_request] `member` is a person or a peko by PekoHub address \
+                     (user:hub:<id>, peko:hub:<id>)",
+                )?;
+            (member.to_string(), actor.to_string())
+        } else {
+            let peko = arg_str(args, "peko")?;
+            (peko.to_string(), self.own_peko_name(peko).await?)
+        };
         match self
             .as_local_user(RequestPacket::ChannelInvite {
                 request_id: 1,
                 channel: channel.as_str().to_string(),
                 inviter_name: String::new(),
-                invitee_name: name,
+                invitee_name: invitee,
             })
             .await?
         {
             ResponsePacket::ChannelInvited { .. } => {}
             _ => return Err("unexpected answer".into()),
         }
-        self.audit_group_change(device, &channel, json!({ "added": peko }))
+        self.audit_group_change(device, &channel, json!({ "added": added }))
             .await;
-        Ok(json!({ "channel": channel.as_str(), "added": peko }))
+        Ok(json!({ "channel": channel.as_str(), "added": added }))
+    }
+
+    /// Take a member out of a group the person owns, as the desktop does
+    /// (`channel_remove`).
+    async fn verb_group_remove(
+        &self,
+        device: &DeviceRecord,
+        args: &Value,
+    ) -> Result<Value, String> {
+        let channel = self.person_channel(arg_str(args, "channel")?).await?;
+        let member = arg_str(args, "member")?;
+        match self
+            .as_local_user(RequestPacket::ChannelRemove {
+                request_id: 1,
+                channel: channel.as_str().to_string(),
+                member: member.to_string(),
+            })
+            .await?
+        {
+            ResponsePacket::ChannelMemberLeft { .. } => {}
+            _ => return Err("unexpected answer".into()),
+        }
+        self.audit_group_change(device, &channel, json!({ "removed": member }))
+            .await;
+        Ok(json!({ "channel": channel.as_str(), "removed": member }))
+    }
+
+    /// The person leaves a group, as the desktop does (`channel_leave`
+    /// without a peko). A group they own passes to another member.
+    async fn verb_group_leave(&self, device: &DeviceRecord, args: &Value) -> Result<Value, String> {
+        let channel = self.person_channel(arg_str(args, "channel")?).await?;
+        match self
+            .as_local_user(RequestPacket::ChannelLeave {
+                request_id: 1,
+                channel: channel.as_str().to_string(),
+                principal_name: None,
+            })
+            .await?
+        {
+            ResponsePacket::ChannelMemberLeft { .. } => {}
+            _ => return Err("unexpected answer".into()),
+        }
+        self.audit_group_change(device, &channel, json!({ "left": true }))
+            .await;
+        Ok(json!({ "channel": channel.as_str(), "left": true }))
+    }
+
+    /// Make an invite link to a group the person owns, or with `revoke`
+    /// stop every one, as the desktop does (`channel_group_link`). A
+    /// group's first link lists it on PekoHub as invite-only, which the
+    /// desktop asks for as a step of its own.
+    async fn verb_group_link(&self, device: &DeviceRecord, args: &Value) -> Result<Value, String> {
+        let channel = self.person_channel(arg_str(args, "channel")?).await?;
+        let revoke = args.get("revoke").and_then(Value::as_bool).unwrap_or(false);
+        let listed = match self
+            .as_local_user(RequestPacket::ChannelInfo {
+                request_id: 1,
+                channel: channel.as_str().to_string(),
+            })
+            .await?
+        {
+            ResponsePacket::ChannelInfoResult {
+                group: Some(group), ..
+            } => group.hub_id.is_some(),
+            _ => return Err("[bad_request] that conversation is not a group".into()),
+        };
+        if !listed {
+            if revoke {
+                return Ok(json!({ "channel": channel.as_str(), "revoked": 0 }));
+            }
+            match self
+                .as_local_user(RequestPacket::ChannelGroupRegister {
+                    request_id: 1,
+                    channel: channel.as_str().to_string(),
+                    visibility: "invite_only".into(),
+                })
+                .await?
+            {
+                ResponsePacket::ChannelGroupRegistered { .. } => {}
+                _ => return Err("unexpected answer".into()),
+            }
+        }
+        let (link, expires, revoked) = match self
+            .as_local_user(RequestPacket::ChannelGroupLink {
+                request_id: 1,
+                channel: channel.as_str().to_string(),
+                days: None,
+                revoke,
+            })
+            .await?
+        {
+            ResponsePacket::ChannelGroupLinkResult {
+                link,
+                expires,
+                revoked,
+                ..
+            } => (link, expires, revoked),
+            _ => return Err("unexpected answer".into()),
+        };
+        // The link admits whoever holds it: it is not written down.
+        let change = json!({ "invite_link": if revoke { "stopped" } else { "made" } });
+        self.audit_group_change(device, &channel, change).await;
+        Ok(json!({
+            "channel": channel.as_str(),
+            "link": link,
+            "expires": expires,
+            "revoked": revoked,
+        }))
+    }
+
+    /// Ask to join a group with its invite link, as the desktop does
+    /// (`channel_group_join`). The group appears once its owner's
+    /// computer lets the person in.
+    async fn verb_group_join(&self, args: &Value) -> Result<Value, String> {
+        let link = arg_str(args, "link")?.trim();
+        match self
+            .as_local_user(RequestPacket::ChannelGroupJoin {
+                request_id: 1,
+                link: link.to_string(),
+                peko: None,
+            })
+            .await
+            // Tagged, so the phone says it in the person's language.
+            .map_err(|e| {
+                if e.contains(crate::tunnel::tunnel_channel_port::group_hub::NO_LIVE_LINK) {
+                    format!("[link_ended] {e}")
+                } else {
+                    e
+                }
+            })? {
+            ResponsePacket::ChannelGroupJoined { channel, name, .. } => {
+                Ok(json!({ "channel": channel, "name": name }))
+            }
+            _ => Err("unexpected answer".into()),
+        }
+    }
+
+    /// What makes one of the person's pekos answer in a group, as the
+    /// desktop does (`channel_set_wake`): `human` (every message from a
+    /// person), `mention` or `off`.
+    async fn verb_group_wake(&self, args: &Value) -> Result<Value, String> {
+        let channel = self.person_channel(arg_str(args, "channel")?).await?;
+        let peko = arg_str(args, "peko")?;
+        let wake = arg_str(args, "wake")?;
+        let name = self.own_peko_name(peko).await?;
+        match self
+            .as_local_user(RequestPacket::ChannelSetWake {
+                request_id: 1,
+                channel: channel.as_str().to_string(),
+                principal_name: name,
+                wake: wake.to_string(),
+            })
+            .await?
+        {
+            ResponsePacket::ChannelWakeSet { wake, .. } => {
+                Ok(json!({ "channel": channel.as_str(), "peko": peko, "wake": wake.as_str() }))
+            }
+            _ => Err("unexpected answer".into()),
+        }
     }
 
     /// ADR-108 D16: hand a group the person owns to another member, as
@@ -2268,11 +2544,13 @@ impl AppState {
         working: &mut HashSet<String>,
         pending: &mut Option<HashMap<String, Value>>,
         requests: &mut Option<HashSet<String>>,
+        invitations: &mut Option<HashSet<String>>,
     ) {
         if self.devices.gate.devices().is_empty() {
             return;
         }
         self.poll_requests(requests).await;
+        self.poll_invitations(invitations).await;
         self.push_join_asks().await;
         self.push_reset().await;
         let now: HashMap<String, Value> = self
@@ -2374,6 +2652,39 @@ impl AppState {
             }
             for answered in before.difference(&now) {
                 self.clear_notification(&format!("request:{answered}"))
+                    .await;
+            }
+        }
+        *known = Some(now);
+    }
+
+    /// Group invitations, told and notified as message requests are.
+    async fn poll_invitations(&self, known: &mut Option<HashSet<String>>) {
+        let waiting = self.waiting_invitations().await;
+        let now: HashSet<String> = waiting
+            .iter()
+            .map(|i| i.channel.as_str().to_string())
+            .collect();
+        // The first look after a start only learns what is waiting.
+        if let Some(before) = known.as_ref() {
+            if *before != now {
+                self.emit_device_event(json!({ "kind": "invitations" }))
+                    .await;
+            }
+            for invitation in &waiting {
+                if before.contains(invitation.channel.as_str()) {
+                    continue;
+                }
+                let body = match self.inviter_name(invitation).await {
+                    Some(name) => format!("{name} invites you to this group"),
+                    None => "You are invited to this group".to_string(),
+                };
+                let notification = self.notification(invitation.name.clone(), body, "");
+                self.notify_devices(&format!("invitation:{}", invitation.channel), notification)
+                    .await;
+            }
+            for answered in before.difference(&now) {
+                self.clear_notification(&format!("invitation:{answered}"))
                     .await;
             }
         }
@@ -2483,6 +2794,7 @@ impl AppState {
             let mut working = HashSet::new();
             let mut pending = None;
             let mut requests = None;
+            let mut invitations = None;
             loop {
                 tokio::select! {
                     signal = signals.recv() => match signal {
@@ -2502,7 +2814,14 @@ impl AppState {
                     _ = tick.tick() => {
                         // ADR-151 §9: signed in only while on the account's devices.
                         state.sign_out_if_off_list().await;
-                        state.poll_for_devices(&mut working, &mut pending, &mut requests).await;
+                        state
+                            .poll_for_devices(
+                                &mut working,
+                                &mut pending,
+                                &mut requests,
+                                &mut invitations,
+                            )
+                            .await;
                     }
                     _ = shutdown.recv() => break,
                 }
@@ -4015,7 +4334,13 @@ mod tests {
         assert_eq!(members[0]["role"], "owner");
         // This computer is not signed in to PekoHub, so the group has no
         // signed roster: rename and transfer are unavailable.
-        assert_eq!(info["can"], json!({ "rename": false, "transfer": false }));
+        assert_eq!(
+            info["can"],
+            json!({
+                "rename": false, "transfer": false, "invite": false,
+                "link": false, "remove": true, "leave": false,
+            })
+        );
 
         assert!(rig
             .ask("group_admin", json!({"channel":channel, "member":mochi}))
@@ -4063,6 +4388,37 @@ mod tests {
             .collect();
         assert_eq!(faces.iter().flatten().collect::<Vec<_>>(), [&"garden:fern"]);
 
+        // What makes the person's own peko answer, and nobody else's row.
+        let wake = |info: &Value, of: &str| {
+            info["members"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|m| m["address"] == of)
+                .and_then(|m| m.get("wake").cloned())
+        };
+        assert_eq!(wake(&info, &mochi), Some(json!("mention")));
+        assert_eq!(wake(&info, members[0]["address"].as_str().unwrap()), None);
+        let set =
+            |peko: &str, wake: &str| json!({ "channel": channel, "peko": peko, "wake": wake });
+        let refused = rig
+            .ask("group_wake", set("principal:local:prin_other", "off"))
+            .await
+            .unwrap_err();
+        assert!(refused.starts_with("[not_found]"), "{refused}");
+        let refused = rig
+            .ask("group_wake", set(&mochi, "always"))
+            .await
+            .unwrap_err();
+        assert!(refused.starts_with("[bad_request]"), "{refused}");
+        let answered = rig.ask("group_wake", set(&mochi, "human")).await.unwrap();
+        assert_eq!(answered, set(&mochi, "human"));
+        let info = rig
+            .ask("group_info", json!({ "channel": channel }))
+            .await
+            .unwrap();
+        assert_eq!(wake(&info, &mochi), Some(json!("human")));
+
         // A rename and a hand-over are links on a signed roster; without
         // one the computer says so, and a phone is told in its words.
         let refused = rig
@@ -4100,7 +4456,13 @@ mod tests {
             .ask("group_info", json!({ "channel": group.as_str() }))
             .await
             .unwrap();
-        assert_eq!(info["can"], json!({ "rename": false, "transfer": false }));
+        assert_eq!(
+            info["can"],
+            json!({
+                "rename": false, "transfer": false, "invite": false,
+                "link": false, "remove": false, "leave": true,
+            })
+        );
         let you = info["members"]
             .as_array()
             .unwrap()
@@ -4329,6 +4691,80 @@ mod tests {
             }
             _ => false,
         }));
+    }
+
+    /// A group invitation is told to a watching phone and notified by the
+    /// group's name; answered, its notification is taken away. A group the
+    /// person asked to join themself is neither.
+    #[tokio::test]
+    async fn a_phone_is_told_of_a_new_group_invitation() {
+        let mut rig = Rig::new().await;
+        rig.ask("watch", json!({})).await.unwrap();
+        tokio::time::sleep(POLL * 3).await;
+        assert!(rig.sent().is_empty());
+
+        let invitation = |name: &str, requested: bool| peko_channel::GroupInvitation {
+            channel: ChannelId::generate(),
+            name: name.into(),
+            inviter: "user:hub:7a1d0c7e-52c4-4c58-9d0b-3f0a6c1e2b11".into(),
+            home_runtime: "did:key:z6MkOtherComputer".into(),
+            account: ACCOUNT.into(),
+            initial_members: Vec::new(),
+            received_at: chrono::Utc::now(),
+            requested,
+            roster: Vec::new(),
+        };
+        let asked = invitation("asked for", true);
+        rig.app.store().save_invitation(&asked).await.unwrap();
+        assert!(rig.sent_within(POLL * 4).await.is_empty());
+
+        let mut weekend = invitation("weekend", false);
+        weekend.initial_members.push(
+            serde_json::from_value(json!({ "principalDid": weekend.inviter, "name": "Bea" }))
+                .unwrap(),
+        );
+        rig.app.store().save_invitation(&weekend).await.unwrap();
+        let sent = rig.sent_within(POLL * 6).await;
+        assert!(sent.iter().any(|m| match m {
+            TunnelMessage::TunnelDeviceEvent { signature, .. } => {
+                let event: DeviceEventPayload = TestDevice::read(&rig.runtime, signature).unwrap();
+                event.event == json!({ "kind": "invitations" })
+            }
+            _ => false,
+        }));
+        let key = format!("invitation:{}", weekend.channel);
+        let sealed: Vec<_> = sent
+            .iter()
+            .filter_map(|m| match m {
+                TunnelMessage::TunnelDeviceNotify {
+                    collapse_key,
+                    sealed: Some(sealed),
+                    ..
+                } if *collapse_key == key => Some(sealed.clone()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(sealed.len(), 1, "{sent:?}");
+        let opened = rig
+            .phone
+            .open_notification(&rig.runtime, &sealed[0])
+            .unwrap();
+        assert_eq!(opened.title, "weekend");
+        assert_eq!(opened.body, "Bea invites you to this group");
+        assert_eq!(opened.channel, "");
+
+        // Answered (that it can be from a phone: `group_roster.rs`).
+        rig.app
+            .store()
+            .take_invitation(&weekend.channel)
+            .await
+            .unwrap();
+        let sent = rig.sent_within(POLL * 6).await;
+        assert!(sent.iter().any(|m| matches!(
+            m,
+            TunnelMessage::TunnelDeviceNotify { collapse_key, sealed: None, clear: true, .. }
+                if *collapse_key == key
+        )));
     }
 
     /// While the app is open the phone gets signed events; while it is

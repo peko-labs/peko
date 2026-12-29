@@ -765,6 +765,11 @@ impl PrincipalManager {
         );
         self.tooling.bind_mcp(mcp.clone()).await;
 
+        self.tooling
+            .task_registry_for(&id)
+            .write()
+            .await
+            .keep_at(layout.local.root.join("tasks.json"));
         let principal = Arc::new(Principal {
             mcp,
             id: id.clone(),
@@ -932,6 +937,11 @@ impl PrincipalManager {
         );
         self.tooling.bind_mcp(mcp.clone()).await;
 
+        self.tooling
+            .task_registry_for(&id)
+            .write()
+            .await
+            .keep_at(layout.local.root.join("tasks.json"));
         let principal = Arc::new(Principal {
             mcp,
             id: id.clone(),

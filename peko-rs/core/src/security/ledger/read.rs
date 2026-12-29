@@ -24,7 +24,38 @@ pub struct Call {
     pub ends: Vec<Value>,
 }
 
+/// When this engine started. Unset where no engine runs, as in the CLI.
+static ENGINE_SINCE: std::sync::OnceLock<DateTime<Utc>> = std::sync::OnceLock::new();
+
+/// Note that the engine starts now: what has no end by now never gets one.
+pub fn engine_starts() {
+    let _ = ENGINE_SINCE.set(Utc::now());
+}
+
+/// The outcomes a call without a final `end` can show.
+pub const OPEN_OUTCOMES: [&str; 2] = ["in_flight", "cut_off"];
+
 impl Call {
+    /// The outcome as shown: a call without its final end is `in_flight`,
+    /// or `cut_off` when the engine that ran it is gone.
+    #[must_use]
+    pub fn shown_outcome(&self) -> &str {
+        self.shown_outcome_since(ENGINE_SINCE.get().copied())
+    }
+
+    fn shown_outcome_since(&self, engine: Option<DateTime<Utc>>) -> &str {
+        let gone = self
+            .started_at()
+            .zip(engine)
+            .is_some_and(|(started, engine)| started < engine);
+        match self.outcome() {
+            // A detached call ends for good with a second end.
+            None | Some("detached") if gone => "cut_off",
+            None => "in_flight",
+            Some(outcome) => outcome,
+        }
+    }
+
     /// The final outcome; `None` while the call is in flight.
     #[must_use]
     pub fn outcome(&self) -> Option<&str> {
@@ -169,13 +200,11 @@ impl Filter {
         }) {
             return false;
         }
-        if self.outcome.as_deref().is_some_and(|outcome| {
-            // "in_flight" selects calls without an end.
-            match call.outcome() {
-                Some(actual) => actual != outcome,
-                None => outcome != "in_flight",
-            }
-        }) {
+        if self
+            .outcome
+            .as_deref()
+            .is_some_and(|outcome| call.shown_outcome() != outcome)
+        {
             return false;
         }
         let at = call.started_at();
@@ -212,7 +241,7 @@ pub fn row(call: &Call, path_of: &dyn Fn(&str) -> Option<String>) -> Value {
         "seq": call.seq,
         "ts": field("ts"),
         "tool": field("tool"),
-        "outcome": call.outcome().unwrap_or("in_flight"),
+        "outcome": call.shown_outcome(),
     });
     let object = row.as_object_mut().expect("row is an object");
     for key in ["action", "tool_call_id"] {
@@ -649,6 +678,19 @@ mod tests {
         let calls = load_calls(dir.path(), None).unwrap();
         assert_eq!(calls.len(), 3, "genesis is not a call");
         assert_eq!(calls[1].outcome(), Some("floor_denied"));
+
+        // A call without an end is over once its engine is gone.
+        let mut open = calls[0].clone();
+        let started = open.started_at().unwrap();
+        let second = chrono::Duration::seconds(1);
+        assert_eq!(open.shown_outcome_since(Some(started + second)), "ok");
+        open.ends.clear();
+        assert_eq!(open.shown_outcome_since(None), "in_flight");
+        assert_eq!(
+            open.shown_outcome_since(Some(started - second)),
+            "in_flight"
+        );
+        assert_eq!(open.shown_outcome_since(Some(started + second)), "cut_off");
 
         let guest = stamp(Trust::Untrusted, mine);
         let visible: Vec<_> = calls

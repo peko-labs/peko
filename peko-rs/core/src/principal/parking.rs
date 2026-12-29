@@ -549,7 +549,7 @@ impl Parking {
     }
 }
 
-fn save_list<'a, T: Serialize + 'a>(path: &Path, items: impl Iterator<Item = &'a T>) {
+pub(crate) fn save_list<'a, T: Serialize + 'a>(path: &Path, items: impl Iterator<Item = &'a T>) {
     let result = serde_json::to_vec_pretty(&items.collect::<Vec<_>>())
         .map_err(std::io::Error::other)
         .and_then(|bytes| {

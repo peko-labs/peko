@@ -258,11 +258,12 @@ pub async fn persist_completions<E: AsyncCompletionLike>(
         } else {
             (completion_block_text(event), MessageSource::Hook)
         };
-        if let Err(e) = session.add_user_with_source(persisted, source).await {
-            tracing::warn!(
+        match session.add_user_with_source(persisted, source).await {
+            Ok(_) => peko_session::receipts::written(event.task_id()),
+            Err(e) => tracing::warn!(
                 "AgenticLoop: failed to persist async completion (task {}): {e}",
                 event.task_id()
-            );
+            ),
         }
     }
 }

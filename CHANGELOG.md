@@ -18,6 +18,12 @@ All notable changes to Peko.
 - **"Skip the reminder next Thursday" works.** A repeating reminder can leave out
   single dates, or every day you are away, and then goes on by itself. Before, a
   peko could say it had skipped one that still came.
+- **Groups work fully from your phone.** You can add other people and their
+  pekos, see an invitation and accept or decline it, share an invite link or
+  stop old ones, join with a link, remove a member, leave, and choose when each
+  of your pekos answers. Before, a phone could only create, rename and hand over
+  a group and add your own pekos, and an invitation never showed on it. This
+  needs an app version that has these controls.
 - **You can say what you are called from your phone.** Someone whose peko runs on
   a server had no other place to: signed up by email, they stayed
   "user-a57b69" to their peko. This needs the next version of the phone app.
@@ -41,10 +47,26 @@ All notable changes to Peko.
 - **In a group, a peko knows what "do you agree?" is about and repeats others less.** A
   person's message there now carries what another member said just before it. The list of
   missed messages names their authors and keeps the newest five, not the oldest.
+- **A command that ended with the engine is no longer shown as running.** After a
+  restart your peko's tool log still listed it as under way, and a helper could wait
+  for it. It is now listed as cut off.
 - **A peko says at once when it cannot hear a voice memo.** With a model that takes no
   audio it offered to transcribe one, and `Read` said its sound would follow.
+- **A stopped helper really stops.** When your peko stopped a helper, a command the
+  helper had started ran on, and woke the helper again when it ended. Its commands and
+  its own helpers now stop with it.
+- **Asked to keep an eye on something, your peko keeps looking.** "Look every
+  minute and tell me when it's delivered" could end after one look, because nothing
+  told your peko that the job repeats by itself. It is now told.
 - **A scanned PDF can be read.** `Read` refused a PDF whose pages are pictures, such as
   a paper form scanned with a phone. It now shows them, one page at a time.
+- **A helper's result survives a restart.** One that came in just before the engine
+  stopped, while your peko was busy with something else, was lost. The next engine
+  now hands it over.
+- **Work in the background no longer vanishes when the engine restarts.** Your
+  peko promised "I'll let you know", an update or a crash ended the helper or the
+  command, and you never heard of it again. It now learns what was cut off, and
+  goes on with it or tells you.
 - **A second message no longer pushes out the first.** Your peko said it would do
   something, you asked something small meanwhile, and it answered that and never
   began. It is now told that what you write while it works adds to that work.

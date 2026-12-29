@@ -297,7 +297,13 @@ async fn a_phone_manages_a_chain_backed_group() {
     } = trio().await;
     let (pb, pc) = (person_of(&accounts[1]), person_of(&accounts[2]));
     let ch = channel.as_str();
-    let can = |rename: bool, transfer: bool| json!({"rename":rename,"transfer":transfer});
+    // Every member may leave; the rest is the owner's.
+    let can = |owner: bool| {
+        json!({
+            "rename": owner, "transfer": owner, "invite": owner,
+            "link": owner, "remove": owner, "leave": true,
+        })
+    };
     let role = |info: &serde_json::Value, of: &str| {
         info["members"]
             .as_array()
@@ -324,7 +330,7 @@ async fn a_phone_manages_a_chain_backed_group() {
         .unwrap();
     assert_eq!(info["members"].as_array().unwrap().len(), 3, "{info}");
     assert_eq!(you(&info), "owner");
-    assert_eq!(info["can"], can(true, true));
+    assert_eq!(info["can"], can(true));
     // A plain member's phone: nothing to change, and every change refused.
     let info = c
         .app
@@ -332,7 +338,7 @@ async fn a_phone_manages_a_chain_backed_group() {
         .await
         .unwrap();
     assert_eq!(you(&info), "member");
-    assert_eq!(info["can"], can(false, false));
+    assert_eq!(info["can"], can(false));
     for (verb, args) in [
         ("group_rename", json!({ "channel": ch, "name": "c's club" })),
         ("group_transfer", json!({ "channel": ch, "to": pc })),
@@ -377,7 +383,7 @@ async fn a_phone_manages_a_chain_backed_group() {
         .await
         .unwrap();
     assert_eq!(you(&info), "member");
-    assert_eq!(info["can"], can(false, false));
+    assert_eq!(info["can"], can(false));
     b.app
         .device_verb_for_test("group_transfer", json!({ "channel": ch, "to": pb }))
         .await
@@ -405,7 +411,7 @@ async fn a_phone_manages_a_chain_backed_group() {
     assert_eq!(info["name"], "reading club");
     assert_eq!(role(&info, &pc).unwrap(), "owner");
     assert_eq!(you(&info), "member");
-    assert_eq!(info["can"], can(false, false));
+    assert_eq!(info["can"], can(false));
     a.app
         .device_verb_for_test(
             "group_rename",
@@ -419,7 +425,198 @@ async fn a_phone_manages_a_chain_backed_group() {
         .await
         .unwrap();
     assert_eq!(you(&info), "owner");
-    assert_eq!(info["can"], can(true, true));
+    assert_eq!(info["can"], can(true));
+}
+
+/// ADR-108 D16: from their phones, an owner adds a person and takes one
+/// out, the person added says yes or no to the invitation, and a member
+/// leaves. A plain member can do none of the owner's part.
+#[tokio::test]
+async fn phones_invite_answer_remove_and_leave() {
+    use serde_json::json;
+    let (mut runtimes, accounts) = people(3).await;
+    let mut c = runtimes.pop().unwrap();
+    let mut b = runtimes.pop().unwrap();
+    let mut a = runtimes.pop().unwrap();
+    let (pb, pc) = (person_of(&accounts[1]), person_of(&accounts[2]));
+    let channel = create_as_person(&a, "book club").await;
+    let ch = channel.as_str();
+    let add = |who: &str| json!({ "channel": ch, "member": who });
+
+    // Only someone's PekoHub address names them.
+    for not_one in ["user:local:local", "Bea", "principal:local:prin_other"] {
+        let refused = a
+            .app
+            .device_verb_for_test("group_add", add(not_one))
+            .await
+            .unwrap_err();
+        assert!(refused.starts_with("[bad_request]"), "{not_one}: {refused}");
+    }
+    let added = a
+        .app
+        .device_verb_for_test("group_add", add(&pb))
+        .await
+        .unwrap();
+    assert_eq!(added, json!({ "channel": ch, "added": pb }));
+    // An invitation goes to an account, not a computer: `relay` takes it.
+    relay(&mut a, &mut b).await;
+
+    // B's phone is told which group and who invites, and nothing of the
+    // roster or the computers in it.
+    let listed = b
+        .app
+        .device_verb_for_test("conversations", json!({}))
+        .await
+        .unwrap();
+    let waiting = listed["invitations"].as_array().unwrap();
+    assert_eq!(waiting.len(), 1, "{listed}");
+    assert_eq!(waiting[0]["channel"], ch);
+    assert_eq!(waiting[0]["name"], "book club");
+    assert_eq!(waiting[0]["inviter"], person_of(&accounts[0]));
+    for hidden in ["roster", "initial_members", "home_runtime", "account"] {
+        assert!(waiting[0].get(hidden).is_none(), "{hidden}: {listed}");
+    }
+    // C has none to answer.
+    let refused = c
+        .app
+        .device_verb_for_test(
+            "group_invitation_answer",
+            json!({ "channel": ch, "accept": true }),
+        )
+        .await
+        .unwrap_err();
+    assert!(refused.starts_with("[not_found]"), "{refused}");
+
+    let joined = b
+        .app
+        .device_verb_for_test(
+            "group_invitation_answer",
+            json!({ "channel": ch, "accept": true }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(joined, json!({ "channel": ch, "accepted": true }));
+    settle(&mut [&mut a, &mut b], &channel).await;
+    let listed = b
+        .app
+        .device_verb_for_test("conversations", json!({}))
+        .await
+        .unwrap();
+    assert_eq!(listed["invitations"], json!([]));
+    assert!(
+        listed["conversations"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|row| row["channel"] == ch),
+        "{listed}"
+    );
+
+    // A plain member changes nobody's place in it.
+    for (verb, args) in [
+        ("group_add", add(&pc)),
+        ("group_remove", add(&person_of(&accounts[0]))),
+        ("group_link", json!({ "channel": ch })),
+    ] {
+        b.app
+            .device_verb_for_test(verb, args)
+            .await
+            .expect_err("only the owner's phone may");
+    }
+
+    // C declines, which is told to the group.
+    a.app
+        .device_verb_for_test("group_add", add(&pc))
+        .await
+        .unwrap();
+    relay(&mut a, &mut c).await;
+    c.app
+        .device_verb_for_test(
+            "group_invitation_answer",
+            json!({ "channel": ch, "accept": false }),
+        )
+        .await
+        .unwrap();
+    let listed = c
+        .app
+        .device_verb_for_test("conversations", json!({}))
+        .await
+        .unwrap();
+    assert_eq!(listed["invitations"], json!([]));
+    assert_eq!(listed["conversations"], json!([]));
+    relay(&mut a, &mut c).await;
+    let addresses = |info: serde_json::Value| -> Vec<String> {
+        info["members"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|m| m["address"].as_str().unwrap().to_string())
+            .collect()
+    };
+    let info = a
+        .app
+        .device_verb_for_test("group_info", json!({ "channel": ch }))
+        .await
+        .unwrap();
+    assert!(!addresses(info).contains(&pc));
+
+    // Asked again, C accepts, and the owner takes C out.
+    a.app
+        .device_verb_for_test("group_add", add(&pc))
+        .await
+        .unwrap();
+    relay(&mut a, &mut c).await;
+    c.app
+        .device_verb_for_test(
+            "group_invitation_answer",
+            json!({ "channel": ch, "accept": true }),
+        )
+        .await
+        .unwrap();
+    settle(&mut [&mut a, &mut b, &mut c], &channel).await;
+    let info = a
+        .app
+        .device_verb_for_test("group_info", json!({ "channel": ch }))
+        .await
+        .unwrap();
+    assert!(addresses(info).contains(&pc));
+    let removed = a
+        .app
+        .device_verb_for_test("group_remove", add(&pc))
+        .await
+        .unwrap();
+    assert_eq!(removed, json!({ "channel": ch, "removed": pc }));
+    settle(&mut [&mut a, &mut b], &channel).await;
+    let info = a
+        .app
+        .device_verb_for_test("group_info", json!({ "channel": ch }))
+        .await
+        .unwrap();
+    assert!(!addresses(info).contains(&pc));
+
+    // B leaves: the group is gone from B's phone, and B from the group.
+    b.app
+        .device_verb_for_test("group_leave", json!({ "channel": ch }))
+        .await
+        .unwrap();
+    let listed = b
+        .app
+        .device_verb_for_test("conversations", json!({}))
+        .await
+        .unwrap();
+    assert_eq!(listed["conversations"], json!([]), "{listed}");
+    let port = a.app.tunnel_channel_port();
+    route_until(&mut [&mut a, &mut b], || {
+        let (port, channel, pb) = (port.clone(), channel.clone(), pb.clone());
+        async move { !port.roster(&channel).await.unwrap().is_member(&pb) }
+    })
+    .await;
+    let info = a
+        .app
+        .device_verb_for_test("group_info", json!({ "channel": ch }))
+        .await
+        .unwrap();
+    assert_eq!(addresses(info).len(), 1);
 }
 
 /// ADR-150 D6: a new owner admits someone from their own computer while
