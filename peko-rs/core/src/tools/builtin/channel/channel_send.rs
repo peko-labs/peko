@@ -1136,6 +1136,11 @@ impl ChannelSendTool {
                 ),
             "Thread replies using the conversation channel ID, not an actor address"
         );
+        if let Some(parent) = parent.as_deref().filter(|_| elsewhere) {
+            if let Some(why) = self.answered_there(&channel_id, parent, ctx).await {
+                anyhow::bail!(why);
+            }
+        }
         let options = parse_options(&params)?;
 
         // Pull the principal id out of the ToolContext. The F37 funnel
@@ -1295,6 +1300,82 @@ pub(crate) fn parse_options(params: &serde_json::Value) -> anyhow::Result<Vec<St
 }
 
 impl ChannelSendTool {
+    /// Why a reply to `parent` in another conversation is not sent: that
+    /// conversation's own turn answered it since this run began, or is
+    /// running now. A round read a question in the second it was asked, and
+    /// the person got two answers (2026-12-29).
+    async fn answered_there(
+        &self,
+        channel: &ProtoChannelId,
+        parent: &str,
+        ctx: &peko_tools_core::exec::ToolContext,
+    ) -> Option<String> {
+        use crate::session::last_runs::{of_session, RunState};
+        let me = PrincipalId(ctx.principal_id.clone()?);
+        let sessions_dir =
+            crate::principal::child_turns::sessions_dir_for_workspace(ctx.workspace.as_deref()?)?;
+        let since = of_session(&sessions_dir, ctx.session_id.as_deref()?)?.started_at;
+        if let Some(said) = self.answer_since(channel, parent, &me, since).await {
+            return Some(format!(
+                "ChannelSend: nothing was sent. Your turn in that conversation has answered this \
+                 message: “{said}” If that leaves out something they need, send only that, \
+                 without `parent`."
+            ));
+        }
+        let running = peko_session::manager::SessionManager::new()
+            .with_sessions_dir_internal(&sessions_dir)
+            .list_all_sessions(false)
+            .await
+            .ok()?
+            .iter()
+            .filter(|m| m.channel_id.as_deref() == Some(channel.as_str()))
+            .filter_map(|m| of_session(&sessions_dir, &m.session_id.as_str()))
+            .any(|run| run.state_now() == RunState::Running);
+        running.then(|| {
+            "ChannelSend: nothing was sent. Your turn in that conversation is at work now and \
+             answers what was asked there. Look again when it is done, if you still need to."
+                .to_string()
+        })
+    }
+
+    /// What `me` posted on `channel` since `since` in answer to `parent`.
+    async fn answer_since(
+        &self,
+        channel: &ProtoChannelId,
+        parent: &str,
+        me: &PrincipalId,
+        since: chrono::DateTime<chrono::Utc>,
+    ) -> Option<String> {
+        use peko_channel::ChannelEvent::Posted;
+        // A message is named by its line or by its `msg_id`.
+        let line = match self.port.find_post(channel, parent).await.ok()? {
+            Some((line, _)) => line,
+            None => parent.to_string(),
+        };
+        let mine = self.port.key_of(&ActorRef::from(me));
+        let page = self.port.peek_tail(channel, 50, None).await.ok()?;
+        page.events.iter().rev().find_map(|(_, event)| match event {
+            Posted {
+                author,
+                text,
+                parent: Some(answers),
+                react: None,
+                at,
+                ..
+            } if *answers == line
+                && at
+                    .parse::<chrono::DateTime<chrono::Utc>>()
+                    .is_ok_and(|at| at >= since)
+                && author
+                    .parse::<ActorRef>()
+                    .is_ok_and(|a| self.port.key_of(&a) == mine) =>
+            {
+                Some(peko_channel::reactions::excerpt(text, 300))
+            }
+            _ => None,
+        })
+    }
+
     /// Where the brief of the conversation a send went to is kept,
     /// workspace-relative ([`crate::security::access::BRIEF_FILE`]).
     async fn brief_file(
@@ -2328,6 +2409,31 @@ mod tests {
     /// the `msg_` form; models copy it as `parent`. It threads the reply
     /// onto that post's line (seen on MiMo: "invalid parent TaskId
     /// msg_…: not a numeric line offset", then a retry with the line).
+    #[tokio::test]
+    async fn an_answer_given_since_the_run_began_is_found() {
+        let fx = Fixture::new();
+        let channel = fx.channel_of(&fx.alice, None).await;
+        let to = channel.as_str();
+        let ask = fx
+            .send(json!({ "to": to, "text": "what do you think?", "brief": "none" }))
+            .await
+            .unwrap();
+        let ask = ask["id"].as_str().unwrap();
+        let before = chrono::Utc::now();
+        let answer = |since| fx.tool.answer_since(&channel, ask, &fx.alice, since);
+        assert_eq!(answer(before).await, None);
+        fx.send(json!({ "to": to, "text": "by the way", "brief": "none" }))
+            .await
+            .unwrap();
+        assert_eq!(answer(before).await, None, "not an answer to it");
+        fx.send(json!({ "to": to, "text": "I agree", "parent": ask, "brief": "none" }))
+            .await
+            .unwrap();
+        assert_eq!(answer(before).await.as_deref(), Some("I agree"));
+        // The run could read an answer older than itself.
+        assert_eq!(answer(chrono::Utc::now()).await, None);
+    }
+
     #[tokio::test]
     async fn parent_accepts_the_stable_msg_id() {
         let fx = Fixture::new();
