@@ -5594,10 +5594,11 @@ impl ChannelPort for ChannelStore {
         )
     }
     async fn actor_info(&self, subject: &ActorRef) -> ActorInfo {
-        *self.actors.lock().expect("actor registry mutex") = actor_index(
-            load_actors(&self.cfg.runtime_dir.join("actors.json"))
-                .expect("actor registry must be readable"),
-        );
+        // As in `key_of`: a read that fails for a moment uses the last good
+        // index. It used to panic, and with it stopped whatever had asked.
+        if let Ok(records) = load_actors(&self.cfg.runtime_dir.join("actors.json")) {
+            *self.actors.lock().expect("actor registry mutex") = actor_index(records);
+        }
         self.actors
             .lock()
             .expect("actor registry mutex")
@@ -6670,6 +6671,30 @@ mod tests {
                 .as_deref(),
             Some("local"),
             "the Hub account is still an alias of the local user"
+        );
+    }
+
+    /// The registry read as a half-written file once (2026-12-29): who an
+    /// actor is comes from the last good read then.
+    #[tokio::test]
+    async fn an_actor_is_known_while_the_registry_cannot_be_read() {
+        let store = ChannelStore::new(tmp_cfg("registry-half-read"));
+        let account = "6f1c2a52-58b6-4b8e-9d1c-6a3f0b6f1a01";
+        store
+            .link_local_user("did:key:zHere", account)
+            .await
+            .unwrap();
+        let local = ActorRef::User("local".into());
+        assert_eq!(
+            store.actor_info(&local).await.hub_id.as_deref(),
+            Some(account)
+        );
+        let path = store.cfg.runtime_dir.join("actors.json");
+        let whole = std::fs::read(&path).unwrap();
+        std::fs::write(&path, &whole[..whole.len() / 2]).unwrap();
+        assert_eq!(
+            store.actor_info(&local).await.hub_id.as_deref(),
+            Some(account)
         );
     }
 

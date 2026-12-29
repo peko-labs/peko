@@ -21,7 +21,8 @@ impl SealPolicy for Policy {
     async fn own_account(&self) -> Option<String> {
         self.0.clone()
     }
-    fn device_key(&self, _: &str) -> Option<String> {
+    fn device_key(&self, device: &str) -> Option<String> {
+        assert_ne!(device, "a crash");
         None
     }
 }
@@ -180,6 +181,33 @@ fn read_mark(from: &Computer, _to: &Computer, id: &str) -> TunnelMessage {
         msg_id: "m1".into(),
         signature: "sig".into(),
     }
+}
+
+/// A message whose preparation crashes is lost alone: what is sent after
+/// it still goes out.
+#[tokio::test]
+async fn a_crash_over_one_message_does_not_stop_the_others() {
+    let a = computer();
+    let mut side_a = side(&a, &[&a], &[], NetworkConfig::default()).await;
+    let handle = side_a.router.handle();
+    handle
+        .send(TunnelMessage::TunnelDeviceEvent {
+            device_id: "a crash".into(),
+            runtime_id: a.id.clone(),
+            signature: "sig".into(),
+        })
+        .unwrap();
+    handle.send(TunnelMessage::Heartbeat { seq: 1 }).unwrap();
+    let mut beats = 0;
+    for _ in 0..80 {
+        beats += side_a.hub_frames("heartbeat");
+        if beats > 0 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+    assert_eq!(beats, 1);
+    handle.send(TunnelMessage::Heartbeat { seq: 2 }).unwrap();
 }
 
 /// Two routers link (dialed from `direct_peers`), and once the link has
