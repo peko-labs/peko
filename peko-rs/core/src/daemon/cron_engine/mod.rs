@@ -4368,8 +4368,7 @@ pub(crate) mod tests {
 
         t.adapter.queue_text("Hi! I'm ada.");
         let release = t.adapter.hold_last();
-        t.adapter.queue_text("Yes, I can read PDFs.");
-        t.adapter.queue_text("And spreadsheets.");
+        t.adapter.queue_text("Yes, I can read both.");
         let welcoming = t.fire(welcome);
         t.until_asked(1).await;
         assert!(t.asked(0).contains("[welcome]"));
@@ -4385,19 +4384,18 @@ pub(crate) mod tests {
         }
         release.notify_one();
         done(welcoming).await;
-        t.until_posted(4).await;
+        t.until_posted(3).await;
 
         assert_eq!(
             t.posts().await,
             [
                 "Can you read PDFs?",
                 "And spreadsheets?",
-                "Yes, I can read PDFs.",
-                "And spreadsheets."
+                "Yes, I can read both."
             ]
         );
         assert!(t.asked(1).contains("Can you read PDFs?"));
-        assert!(!t.asked(1).contains("And spreadsheets?"));
+        assert!(t.asked(1).contains("And spreadsheets?"));
         let runs = t.scheduler.get_run_history(WELCOME_JOB_ID, 1).unwrap();
         assert_eq!(runs[0].status, "success", "{runs:?}");
         assert_eq!(runs[0].output.as_deref(), Some(NO_WELCOME));
@@ -4406,7 +4404,7 @@ pub(crate) mod tests {
         // or has ended.
         t.adapter.queue_text("Good night.");
         done(t.write("Good night!")).await.unwrap();
-        t.until_posted(6).await;
+        t.until_posted(5).await;
         assert_eq!(t.posts().await.last().unwrap(), "Good night.");
     }
 

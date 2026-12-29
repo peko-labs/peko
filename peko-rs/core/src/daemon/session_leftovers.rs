@@ -136,8 +136,9 @@ async fn reclaim(inboxes: &peko_session::InboxRegistry, session: &str) -> Option
 }
 
 /// Answer what people wrote in `session` while a run was going there and
-/// the run did not take in: a turn for each message, in order, its reply
-/// posted in the conversation. Then run on completions still queued
+/// the run did not take in: one turn for all that waits
+/// ([`first_to_answer`]), its reply posted in the conversation, and again
+/// for what was written during that. Then run on completions still queued
 /// ([`wake_turns`]), unless the person just stopped the peko. The caller
 /// holds the session's run permit.
 async fn answer(
@@ -160,7 +161,7 @@ async fn answer(
             }
             break;
         }
-        for message in written.messages {
+        if let Some(message) = first_to_answer(inbox.as_ref(), written.messages).await {
             let origin = peko_tools_core::Origin::Ingress { channel: None };
             let turn = turn_and_post(
                 turns,
@@ -235,6 +236,23 @@ pub(crate) async fn take_written(inbox: &dyn AsyncInboxLike, stopped: bool) -> W
         messages,
         after_stop: note.is_some(),
     }
+}
+
+/// The message of `messages` that gets a turn now. The others go back to
+/// `inbox`, where that turn finds them before it asks the model, so it
+/// answers all of them. People write in pieces: "remind me tomorrow at
+/// 9", "to call the bank", "actually 10" each got a turn and a reply that
+/// did not know of the next (2026-12-30).
+pub(crate) async fn first_to_answer(
+    inbox: &dyn AsyncInboxLike,
+    messages: Vec<SteeringMessage>,
+) -> Option<SteeringMessage> {
+    let mut messages = messages.into_iter();
+    let first = messages.next()?;
+    for later in messages {
+        inbox.push(later.into()).await;
+    }
+    Some(first)
 }
 
 /// Drive wake turns in `session` while its inbox (`inbox_key`) holds

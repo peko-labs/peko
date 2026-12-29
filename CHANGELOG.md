@@ -50,6 +50,9 @@ All notable changes to Peko.
 - **A group's page on your phone shows at once that someone joined.** It went on
   saying "invited" until you left the page and opened it again. This needs the
   next version of the phone app.
+- **Several short messages get one answer.** "Remind me tomorrow at 9", "to call the
+  bank", "actually 10", sent while a peko was still writing, were answered one by one,
+  each answer unaware of the next message. What is waiting is now answered together.
 - **A peko says at once when it cannot do something.** Asked to book a taxi,
   order food or phone the dentist, it wanted the address, the date and the time
   before it said that it can't. It now says so first and offers what it can do.
