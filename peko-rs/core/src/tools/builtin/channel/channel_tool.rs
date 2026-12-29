@@ -242,8 +242,7 @@ impl ChannelTool {
         }
         anyhow::ensure!(
             matches!(subject, ActorRef::Principal(_)),
-            "a peko can add only its owner among people. {reference} joins with an invite link: \
-             `create` the group without them, `register` it, make a `link` and send it to them"
+            "a peko can add only its owner among people; {reference} can be added by your owner"
         );
         let runtime = self.manager()?.runtime_did().to_string();
         let learned = crate::principal::contacts::ContactBook::of(principal)
