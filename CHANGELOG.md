@@ -44,6 +44,9 @@ All notable changes to Peko.
 
 ### Fixed
 
+- **"Is my list finished?" gets the whole answer.** When the last job of a list came
+  through, a peko could say that all were complete, though one had failed or stopped
+  halfway. It now names that one again.
 - **A new peko no longer loses itself.** Describing itself in its first turn, a peko could
   save `peko.toml` without its name, id, owner and model. It worked until the engine
   restarted, and then it was gone. They are now put back in the file, and a peko cannot

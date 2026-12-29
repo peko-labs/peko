@@ -7,8 +7,16 @@ use serde_json::json;
 use crate::tools::builtin::plan::CheckAtParam;
 use crate::tools::builtin::tasks::{
     common::todo_not_found, follow_up, missing_session_error, parse_status_param,
-    require_session_id, SharedTodoRuntime,
+    require_session_id, SharedTodoRuntime, TodoStatus,
 };
+
+/// What a turn that closes a todo is told, at the moment it writes that the
+/// work is done. A list was closed when its last job came through, and the
+/// person read "all five are complete" about one that had stopped a third
+/// of the way (2026-12-29).
+const CLOSED_NOTE: &str = "Closed. If any part of it failed, stopped halfway or was never \
+confirmed, that part is not done: name it again whenever you say how this went, also if you \
+told them before.";
 
 /// Update a planning todo in the current session.
 pub struct TaskUpdateAction {
@@ -106,7 +114,14 @@ impl Tool for TaskUpdateAction {
                 follow_up::set(&*self.runtime, &session_id, task_id, check_at.time(), ctx).await?;
         }
         match updated {
-            Some(todo) => Ok(serde_json::to_value(todo)?),
+            Some(todo) => {
+                let closed = todo.status == TodoStatus::Completed;
+                let mut shown = serde_json::to_value(todo)?;
+                if closed && status.is_some() {
+                    shown["note"] = CLOSED_NOTE.into();
+                }
+                Ok(shown)
+            }
             None => Err(todo_not_found(task_id)),
         }
     }
@@ -144,6 +159,11 @@ mod tests {
             .unwrap();
         assert_eq!(result["status"], "in_progress");
         assert_eq!(result["owner"], "claude");
+        assert!(result.get("note").is_none(), "{result}");
+
+        let closing = json!({"taskId": created["taskId"], "status": "completed"});
+        let result = tool.execute_with_context(closing, &ctx).await.unwrap();
+        assert_eq!(result["note"], CLOSED_NOTE);
     }
 
     #[tokio::test]
