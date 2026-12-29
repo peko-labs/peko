@@ -550,7 +550,8 @@ user, only in a conversation the person is in, each audited as
 `group.roster_change` with `via_device`;
 `group_wake { channel, peko, wake }` → `{ channel, peko, wake }`
 (`channel_set_wake`); `group_join { link }` → `{ channel, name }`
-(`channel_group_join`); and `group_invitation_answer { channel, accept }` →
+(`channel_group_join`; `[link_ended]` when the link ran out or was
+stopped); and `group_invitation_answer { channel, accept }` →
 `{ channel, accepted }` (`channel_invitation_answer`). `conversations` lists
 the invitations waiting for an answer as `invitations: [{ channel, name,
 inviter, inviter_name?, received_at }]`; one that arrives or is answered

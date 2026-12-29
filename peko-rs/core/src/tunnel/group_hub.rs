@@ -61,6 +61,9 @@ fn parse_group_ref(input: &str) -> Option<(InviteLinkToken, &str)> {
     Some((token, invite))
 }
 
+/// Why a link does not open a group: it ran out, was stopped, or never was one.
+pub(crate) const NO_LIVE_LINK: &str = "This group needs a live invite link";
+
 impl TunnelChannelPort {
     /// The account this runtime's local user is registered under.
     async fn hub_account(&self) -> Option<String> {
@@ -369,7 +372,7 @@ impl TunnelChannelPort {
         let group = self
             .look_up_group(&token.g, invite)
             .await?
-            .ok_or_else(|| anyhow::anyhow!("This group needs a live invite link"))?;
+            .ok_or_else(|| anyhow::anyhow!(NO_LIVE_LINK))?;
         anyhow::ensure!(
             group.group_id == token.g && group.channel_id == token.c,
             "The group does not match the invitation"

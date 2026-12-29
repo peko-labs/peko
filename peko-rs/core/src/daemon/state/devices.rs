@@ -739,9 +739,23 @@ impl AppState {
         put(
             &mut row,
             "inviter_name",
-            self.known_name(&invitation.inviter).await,
+            self.inviter_name(invitation).await,
         );
         row
+    }
+
+    /// Who invites: what they are called here, or, for someone not known
+    /// yet, the name the invitation gives them, as the group will show.
+    async fn inviter_name(&self, invitation: &peko_channel::GroupInvitation) -> Option<String> {
+        if let Some(name) = self.known_name(&invitation.inviter).await {
+            return Some(name);
+        }
+        invitation
+            .initial_members
+            .iter()
+            .find(|m| m.principal_did == invitation.inviter)
+            .and_then(|m| m.name.clone())
+            .filter(|name| !name.trim().is_empty())
     }
 
     /// What an actor is called here, when it is known.
@@ -1150,8 +1164,15 @@ impl AppState {
                 link: link.to_string(),
                 peko: None,
             })
-            .await?
-        {
+            .await
+            // Tagged, so the phone says it in the person's language.
+            .map_err(|e| {
+                if e.contains(crate::tunnel::tunnel_channel_port::group_hub::NO_LIVE_LINK) {
+                    format!("[link_ended] {e}")
+                } else {
+                    e
+                }
+            })? {
             ResponsePacket::ChannelGroupJoined { channel, name, .. } => {
                 Ok(json!({ "channel": channel, "name": name }))
             }
@@ -2654,7 +2675,7 @@ impl AppState {
                 if before.contains(invitation.channel.as_str()) {
                     continue;
                 }
-                let body = match self.known_name(&invitation.inviter).await {
+                let body = match self.inviter_name(invitation).await {
                     Some(name) => format!("{name} invites you to this group"),
                     None => "You are invited to this group".to_string(),
                 };
@@ -4697,7 +4718,11 @@ mod tests {
         rig.app.store().save_invitation(&asked).await.unwrap();
         assert!(rig.sent_within(POLL * 4).await.is_empty());
 
-        let weekend = invitation("weekend", false);
+        let mut weekend = invitation("weekend", false);
+        weekend.initial_members.push(
+            serde_json::from_value(json!({ "principalDid": weekend.inviter, "name": "Bea" }))
+                .unwrap(),
+        );
         rig.app.store().save_invitation(&weekend).await.unwrap();
         let sent = rig.sent_within(POLL * 6).await;
         assert!(sent.iter().any(|m| match m {
@@ -4725,7 +4750,7 @@ mod tests {
             .open_notification(&rig.runtime, &sealed[0])
             .unwrap();
         assert_eq!(opened.title, "weekend");
-        assert_eq!(opened.body, "You are invited to this group");
+        assert_eq!(opened.body, "Bea invites you to this group");
         assert_eq!(opened.channel, "");
 
         // Answered (that it can be from a phone: `group_roster.rs`).
