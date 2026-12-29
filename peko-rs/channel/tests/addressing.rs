@@ -534,7 +534,9 @@ async fn unhosting_and_unlinking_preserve_history_without_public_stale_aliases()
     port.post(&dm, &hosted_subject, PostMsg::root("before unhosting"))
         .await
         .unwrap();
+    assert!(!port.is_removed("principal:hub:hub-hosted"));
     port.unhost_principal(&hosted).await.unwrap();
+    assert!(port.is_removed("principal:hub:hub-hosted"));
     let remote = port
         .resolve_actor("principal:hub:hub-hosted")
         .await
@@ -567,6 +569,7 @@ async fn unhosting_and_unlinking_preserve_history_without_public_stale_aliases()
     )
     .await
     .unwrap();
+    assert!(!port.is_removed("principal:hub:hub-hosted"));
     port.post(
         &dm,
         &"principal:hub:hub-hosted".parse().unwrap(),

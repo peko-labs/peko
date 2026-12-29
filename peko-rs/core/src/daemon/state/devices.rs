@@ -718,6 +718,11 @@ impl AppState {
                         .find(|m| *m != own);
                     if let Some(peer) = peer {
                         let info = self.channel_port.actor_info(&peer).await;
+                        // A removed peko answers nobody: its chat leaves
+                        // the phone's list, as it leaves the computer's.
+                        if store.is_removed(&info.address) {
+                            continue;
+                        }
                         row["name"] = json!(info
                             .display_name
                             .clone()
@@ -3887,6 +3892,59 @@ mod tests {
         assert_eq!(live[0]["to"], first.as_str());
         assert_eq!(live[0]["text"], "Fixed.");
         assert_eq!(live[0]["edited_at"], events[0]["edited_at"]);
+    }
+
+    /// A removed peko answers nobody, so its chat leaves the phone's list,
+    /// whether or not PekoHub knew it. It is back if the peko is.
+    #[tokio::test]
+    async fn a_removed_pekos_chat_leaves_the_phones_list() {
+        let mut rig = Rig::new().await;
+        for hub in [None, Some("hub-gone")] {
+            let id = peko_subject::PrincipalId::generate();
+            let peko = ActorRef::from(&id);
+            let key = format!("did:key:{}", id.0);
+            rig.app
+                .store()
+                .register_actor(
+                    &peko,
+                    hub,
+                    Some(&key),
+                    Some(&key),
+                    Some("gone"),
+                    peko_channel::Registration::Private,
+                )
+                .await
+                .unwrap();
+            let dm = rig
+                .app
+                .store()
+                .ensure_dm(&id, &me(), "/gone")
+                .await
+                .unwrap();
+            let listed = |answer: Value| {
+                answer["conversations"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .any(|row| row["channel"] == dm.as_str())
+            };
+            assert!(listed(rig.ask("conversations", json!({})).await.unwrap()));
+            rig.app.store().unhost_principal(&id).await.unwrap();
+            assert!(!listed(rig.ask("conversations", json!({})).await.unwrap()));
+            rig.app
+                .store()
+                .register_actor(
+                    &peko,
+                    hub,
+                    Some(&key),
+                    Some(&key),
+                    Some("gone"),
+                    peko_channel::Registration::Private,
+                )
+                .await
+                .unwrap();
+            assert!(listed(rig.ask("conversations", json!({})).await.unwrap()));
+        }
     }
 
     /// ADR-108 D12: a post the phone reads, or is told of live, names its
