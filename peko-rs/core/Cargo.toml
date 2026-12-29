@@ -202,6 +202,8 @@ encoding_rs = "0.8"
 # What `Read` and `Fetch` read a PDF with. No default features: no C, no
 # Office files.
 pdf_oxide = { version = "0.3.82", default-features = false }
+# The picture of a scanned PDF page, until the engine has taken it up.
+tempfile = "3.10"
 # ADR-123: the pictures `Computer` sends the model.
 jpeg-encoder = "0.7"
 # ADR-137: a peko's own picture, decoded from what its owner picks and
@@ -277,7 +279,6 @@ schema = ["dep:schemars", "peko-auth/schema", "peko-channel/schema", "peko-obser
 [dev-dependencies]
 # Cron tool tests drive a file-backed `CronRuntime` (tools::builtin::test_harness).
 peko-cron = { path = "../cron", features = ["test-support"] }
-tempfile = "3.10"
 serial_test = "4.0"
 # `ring`'s rustls provider, to stand in for a 0.14 engine in the direct
 # link handshake tests (`tunnel::link::tls`).

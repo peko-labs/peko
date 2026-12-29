@@ -142,9 +142,13 @@ impl ReadTool {
                  do not take the file"
                     .to_string(),
             );
-            crate::common::pdf::text(content.clone())
-                .await
-                .map_err(|e| anyhow::anyhow!("{}: {e}", resolved.display()))?
+            match crate::common::pdf::text(content.clone()).await {
+                Ok(text) => text,
+                Err(why) => {
+                    let page = offset.unwrap_or(1);
+                    return scan_result(&resolved, content, page, &why).await;
+                }
+            }
         } else if let Some(text) = utf16_text(&content) {
             notes.push("the file is UTF-16, which Edit and Grep do not take".to_string());
             text
@@ -307,6 +311,49 @@ fn media_result(
     result
 }
 
+/// `Read` on a PDF without text, `why` in words: `page` as a picture, when
+/// that is what its pages are.
+async fn scan_result(
+    path: &std::path::Path,
+    content: Vec<u8>,
+    page: usize,
+    why: &str,
+) -> Result<serde_json::Value> {
+    let size = content.len();
+    let scan = crate::common::pdf::scan(content, page)
+        .await
+        .map_err(|e| anyhow::anyhow!("{}: {why} ({e})", path.display()))?;
+    // The engine takes the file up as soon as this call returns, and the
+    // session keeps only the text.
+    let picture = tempfile::Builder::new()
+        .prefix("peko-page-")
+        .suffix(".jpg")
+        .tempfile()?;
+    std::fs::write(picture.path(), &scan.picture)?;
+    let mut result = serde_json::json!({
+        "content": format!(
+            "page {page} of {} of a scanned PDF, which has no text; its picture follows for you \
+             to view.",
+            scan.pages
+        ),
+        "path": path.display().to_string(),
+        "size_bytes": size,
+        "media": {
+            "kind": "image",
+            "mime": scan.mime,
+            "path": picture.path().display().to_string(),
+        },
+    });
+    if page < scan.pages {
+        result["next_offset"] = (page + 1).into();
+    }
+    tokio::spawn(async move {
+        tokio::time::sleep(std::time::Duration::from_mins(10)).await;
+        drop(picture);
+    });
+    Ok(result)
+}
+
 /// `bytes` as text when they are UTF-16 with a byte-order mark, which is
 /// what Windows PowerShell's `>` writes.
 fn utf16_text(bytes: &[u8]) -> Option<String> {
@@ -343,7 +390,7 @@ impl Tool for ReadTool {
     }
 
     fn description(&self) -> String {
-        r#"Read a file. Text comes back with each line prefixed by its 1-indexed number and a tab, cut at 256 KiB on a line boundary; when lines remain, the result gives `next_offset`, the `offset` to go on from. A line over 256 KiB ends with `...(line truncated)`. A PDF comes back as its text, page by page. Images (PNG, JPEG, GIF, WebP), audio (WAV, MP3, FLAC, M4A, OGG) and video (MP4, MOV, AVI, WMV, WebM) come back as media when the current model takes that kind; otherwise a note says so."#
+        r#"Read a file. Text comes back with each line prefixed by its 1-indexed number and a tab, cut at 256 KiB on a line boundary; when lines remain, the result gives `next_offset`, the `offset` to go on from. A line over 256 KiB ends with `...(line truncated)`. A PDF comes back as its text, page by page; a scanned one as a picture of one page, where `offset` is the page. Images (PNG, JPEG, GIF, WebP), audio (WAV, MP3, FLAC, M4A, OGG) and video (MP4, MOV, AVI, WMV, WebM) come back as media when the current model takes that kind; otherwise a note says so."#
             .to_string()
     }
 
@@ -453,6 +500,64 @@ mod tests {
             .unwrap_err()
             .to_string();
         assert!(refused.contains("no text in it"), "{refused}");
+        assert!(refused.contains("is blank"), "{refused}");
+    }
+
+    #[tokio::test]
+    async fn a_scanned_pdf_shows_a_page_at_a_time() {
+        let temp_dir = TempDir::new().unwrap();
+        let tool = ReadTool::new().with_workspace(temp_dir.path());
+        fs::write(
+            temp_dir.path().join("form.pdf"),
+            crate::common::pdf::sample_scan(2, 0),
+        )
+        .await
+        .unwrap();
+        let first = tool
+            .execute(json!({"file_path": "form.pdf"}))
+            .await
+            .unwrap();
+        assert!(
+            first["content"]
+                .as_str()
+                .unwrap()
+                .starts_with("page 1 of 2"),
+            "{first}"
+        );
+        assert_eq!(first["next_offset"], 2);
+        assert_eq!(first["media"]["kind"], "image");
+        let picture = image::open(first["media"]["path"].as_str().unwrap()).unwrap();
+        assert_eq!((picture.width(), picture.height()), (64, 32));
+
+        // Stored sideways, it comes the way the page is shown: what was on
+        // the left is at the top.
+        fs::write(
+            temp_dir.path().join("sideways.pdf"),
+            crate::common::pdf::sample_scan(1, 90),
+        )
+        .await
+        .unwrap();
+        let sideways = tool
+            .execute(json!({"file_path": "sideways.pdf"}))
+            .await
+            .unwrap();
+        let picture = image::open(sideways["media"]["path"].as_str().unwrap())
+            .unwrap()
+            .to_luma8();
+        assert_eq!(picture.dimensions(), (32, 64));
+        assert!(picture[(16, 8)].0[0] < 60 && picture[(16, 56)].0[0] > 200);
+
+        let last = tool
+            .execute(json!({"file_path": "form.pdf", "offset": 2}))
+            .await
+            .unwrap();
+        assert!(last.get("next_offset").is_none(), "{last}");
+        let past = tool
+            .execute(json!({"file_path": "form.pdf", "offset": 3}))
+            .await
+            .unwrap_err()
+            .to_string();
+        assert!(past.contains("no page 3"), "{past}");
     }
 
     #[tokio::test]
