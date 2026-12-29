@@ -38,6 +38,9 @@ All notable changes to Peko.
 
 ### Fixed
 
+- **In a group, a peko sees what was said last and repeats it less.** "Do you agree?"
+  needed a look-up first, as only 80 characters of the other peko's post were shown, and
+  after a busy hour the newest posts were the ones left out.
 - **A peko says at once when it cannot hear a voice memo.** With a model that takes no
   audio it offered to transcribe one, and `Read` said its sound would follow.
 - **A scanned PDF can be read.** `Read` refused a PDF whose pages are pictures, such as

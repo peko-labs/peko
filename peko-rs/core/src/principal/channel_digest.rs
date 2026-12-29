@@ -73,10 +73,14 @@ const DIGEST_MAX_PREVIEWS_PER_CHANNEL: usize = 5;
 /// matching the task's "~80-char truncation").
 const DIGEST_PREVIEW_MAX_CHARS: usize = 80;
 
+/// ... of a channel's newest post, which is what "do you agree?" is about:
+/// cut at 80 it cost a look-up, and a message to say so.
+const DIGEST_NEWEST_MAX_CHARS: usize = 400;
+
 /// Hard cap on the whole digest. Mirrors the skills-catalog cap style
 /// (`extensions/skill/prompt.rs`): on overflow, whole lines are
 /// dropped from the end and a pointer line is appended instead.
-const DIGEST_MAX_BYTES: usize = 2 * 1024;
+const DIGEST_MAX_BYTES: usize = 3 * 1024;
 
 /// Render the principal's unread channel activity into the
 /// `{{session_context}}` section.
@@ -1261,16 +1265,25 @@ pub(crate) fn strictly_after(id: &str, mark: &str) -> bool {
     }
 }
 
-/// Render one channel's block: a header line, up to
-/// [`DIGEST_MAX_PREVIEWS_PER_CHANNEL`] preview lines, and an overflow
-/// line when more digest-worthy posts exist than previews.
+/// Render one channel's block: a header line, an overflow line when more
+/// digest-worthy posts exist than previews, and up to
+/// [`DIGEST_MAX_PREVIEWS_PER_CHANNEL`] preview lines, newest last.
 fn render_channel_block(
     channel: &str,
     worthy: &[&(peko_channel::port::TaskId, ChannelEvent)],
     own_authors: &[&str],
 ) -> String {
     let mut out = format!("- #{channel}: {} new message(s)\n", worthy.len());
-    for (_, ev) in worthy.iter().take(DIGEST_MAX_PREVIEWS_PER_CHANNEL) {
+    let hidden = worthy.len().saturating_sub(DIGEST_MAX_PREVIEWS_PER_CHANNEL);
+    if hidden > 0 {
+        out.push_str(&format!("  - … {hidden} older\n"));
+    }
+    for (i, (_, ev)) in worthy.iter().enumerate().skip(hidden) {
+        let max = if i + 1 == worthy.len() {
+            DIGEST_NEWEST_MAX_CHARS
+        } else {
+            DIGEST_PREVIEW_MAX_CHARS
+        };
         if let ChannelEvent::Posted {
             author,
             text,
@@ -1298,24 +1311,24 @@ fn render_channel_block(
                 (Some(path), false) => format!("via {path}"),
                 (None, false) => author.clone(),
             };
-            out.push_str(&format!("  - [{prefix}] \"{}\"\n", truncate_preview(text)));
+            out.push_str(&format!("  - [{prefix}] \"{}\"\n", truncate_to(text, max)));
         }
-    }
-    let hidden = worthy.len().saturating_sub(DIGEST_MAX_PREVIEWS_PER_CHANNEL);
-    if hidden > 0 {
-        out.push_str(&format!("  - … +{hidden} more\n"));
     }
     out
 }
 
-/// Truncate a preview body to [`DIGEST_PREVIEW_MAX_CHARS`] characters
-/// (char-safe — never slices a multi-byte boundary). Other parties'
+/// A preview body cut to [`DIGEST_PREVIEW_MAX_CHARS`] characters.
+fn truncate_preview(text: &str) -> String {
+    truncate_to(text, DIGEST_PREVIEW_MAX_CHARS)
+}
+
+/// Truncate a preview body to `max` characters (char-safe — never slices a multi-byte boundary). Other parties'
 /// posts may not impersonate runtime blocks (ADR-078), nor a line of the
 /// digest, which says whose word a post is: a preview is one line.
-fn truncate_preview(text: &str) -> String {
+fn truncate_to(text: &str, max: usize) -> String {
     let text = peko_tools_core::neutralize_runtime_tags(text).replace(['\n', '\r'], " ");
     let mut chars = text.chars();
-    let head: String = chars.by_ref().take(DIGEST_PREVIEW_MAX_CHARS).collect();
+    let head: String = chars.by_ref().take(max).collect();
     if chars.next().is_some() {
         format!("{head}…")
     } else {
@@ -1565,6 +1578,33 @@ mod tests {
             at: "2026-09-12T00:00:00Z".to_string(),
         };
         assert!(!worthy(&joined, Bound, Group));
+    }
+
+    /// What was said last is shown in full where it fits, and it is the
+    /// oldest posts that give way, not the newest.
+    #[test]
+    fn a_channel_block_keeps_its_newest_post_readable() {
+        let event = |n: usize| {
+            let text = format!("post {n} {}", "x".repeat(200));
+            let id = n.to_string();
+            (id, posted("principal:local:prin_other", None, None, &text))
+        };
+        let events: Vec<_> = (1..=7).map(event).collect();
+        let worthy: Vec<_> = events.iter().collect();
+        let block = render_channel_block("group:team", &worthy, &[]);
+        assert!(
+            block.contains("7 new message(s)\n  - … 2 older\n"),
+            "{block}"
+        );
+        assert!(!block.contains("post 2 "), "{block}");
+        assert!(
+            !block.contains(&format!("post 6 {}", "x".repeat(200))),
+            "{block}"
+        );
+        assert!(
+            block.contains(&format!("post 7 {}\"", "x".repeat(200))),
+            "{block}"
+        );
     }
 
     #[test]
