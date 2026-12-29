@@ -1298,6 +1298,7 @@ fn job_base(
         last_status: None,
         run_count: 0,
         consecutive_failures: 0,
+        skip: Vec::new(),
         max_retries: None,
         origin_session: None,
         // ADR-078 D5: the runtime seeds these for the owner.

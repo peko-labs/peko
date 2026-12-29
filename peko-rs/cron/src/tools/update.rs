@@ -6,16 +6,17 @@
 //! without delete), `wake_on_completion` (result subscription — whether
 //! each fire's outcome steers back into the creating session's inbox
 //! (trunk fallback)), a message job's `model`, `when` and `message`,
-//! and the schedule (`interval_ms`, `cron`, `timezone`, `idle_ms`).
+//! the schedule (`interval_ms`, `cron`, `timezone`, `idle_ms`), and the
+//! dates it leaves out (`skip`).
 //! Retuning in place keeps the job's id and creator, so a runtime-seeded
 //! job keeps the behaviour the runtime attaches to its id (ADR-080,
 //! ADR-083); deleting and re-creating it does not.
 
 use crate::tools::delete::resolve_job;
 use crate::tools::{
-    calculate_next_run, parse_timezone, render_next_run, render_schedule, resolve_schedule_kind,
-    JobPatch, RuntimeBinding, CRON_TEXT, IDLE_TEXT, ID_TEXT, INTERVAL_TEXT, LABEL_TEXT,
-    MESSAGE_TEXT, MODEL_TEXT, TIMEZONE_TEXT, WAKE_TEXT, WHEN_TEXT,
+    parse_skip, parse_timezone, render_next_run, render_schedule, render_skip,
+    resolve_schedule_kind, JobPatch, RuntimeBinding, CRON_TEXT, IDLE_TEXT, ID_TEXT, INTERVAL_TEXT,
+    LABEL_TEXT, MESSAGE_TEXT, MODEL_TEXT, TIMEZONE_TEXT, WAKE_TEXT, WHEN_TEXT,
 };
 use crate::ScheduleKind;
 use async_trait::async_trait;
@@ -74,6 +75,9 @@ pub struct CronUpdateArgs {
     /// New quiet-stretch trigger in milliseconds
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub idle_ms: Option<u64>,
+    /// The dates and stretches a repeating job leaves out
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub skip: Option<Vec<String>>,
 }
 
 /// The schedule `args` asks for, given the job's current one: at most one
@@ -135,7 +139,7 @@ impl Tool for CronUpdateAction {
     }
 
     fn description(&self) -> String {
-        "Change a job in place, keeping its id, label and history. Takes any of `enabled`, `wake_on_completion`, `model`, `when`, `message`, one new schedule (`interval_ms`, `cron`, `idle_ms`), or `timezone` alone.".to_string()
+        "Change a job in place, keeping its id, label and history. Takes any of `enabled`, `wake_on_completion`, `model`, `when`, `message`, one new schedule (`interval_ms`, `cron`, `idle_ms`), or `timezone` alone. For \"not next Thursday\" or \"not while I'm away\", `skip` leaves those runs out and the job goes on by itself.".to_string()
     }
 
     fn parameters(&self) -> serde_json::Value {
@@ -181,6 +185,11 @@ impl Tool for CronUpdateAction {
                 "idle_ms": {
                     "type": "integer",
                     "description": IDLE_TEXT
+                },
+                "skip": {
+                    "type": "array",
+                    "items": {"type": "string"},
+                    "description": "Dates on which a repeating job does not run: `2026-01-31`, or `2026-01-31/2026-02-04` for a stretch, both days included. Replaces the job's list; [] takes it back"
                 }
             },
             "allOf": [
@@ -189,7 +198,8 @@ impl Tool for CronUpdateAction {
                     {"required": ["enabled"]}, {"required": ["wake_on_completion"]},
                     {"required": ["model"]}, {"required": ["when"]}, {"required": ["message"]},
                     {"required": ["interval_ms"]}, {"required": ["cron"]},
-                    {"required": ["timezone"]}, {"required": ["idle_ms"]}
+                    {"required": ["timezone"]}, {"required": ["idle_ms"]},
+                    {"required": ["skip"]}
                 ]}
             ]
         })
@@ -229,12 +239,13 @@ impl Tool for CronUpdateAction {
             || args.interval_ms.is_some()
             || args.cron.is_some()
             || args.timezone.is_some()
-            || args.idle_ms.is_some();
+            || args.idle_ms.is_some()
+            || args.skip.is_some();
         if !asks_change {
             return Err(anyhow::anyhow!(
                 "Cron action update requires at least one field to change: `enabled`, \
                  `wake_on_completion`, `model`, `when`, `message`, `interval_ms`, `cron`, \
-                 `timezone`, or `idle_ms`"
+                 `timezone`, `idle_ms`, or `skip`"
             ));
         }
 
@@ -247,11 +258,18 @@ impl Tool for CronUpdateAction {
             &ctx.acting_for(),
         )?;
         let job_id = job.id.clone();
-        if args.enabled == Some(false) {
+        if args.enabled == Some(false) || args.skip.as_ref().is_some_and(|s| !s.is_empty()) {
             if let Some(refusal) = crate::tools::seeded_job_refusal(&job_id, &ctx.acting_for()) {
                 return Err(anyhow::anyhow!(refusal));
             }
         }
+        let person = runtime.person_zone(ctx);
+        let schedule = resolve_new_schedule(&args, &params, &job.schedule, person)?;
+        let skip = args
+            .skip
+            .as_deref()
+            .map(|skip| parse_skip(skip, schedule.as_ref().unwrap_or(&job.schedule), person))
+            .transpose()?;
         let patch = JobPatch {
             enabled: args.enabled,
             wake_on_completion: args.wake_on_completion,
@@ -260,13 +278,9 @@ impl Tool for CronUpdateAction {
                 .as_deref()
                 .map(|m| Some(m.trim().to_string()).filter(|m| !m.is_empty())),
             when: args.when,
-            schedule: resolve_new_schedule(
-                &args,
-                &params,
-                &job.schedule,
-                runtime.person_zone(ctx),
-            )?,
+            schedule,
             message: args.message.clone(),
+            skip,
         };
 
         // ADR-078 D5: re-enabling a non-owner job counts against its
@@ -301,9 +315,14 @@ impl Tool for CronUpdateAction {
             out["when"] = json!(when.as_str());
         }
         if let Some(schedule) = &patch.schedule {
-            let next_run = calculate_next_run(schedule, chrono::Utc::now())?;
             out["schedule"] = render_schedule(schedule);
-            out["next_run_at"] = render_next_run(schedule, next_run);
+        }
+        if patch.schedule.is_some() || patch.skip.is_some() {
+            let jobs = runtime.list_jobs().await?;
+            if let Some(job) = jobs.iter().find(|j| j.id == job_id) {
+                out["next_run_at"] = render_next_run(&job.schedule, job.next_run);
+                out["skip"] = render_skip(&job.schedule, &job.skip);
+            }
         }
         if patch.message.is_some() {
             out["message_replaced"] = json!(true);

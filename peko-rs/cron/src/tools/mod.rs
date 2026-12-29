@@ -450,6 +450,55 @@ pub struct CronJob {
     /// the runtime's own seeded jobs.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub created_by: Option<peko_tools_core::ActingFor>,
+    /// Times a repeating job leaves out ("not next Thursday", "not while
+    /// I'm away"). [`Self::next_run`] never falls in one, and a span that
+    /// is over is dropped ([`Self::leave_out_skipped`]).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub skip: Vec<SkippedSpan>,
+}
+
+/// A stretch of time in which a repeating job does not run, both ends
+/// included.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SkippedSpan {
+    pub from: DateTime<Utc>,
+    pub to: DateTime<Utc>,
+}
+
+impl CronJob {
+    /// Move `next_run` past the spans in `skip`, along the job's own
+    /// schedule, and drop the spans that are over. The scheduler does this
+    /// at every write, so whatever set `next_run` need not know of `skip`.
+    pub(crate) fn leave_out_skipped(&mut self, now: DateTime<Utc>) -> Result<()> {
+        while let Some(to) = self
+            .skip
+            .iter()
+            .find(|span| (span.from..=span.to).contains(&self.next_run))
+            .map(|span| span.to)
+        {
+            self.next_run = match &self.schedule {
+                ScheduleKind::Every { every_ms } if *every_ms > 0 => {
+                    interval_slot_after(self.next_run, *every_ms, to)
+                }
+                schedule => calculate_next_run(schedule, to)?,
+            };
+        }
+        self.skip.retain(|span| span.to >= now);
+        Ok(())
+    }
+}
+
+/// The first slot after `after` on the grid that `slot` is on.
+pub(crate) fn interval_slot_after(
+    slot: DateTime<Utc>,
+    every_ms: u64,
+    after: DateTime<Utc>,
+) -> DateTime<Utc> {
+    let step = i64::try_from(every_ms).unwrap_or(i64::MAX);
+    let slots = (after - slot).num_milliseconds().div_euclid(step) + 1;
+    chrono::Duration::try_milliseconds(slots.saturating_mul(step))
+        .and_then(|moved| slot.checked_add_signed(moved))
+        .unwrap_or_else(|| never_after(after))
 }
 
 /// Most enabled jobs one non-owner compartment may hold (ADR-078 D5).
@@ -562,6 +611,8 @@ pub struct JobPatch {
     pub schedule: Option<ScheduleKind>,
     /// `Send` jobs only: the instruction each fire delivers.
     pub message: Option<String>,
+    /// Repeating jobs only: replaces the job's [`CronJob::skip`].
+    pub skip: Option<Vec<SkippedSpan>>,
 }
 
 impl JobPatch {
@@ -574,6 +625,7 @@ impl JobPatch {
             && self.when.is_none()
             && self.schedule.is_none()
             && self.message.is_none()
+            && self.skip.is_none()
     }
 }
 
@@ -811,6 +863,38 @@ pub fn resolve_schedule_kind(
 pub(crate) fn parse_timezone(tz: &str) -> Result<chrono_tz::Tz> {
     tz.parse()
         .map_err(|e| anyhow::anyhow!("Invalid timezone '{tz}': {e}"))
+}
+
+/// The spans `skip` names: a date, a time, or two of them with a `/`
+/// between, both included. They are read in the zone `schedule` runs in,
+/// else in `person`'s, else in this machine's.
+pub(crate) fn parse_skip(
+    entries: &[String],
+    schedule: &ScheduleKind,
+    person: Option<chrono_tz::Tz>,
+) -> Result<Vec<SkippedSpan>> {
+    let zone = match schedule {
+        ScheduleKind::Cron { tz: Some(tz), .. } => parse_timezone(tz)?,
+        ScheduleKind::Cron { tz: None, .. } => chrono_tz::UTC,
+        ScheduleKind::Every { .. } => person.unwrap_or_else(machine_zone),
+        ScheduleKind::At { .. } | ScheduleKind::Idle { .. } => anyhow::bail!(
+            "`skip` is for a job that repeats at set times; this one runs {}",
+            schedule.display()
+        ),
+    };
+    let now = Utc::now();
+    let read = |text: &str, when| {
+        parse_when(text, now, &zone, when).map_err(|e| anyhow::anyhow!("`skip`: {e}"))
+    };
+    entries
+        .iter()
+        .map(|entry| {
+            let (from, to) = entry.split_once('/').unwrap_or((entry, entry));
+            let (from, to) = (read(from, When::Ahead)?, read(to, When::Until)?);
+            anyhow::ensure!(from <= to, "`skip`: '{entry}' ends before it begins");
+            Ok(SkippedSpan { from, to })
+        })
+        .collect()
 }
 
 /// The RFC 3339 time for a one-shot's `at`. A time without an offset is
@@ -1190,6 +1274,23 @@ pub fn interval_catch_up_slot(
     (missed > scheduled).then_some(missed)
 }
 
+/// The spans a job leaves out, in the form `skip` takes.
+pub(crate) fn render_skip(schedule: &ScheduleKind, skip: &[SkippedSpan]) -> serde_json::Value {
+    skip.iter()
+        .map(|span| {
+            let (from, to) = (
+                render_time(schedule, span.from),
+                render_time(schedule, span.to),
+            );
+            if from == to {
+                from
+            } else {
+                format!("{from}/{to}")
+            }
+        })
+        .collect()
+}
+
 /// What `Cron` `list` returns for `jobs`.
 pub fn render_job_list(jobs: Vec<CronJob>) -> serde_json::Value {
     let jobs_json: Vec<_> = jobs
@@ -1223,6 +1324,9 @@ pub fn render_job_list(jobs: Vec<CronJob>) -> serde_json::Value {
             }
             if let Some(status) = &j.last_status {
                 map.insert("last_status".into(), status.clone().into());
+            }
+            if !j.skip.is_empty() {
+                map.insert("skip".into(), render_skip(&j.schedule, &j.skip));
             }
             if failures > 0 {
                 map.insert("consecutive_failures".into(), failures.into());
@@ -1482,6 +1586,7 @@ mod tests {
             last_status: None,
             run_count: 0,
             consecutive_failures: 0,
+            skip: Vec::new(),
             max_retries: None,
             origin_session: Some("guest-session".into()),
             created_by: Some(peko_tools_core::ActingFor {
@@ -1704,6 +1809,7 @@ mod tests {
             last_status: None,
             run_count: 0,
             consecutive_failures: 0,
+            skip: Vec::new(),
             max_retries: None,
             origin_session: None,
             created_by: None,
@@ -1861,6 +1967,7 @@ mod tests {
             last_status: None,
             run_count: 0,
             consecutive_failures: 0,
+            skip: Vec::new(),
             max_retries: None,
             origin_session: None,
             created_by: None,
@@ -2015,6 +2122,7 @@ mod tests {
             last_status: None,
             run_count: 0,
             consecutive_failures: 0,
+            skip: Vec::new(),
             max_retries: None,
             origin_session: None,
             created_by: None,

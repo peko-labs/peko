@@ -238,6 +238,7 @@ mod tests {
             last_status: status.map(str::to_string),
             run_count: 0,
             consecutive_failures: 0,
+            skip: Vec::new(),
             max_retries: None,
             origin_session: None,
             created_by: None,
