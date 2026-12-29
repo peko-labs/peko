@@ -8890,6 +8890,7 @@ pub(crate) mod tests {
         let (_, told) = asked
             .split_once("Since this was set, you also wrote")
             .unwrap();
+        assert!(told.contains("since moved or called off"), "{told}");
         let (told, _) = told.split_once("NO_REPLY").unwrap();
         assert!(told.contains("> The quote came: 91,700 yen."), "{told}");
         assert!(!told.contains("The hall is booked."), "{told}");
