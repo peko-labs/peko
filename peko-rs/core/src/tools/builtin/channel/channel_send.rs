@@ -795,8 +795,9 @@ const FINAL_POSTED_NOTE: &str =
     "Posted: they have it. Your final message is posted here too, as one more message: write only \
      what this one did not say, or exactly NO_REPLY.";
 /// ... it is posted nowhere (another peko started this group turn).
-const FINAL_UNPOSTED_NOTE: &str = "Posted. Your final message is not posted in this turn; \
-     anything else the group should read goes out with ChannelSend.";
+const FINAL_UNPOSTED_NOTE: &str = "Posted. Your final message is not posted in this turn. \
+     Everyone in the group has read the post you answered, the person who asked first too: send \
+     another with ChannelSend only for something neither post says, else end with NO_REPLY.";
 /// ... the run is not the conversation's own.
 const FINAL_REPORTED_NOTE: &str = "Posted. Your final message goes to the run that started you, \
      not to this conversation.";

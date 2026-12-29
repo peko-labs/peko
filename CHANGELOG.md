@@ -44,6 +44,9 @@ All notable changes to Peko.
 
 ### Fixed
 
+- **In a group, a peko knows what "do you agree?" is about and repeats others less.** A
+  person's message there now carries what another member said just before it. The list of
+  missed messages names their authors and keeps the newest five, not the oldest.
 - **A command that ended with the engine is no longer shown as running.** After a
   restart your peko's tool log still listed it as under way, and a helper could wait
   for it. It is now listed as cut off.
