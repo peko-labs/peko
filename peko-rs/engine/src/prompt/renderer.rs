@@ -68,7 +68,7 @@ use super::context::{
 use super::memory::{HotKb, KB_SCOPE_UNRESTRICTED};
 use super::placeholder::{replace_placeholders, Placeholder};
 use crate::tooling::{PromptSectionRequest, PromptSections, ToolingSeam};
-use chrono::{Local, Utc};
+use chrono::Local;
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -855,11 +855,13 @@ fn take_changed_cell(
 /// The RFC3339 local timestamp already carries the offset, so no
 /// separate timezone line is emitted. The weekday is written out: a small
 /// model gets it wrong when it has to work it out from the date.
+///
+/// The UTC time is left out: in Japan its date is a day behind until 9:00,
+/// and a small model counted "tomorrow" from it (3 of 6 on 2026-12-30).
 fn render_current_time() -> String {
     format!(
-        "Current time: {} (local) / {} (UTC)",
-        Local::now().format("%A %Y-%m-%dT%H:%M%:z"),
-        Utc::now().format("%Y-%m-%dT%H:%MZ")
+        "Current time: {} (local)",
+        Local::now().format("%A %Y-%m-%dT%H:%M%:z")
     )
 }
 
@@ -1940,9 +1942,8 @@ mod tests {
             .await
             .expect("first render must inject the clock");
         let expected = format!(
-            "Current time: {} (local) / {} (UTC)",
-            Local::now().format("%A %Y-%m-%dT%H:%M%:z"),
-            Utc::now().format("%Y-%m-%dT%H:%MZ")
+            "Current time: {} (local)",
+            Local::now().format("%A %Y-%m-%dT%H:%M%:z")
         );
         assert!(first.contains(&expected), "got: {first}");
         // No seconds component: with seconds the local timestamp would
@@ -2535,7 +2536,7 @@ mod tests {
                 .render_runtime_context(&ctx, &mut RuntimeContextState::default())
                 .await
                 .unwrap();
-            let (_, after_the_clock) = tail.split_once("(UTC)").unwrap();
+            let (_, after_the_clock) = tail.split_once("(local)").unwrap();
             assert_eq!(
                 after_the_clock,
                 "\n\n## Your long-term memory (MEMORY.md)\n\nthe owner's bank is Acme\n\n\n\
