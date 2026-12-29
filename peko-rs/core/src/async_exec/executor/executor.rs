@@ -192,6 +192,7 @@ impl AsyncExecutor {
             }
             if !entry.status.is_terminal() {
                 // Will be delivered at terminal time.
+                registry.save_promised();
                 return true;
             }
             entry.mark_delivered();
@@ -293,6 +294,7 @@ impl AsyncExecutor {
             inbox.push(InboxItem::Completion(event).into()).await;
             (parent_session_key, false)
         };
+        self.registry.read().await.save_promised();
 
         if claimed.config.wake_on_completion {
             notify_completion_wake(CompletionWakeNotice {
@@ -304,6 +306,48 @@ impl AsyncExecutor {
                 via_steering,
             });
         }
+    }
+
+    /// Tell a session that `task` ended with the last engine, as a failed
+    /// result. `wake` starts a turn for it when the session is idle.
+    pub(crate) async fn deliver_lost(
+        &self,
+        task: super::registry::PromisedTask,
+        principal_id: peko_subject::PrincipalId,
+        wake: bool,
+    ) {
+        let what = task.label.as_deref().unwrap_or(&task.tool);
+        let error = if task.tool == "Agent" {
+            format!(
+                "The engine restarted before this run ended, and the run ({what}) is not going \
+                 on. Its session keeps what it had done: `new` on the same path goes on from \
+                 there. Tell whoever waits for it if it stays undone."
+            )
+        } else {
+            format!(
+                "The engine restarted before this ended ({what}), and its result is lost. It may \
+                 have gone through all the same: check before you run it again."
+            )
+        };
+        let mut entry = AsyncTaskEntry::new(
+            task.task_id.clone(),
+            task.tool,
+            Value::Null,
+            task.session,
+            AsyncToolConfig {
+                label: task.label,
+                wake_on_completion: wake,
+                principal_id,
+                compartment: task.compartment,
+                from_memory_run: task.from_memory_run,
+                ..Default::default()
+            },
+        );
+        entry.created_at = task.started_at;
+        entry.completed_at = Some(chrono::Utc::now());
+        entry.status = AsyncTaskStatus::Failed { error };
+        self.registry.write().await.register(entry);
+        self.deliver_terminal_outcome(&task.task_id).await;
     }
 
     /// Claim and deliver a task's terminal outcome. The single delivery
@@ -807,20 +851,11 @@ impl AsyncExecutor {
     /// flips, and the spawned tokio task continues until its closure
     /// completes naturally.
     pub async fn cancel(&self, task_id: &AsyncTaskId) -> Result<bool> {
-        let mut registry = self.registry.write().await;
-        if let Some(entry) = registry.get_mut(task_id) {
-            if !entry.status.is_terminal() {
-                // F38: signal the inner tool's abort channel first so
-                // tool bodies that respect is_aborted() bail out
-                // before the spawned task naturally completes.
-                entry.signal_cancel();
-                entry.status = AsyncTaskStatus::Cancelled;
-                entry.completed_at = Some(chrono::Utc::now());
-                entry.notify_completion();
-                return Ok(true);
-            }
-        }
-        Ok(false)
+        let result = self.registry.write().await.cancel(task_id);
+        Ok(matches!(
+            result,
+            super::registry::CancelResult::Success { .. }
+        ))
     }
 }
 
@@ -1269,6 +1304,67 @@ mod consolidation_tests {
             exec.check_status(&"tool:second".to_string()).await,
             Some(AsyncTaskStatus::Completed { .. })
         ));
+    }
+
+    /// Work whose result a session waits for is on disk until the session
+    /// has it. An engine that finds some tells the session it ended.
+    #[tokio::test]
+    async fn work_that_ends_with_the_engine_is_reported() {
+        let dir = tempfile::tempdir().unwrap();
+        let open = || async {
+            let exec = AsyncExecutor::new(standalone_inbox_registry());
+            let path = dir.path().join("tasks.json");
+            exec.registry().write().await.keep_at(path);
+            exec
+        };
+        let start = |exec: AsyncExecutor, id: &'static str, config: AsyncToolConfig| async move {
+            exec.execute(
+                id.to_string(),
+                "Agent",
+                serde_json::json!({}),
+                "session_c",
+                config,
+                std::future::pending::<Result<Value>>,
+            )
+            .await
+            .unwrap();
+        };
+        let promised = || AsyncToolConfig {
+            label: Some("sess:/a/merge".into()),
+            ..Default::default()
+        };
+
+        let before = open().await;
+        start(before.clone(), "Agent:lost", promised()).await;
+        start(before.clone(), "Agent:stopped", promised()).await;
+        before.cancel(&"Agent:stopped".to_string()).await.unwrap();
+        // Its caller waits for this one itself, and a job for that one.
+        let mut awaited = promised();
+        awaited.deliver_completion = false;
+        start(before.clone(), "Agent:awaited", awaited).await;
+        let mut scheduled = promised();
+        scheduled.principal_root_session_key = Some("trunk".into());
+        start(before.clone(), "Agent:scheduled", scheduled).await;
+
+        let after = open().await;
+        let lost = after.registry().write().await.take_lost();
+        assert_eq!(lost.len(), 1, "{lost:?}");
+        let principal = peko_subject::PrincipalId::generate();
+        let key = peko_session::inbox_key(&principal.0, "session_c");
+        for task in lost {
+            after.deliver_lost(task, principal.clone(), false).await;
+        }
+        let inbox = after.inbox_registry().peek_inbox(&key).await.unwrap();
+        let told = inbox.drain_all().await;
+        let [peko_session::AsyncInboxItem::Completion(told)] = told.as_slice() else {
+            panic!("{told:?}");
+        };
+        assert_eq!(told.task_id, "Agent:lost");
+        let AsyncTaskStatus::Failed { error } = &told.status else {
+            panic!("{:?}", told.status);
+        };
+        assert!(error.contains("sess:/a/merge"), "{error}");
+        assert!(open().await.registry().write().await.take_lost().is_empty());
     }
 
     /// Runs of the peko take no slot, so the commands they wait for run

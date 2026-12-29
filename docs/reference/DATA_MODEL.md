@@ -3632,6 +3632,17 @@ history lacks. `cut_off` counts the times in a row; at the third the turn
 is given up. Groups' community turns, cron jobs and the runtime's own turns
 are not listed.
 
+### 5¾.2⅞a⅜ Background work under way — `<local>/tasks.json` (2026-12-29)
+
+A JSON array, one entry per background task (a helper's run, a command) whose
+result a session is waiting for: `{ task_id, tool, session, started_at, label?,
+wake, compartment, from_memory_run? }`. Written when the task starts, removed
+when its session has the result or it is stopped. What an engine finds here
+when it starts ended with the last one: the session gets it as a failed result
+that says so and how to go on, and a turn if it is idle. A helper's session
+gets no turn of its own; it reads of its lost work when whoever sent it lets
+it go on. Work a cron job started is not listed: the job runs again.
+
 ### 5¾.2⅞a½ What root has looked at — `<local>/activity.json`, `<local>/last_runs/` (2026-12-25)
 
 `last_runs/<session_id>.json` is how a session's last run stands: `{ run_id,

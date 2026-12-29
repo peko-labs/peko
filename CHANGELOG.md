@@ -40,6 +40,10 @@ All notable changes to Peko.
 
 - **A scanned PDF can be read.** `Read` refused a PDF whose pages are pictures, such as
   a paper form scanned with a phone. It now shows them, one page at a time.
+- **Work in the background no longer vanishes when the engine restarts.** Your
+  peko promised "I'll let you know", an update or a crash ended the helper or the
+  command, and you never heard of it again. It now learns what was cut off, and
+  goes on with it or tells you.
 - **A second message no longer pushes out the first.** Your peko said it would do
   something, you asked something small meanwhile, and it answered that and never
   began. It is now told that what you write while it works adds to that work.
