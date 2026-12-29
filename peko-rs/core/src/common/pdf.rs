@@ -93,7 +93,13 @@ fn picture(bytes: Vec<u8>, page: usize) -> Result<Scan, String> {
         270 => decoded.rotate270(),
         _ => decoded,
     };
-    let small = upright.thumbnail(LONGEST_SIDE, LONGEST_SIDE).to_rgb8();
+    // `thumbnail` would also make a small one larger.
+    let small = if upright.width().max(upright.height()) > LONGEST_SIDE {
+        upright.thumbnail(LONGEST_SIDE, LONGEST_SIDE)
+    } else {
+        upright
+    }
+    .to_rgb8();
     let mut jpeg = Vec::new();
     image::codecs::jpeg::JpegEncoder::new_with_quality(&mut jpeg, 85)
         .encode_image(&small)
@@ -195,21 +201,19 @@ pub(crate) fn sample(pages: &[&str]) -> Vec<u8> {
     assemble(objects.into_iter().map(String::into_bytes).collect())
 }
 
-/// A PDF as a scanner makes it: on each page one gray picture, `side`
-/// pixels square, and no text.
+/// A PDF as a scanner makes it: on each page, to be shown turned by
+/// `rotate`, one 64×32 picture, black on its left half, and no text.
 #[cfg(test)]
-pub(crate) fn sample_scan(pages: usize, side: u32) -> Vec<u8> {
+pub(crate) fn sample_scan(pages: usize, rotate: u32) -> Vec<u8> {
     let mut jpeg = Vec::new();
+    let half_black =
+        image::GrayImage::from_fn(64, 32, |x, _| image::Luma([if x < 32 { 0 } else { 255 }]));
     image::codecs::jpeg::JpegEncoder::new(&mut jpeg)
-        .encode_image(&image::GrayImage::from_pixel(
-            side,
-            side,
-            image::Luma([200]),
-        ))
+        .encode_image(&half_black)
         .unwrap();
     let kids: Vec<String> = (0..pages).map(|i| format!("{} 0 R", 5 + i)).collect();
     let mut picture = format!(
-        "<</Type/XObject/Subtype/Image/Width {side}/Height {side}/ColorSpace/DeviceGray\
+        "<</Type/XObject/Subtype/Image/Width 64/Height 32/ColorSpace/DeviceGray\
          /BitsPerComponent 8/Filter/DCTDecode/Length {}>>stream\n",
         jpeg.len()
     )
@@ -225,9 +229,11 @@ pub(crate) fn sample_scan(pages: usize, side: u32) -> Vec<u8> {
     ];
     for _ in 0..pages {
         objects.push(
-            b"<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]/Contents 4 0 R\
-              /Resources<</XObject<</Im0 3 0 R>>>>>>"
-                .to_vec(),
+            format!(
+                "<</Type/Page/Parent 2 0 R/Rotate {rotate}/MediaBox[0 0 595 842]/Contents 4 0 R\
+                 /Resources<</XObject<</Im0 3 0 R>>>>>>"
+            )
+            .into_bytes(),
         );
     }
     assemble(objects)

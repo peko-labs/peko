@@ -509,7 +509,7 @@ mod tests {
         let tool = ReadTool::new().with_workspace(temp_dir.path());
         fs::write(
             temp_dir.path().join("form.pdf"),
-            crate::common::pdf::sample_scan(2, 64),
+            crate::common::pdf::sample_scan(2, 0),
         )
         .await
         .unwrap();
@@ -527,7 +527,25 @@ mod tests {
         assert_eq!(first["next_offset"], 2);
         assert_eq!(first["media"]["kind"], "image");
         let picture = image::open(first["media"]["path"].as_str().unwrap()).unwrap();
-        assert_eq!((picture.width(), picture.height()), (64, 64));
+        assert_eq!((picture.width(), picture.height()), (64, 32));
+
+        // Stored sideways, it comes the way the page is shown: what was on
+        // the left is at the top.
+        fs::write(
+            temp_dir.path().join("sideways.pdf"),
+            crate::common::pdf::sample_scan(1, 90),
+        )
+        .await
+        .unwrap();
+        let sideways = tool
+            .execute(json!({"file_path": "sideways.pdf"}))
+            .await
+            .unwrap();
+        let picture = image::open(sideways["media"]["path"].as_str().unwrap())
+            .unwrap()
+            .to_luma8();
+        assert_eq!(picture.dimensions(), (32, 64));
+        assert!(picture[(16, 8)].0[0] < 60 && picture[(16, 56)].0[0] > 200);
 
         let last = tool
             .execute(json!({"file_path": "form.pdf", "offset": 2}))
