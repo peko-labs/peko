@@ -79,6 +79,9 @@ All notable changes to Peko.
 - **A used-up ChatGPT plan makes a peko wait, not give up.** When the plan's limit was
   reached, the message was dropped as a failure. It is now kept and answered once the
   plan has room again, as with other providers' limits.
+- **"When did I tell you that?" gets the right day and time.** A peko looking back
+  through a conversation saw UTC times, so in Japan a message from just after
+  midnight was said to be from the evening before.
 - **"Remind me tomorrow at 8pm" comes tomorrow at 8pm.** A peko sometimes counted
   the hours until then itself, got them wrong, and still said "tomorrow".
 - **A removed peko's chat no longer stays on the phone.** A message written there
