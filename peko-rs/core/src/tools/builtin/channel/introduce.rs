@@ -123,45 +123,54 @@ Works only for a turn acting for your owner, and for a person you already have a
             "group" => Meet::Group,
             _ => anyhow::bail!("Introduce: `meet` is `chat` or `group`"),
         };
-        let intro = introductions::prepare(
-            self.port.as_ref(),
-            &PrincipalId(principal.to_string()),
-            &owner,
-            Wanted {
-                with: word("with"),
-                meet,
-                group: word("name"),
-                text: word("text"),
-            },
-        )
-        .await
-        .map_err(|e| anyhow::anyhow!("Introduce: {e:#}"))?;
-        let record = introductions::file(
-            &self.requests,
-            GatedCall {
-                principal_id: principal.to_string(),
-                principal_name: ctx.principal_name.clone(),
-                session_id: ctx.session_id.clone(),
-                agent_id: ctx.agent_id.clone(),
-                workspace: ctx.workspace.clone(),
-                stamp,
-                tool_name: INTRODUCE_TOOL_NAME.into(),
-                params: serde_json::to_value(&intro)?,
-                call_id: ctx.call_id.clone(),
-            },
-        )
-        .map_err(|e| anyhow::anyhow!("Introduce: {e:#}"))?;
-        crate::principal::drafts::announce_note(&record, &introductions::notice(&record, &intro))
-            .await;
-        Ok(json!({
-            "introduction": record.id,
-            "made": false,
-            "waits_for": "your owner, who allows or refuses it",
-            "with": intro.with,
-            "name": intro.name,
-            "expires_at": record.expires_at.to_rfc3339(),
-        }))
+        let wanted = Wanted {
+            with: word("with"),
+            meet,
+            group: word("name"),
+            text: word("text"),
+        };
+        ask_owner(self.port.as_ref(), &self.requests, &owner, wanted, ctx)
+            .await
+            .map_err(|e| anyhow::anyhow!("Introduce: {e:#}"))
     }
+}
+
+/// File `wanted` for `owner` to allow, show it to them, and say what the
+/// peko reads: that nothing is made yet. `requests` is where the peko's
+/// approval requests are kept.
+pub(super) async fn ask_owner(
+    port: &dyn ChannelPort,
+    requests: &Path,
+    owner: &ActorRef,
+    wanted: Wanted<'_>,
+    ctx: &ToolContext,
+) -> anyhow::Result<serde_json::Value> {
+    let principal = ctx.principal_id.clone().unwrap_or_default();
+    let intro =
+        introductions::prepare(port, &PrincipalId(principal.clone()), owner, wanted).await?;
+    let record = introductions::file(
+        requests,
+        GatedCall {
+            principal_id: principal,
+            principal_name: ctx.principal_name.clone(),
+            session_id: ctx.session_id.clone(),
+            agent_id: ctx.agent_id.clone(),
+            workspace: ctx.workspace.clone(),
+            stamp: ctx.acting_for(),
+            tool_name: INTRODUCE_TOOL_NAME.into(),
+            params: serde_json::to_value(&intro)?,
+            call_id: ctx.call_id.clone(),
+        },
+    )?;
+    crate::principal::drafts::announce_note(&record, &introductions::notice(&record, &intro)).await;
+    Ok(json!({
+        "introduction": record.id,
+        "made": false,
+        "waits_for": "your owner, who allows or refuses it",
+        "with": intro.with,
+        "name": intro.name,
+        "expires_at": record.expires_at.to_rfc3339(),
+    }))
 }
 
 #[cfg(test)]

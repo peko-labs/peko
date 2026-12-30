@@ -77,7 +77,7 @@ pub const MAX_PENDING_PER_CONVERSATION: usize = 5;
 /// busy group from filling their queue.
 pub const MAX_PEER_TASKS_PER_GROUP: usize = 3;
 
-fn approvals_dir(principal: &Principal) -> PathBuf {
+pub(crate) fn approvals_dir(principal: &Principal) -> PathBuf {
     // `<local>/sessions` is the sessions dir; approvals sit beside it.
     let sessions = principal.memory.sessions_dir();
     sessions.parent().map_or_else(

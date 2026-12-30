@@ -532,7 +532,7 @@ A principal manages its groups (ADR-082, ADR-092) and the role it runs in each c
 
 | Action | Parameters | Effect |
 |---|---|---|
-| `create` | `name`; optional `slug`, `members` | Creates a group (`group:<slug>`, else `chan_*`) with the caller as creator and first member, provisions its group session and binding (`wake: mention`), adds the owner when the run acts for them (a group made for the owner has them in it), and invites each member as `invite` does. Every member is resolved first: when one cannot be, nothing is created. Returns `channel`, the `invited` addresses, and `not_invited` (`{member, reason}`) for any that could not be added. |
+| `create` | `name`; optional `slug`, `members`, `text` | Creates a group (`group:<slug>`, else `chan_*`) with the caller as creator and first member, provisions its group session and binding (`wake: mention`), adds the owner when the run acts for them (a group made for the owner has them in it), and invites each member as `invite` does. Every member is resolved first: when one cannot be, nothing is created. Returns `channel`, the `invited` addresses, and `not_invited` (`{member, reason}`) for any that could not be added. |
 | `invite` | `channel`; `actor` or `members` | The peko that owns a group adds its owner or known contacts, by address, name or `owner`. A name is looked up only once the floor and the owner's rules let the call through, so a refused call saves no contact and asks PekoHub nothing; the ledger's `start` keeps the names as written, and an approval request shows the addresses. A name that several share is refused with the candidates. A shared group records the addition on its signed roster. |
 | `leave` | `channel` | Removes the caller from a group and deletes its binding; the session stays as history. |
 | `wake` | `channel`, `policy` | Sets the caller's policy on a group: `mention` (a post that addresses the caller starts a turn, whoever wrote it: a mention, a reply to one of its posts, or a board item for it; the default), `human` (so does a person's post that addresses no one; the owner's decision), or `off` (ADR-120, ADR-128). |
@@ -545,6 +545,13 @@ A principal manages its groups (ADR-082, ADR-092) and the role it runs in each c
 | `info` | `channel` | The channel's `kind`, `name`, `creator`, `participants`, and `you` (`member`, `wake`, `role`, and — for owner runs — `session`). For a group also `owner`, `board` (items not done, and those done in the last day), once registered `hub_id`, and `you.owner`. |
 | `conversations` | — | Owner runs of a peko of this computer's person only (ADR-155): that person's conversations on this computer (their DMs and groups), each `{channel, kind, name?, with: [{address, name}], you_are_member, sitting_in?: {peko, local_id, on}}`. This is how a peko finds a conversation its owner is in and it is not. |
 | `sit` | `channel`; optional `on` (`others` \| `all` \| `off`), `brief` (at most 4,000 characters) | Owner runs only (ADR-155 D4): the caller sits in on a conversation its owner (this computer's person) is a member of and the caller is not. `off` ends it; `on` left out is `others`, or what it was. `brief` is the owner's words for those turns; left out, the words kept stay. Another peko of the owner's replaces the one sitting in. Returns `{channel, sitting_in, peko, on, brief}`. |
+
+In an owner run, `create` whose `members` are one person and no one else besides
+the owner makes nothing: it files the same request as [`Introduce`](#introduce)
+with `meet: group` (ADR-165 D6), with `text` (else the group's name) as the
+message to that person, and returns `{created: false, introduction, waits_for,
+with, name, expires_at, note}`. `slug` is not used then. The peko must already
+have a direct conversation with that person.
 
 DMs are opened by `ChannelSend` and keep their members and wake policy, and have
 no board: only `info` and `role` accept one. Authority follows the run's stamp (ADR-082 D6,
