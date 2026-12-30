@@ -159,12 +159,11 @@ pub(crate) async fn prepare(
     match wanted.meet {
         Meet::Group => anyhow::ensure!(!group.is_empty(), "a group needs `name`"),
         Meet::Chat => {
-            let info = port.actor_info(owner).await;
-            anyhow::ensure!(
-                info.hub_id.is_some(),
-                "your owner has no PekoHub account here, so there is no address to give"
-            );
-            to_owner = info.address;
+            // Not `address`: here that is `user:local:local`, which reaches
+            // no one from another computer.
+            to_owner = port.actor_info(owner).await.hub_address().context(
+                "your owner has no PekoHub account here, so there is no address to give",
+            )?;
         }
     }
     Ok(Introduction {

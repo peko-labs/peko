@@ -47,7 +47,7 @@ impl Tool for IntroduceTool {
 
     fn description(&self) -> String {
         format!(
-            r#"Put a person who wrote to you in touch with your owner. Your owner sees who it is, what the person would get and your exact words, and allows or refuses it; also when they have just asked you for it.
+            r#"Put a person who wrote to you in touch with your owner. Your owner sees who it is, what the person would get and your exact words, and allows or refuses it; also when they have just asked you for it. The person does not know your owner's address: told to write to your owner, they have no way to until an introduction gives it.
 
 On their yes, Peko does all of it: for `group` it makes the group with your owner and you in it, makes the link and sends it to the person; for `chat` it sends them your owner's address, so they can write to your owner directly. Your `text` goes with it, in your direct conversation with that person.
 
@@ -286,6 +286,36 @@ mod tests {
         record.status = ApprovalStatus::Denied;
         let said = introductions::outcome(&record).unwrap();
         assert!(said.contains("was not made"), "{said}");
+    }
+
+    /// The owner's address as given is the one that works from anywhere,
+    /// not what they are called on this computer.
+    #[tokio::test]
+    async fn the_address_given_is_the_owners_on_pekohub() {
+        let (h, dir, _) = with_lena().await;
+        let here = ActorRef::User("local".into());
+        let kai = h
+            .channels
+            .register_actor(
+                &here,
+                Some("kai"),
+                None,
+                Some("local@did:key:zHere"),
+                None,
+                peko_channel::Registration::Registered,
+            )
+            .await
+            .unwrap();
+        assert_eq!(kai.address, "user:local:local");
+        h.call(
+            "Introduce",
+            json!({"with": LENA, "meet": "chat", "text": "Hello"}),
+        )
+        .await
+        .ok();
+        let waiting = pending_records(&dir).remove(0);
+        let intro = introductions::introduction_of(&waiting).unwrap();
+        assert_eq!(intro.owner, "user:hub:kai");
     }
 
     /// Only the owner's turn, to a person the peko talks with; asking again
