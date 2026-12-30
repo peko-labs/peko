@@ -9,6 +9,8 @@
 //! - **The files are the ones shown.** They are copied into the
 //!   conversation's file store when the draft is made, under their
 //!   digest, and the digest is checked again before they are sent.
+//! - **The people are the ones shown.** A group someone joined since is
+//!   not written to.
 //! - **Sent once.** The post's id is derived from the draft's, so a yes
 //!   given twice, or again after the engine stopped between the post and
 //!   the record of it, finds the message there.
@@ -52,6 +54,10 @@ pub struct Draft {
     pub to: String,
     /// Everyone who would receive it, by name.
     pub recipients: Vec<String>,
+    /// The same people by identity, for a group: who joined since is not
+    /// among them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub members: Vec<String>,
     #[serde(default)]
     pub text: String,
     /// The `msg_id` of the message it replies to.
@@ -113,6 +119,21 @@ pub(crate) struct Wanted<'a> {
     pub files: &'a [String],
 }
 
+/// Everyone in `channel` but the owner, each once.
+async fn others_in(port: &dyn ChannelPort, channel: &ChannelId) -> Result<Vec<ActorInfo>> {
+    let me = port.actor_info(&local_owner()).await.identity_key;
+    let mut others: Vec<ActorInfo> = port
+        .participants(channel)
+        .await?
+        .into_iter()
+        .filter(|member| member.identity_key != me)
+        .collect();
+    // The participants list the routes to a remote member beside it.
+    let mut seen = std::collections::HashSet::new();
+    others.retain(|member| seen.insert(member.identity_key.clone()));
+    Ok(others)
+}
+
 /// Hold `wanted` as a message of the owner's to `channel`: check that the
 /// owner can post it there and copy its files.
 pub(crate) async fn prepare(
@@ -129,16 +150,7 @@ pub(crate) async fn prepare(
         text.chars().count() <= MAX_DRAFT_CHARS,
         "a draft has at most {MAX_DRAFT_CHARS} characters"
     );
-    let me = port.actor_info(&local_owner()).await.identity_key;
-    let mut others: Vec<ActorInfo> = port
-        .participants(channel)
-        .await?
-        .into_iter()
-        .filter(|member| member.identity_key != me)
-        .collect();
-    // The participants list the routes to a remote member beside it.
-    let mut seen = std::collections::HashSet::new();
-    others.retain(|member| seen.insert(member.identity_key.clone()));
+    let others = others_in(port, channel).await?;
     let group = matches!(
         port.conversation_kind(channel).await,
         Ok(peko_channel::ConversationKind::Group)
@@ -195,6 +207,11 @@ pub(crate) async fn prepare(
         conversation: if group { "group" } else { "dm" }.into(),
         to,
         recipients,
+        members: if group {
+            others.into_iter().map(|m| m.identity_key).collect()
+        } else {
+            Vec::new()
+        },
         text: text.to_string(),
         reply_to: wanted.reply_to.map(str::to_string),
         files,
@@ -373,6 +390,19 @@ pub(crate) async fn send(dir: &Path, port: &dyn ChannelPort, id: &str) -> Result
     let channel = port.forwarded(&channel).await;
     let msg_id = post_id(id);
     if line_of_post(port, &channel, &msg_id).await?.is_none() {
+        if draft.conversation == "group" {
+            let joined: Vec<String> = others_in(port, &channel)
+                .await?
+                .iter()
+                .filter(|member| !draft.members.contains(&member.identity_key))
+                .map(shown_name)
+                .collect();
+            anyhow::ensure!(
+                joined.is_empty(),
+                "{} joined since you were shown this, so nothing was sent.",
+                joined.join(", ")
+            );
+        }
         let files_dir = port.files_dir(&channel).await;
         for file in &draft.files {
             let held = files_dir
