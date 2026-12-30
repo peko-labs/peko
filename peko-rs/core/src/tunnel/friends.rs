@@ -140,6 +140,14 @@ static OPEN: tokio::sync::Mutex<Option<(String, Instant, bool)>> =
 /// When PekoHub last said which friendships of an account ended.
 static ENDED: std::sync::Mutex<Option<(String, Instant)>> = std::sync::Mutex::new(None);
 
+/// Whether PekoHub said which friendships of `account` ended within `holds`.
+fn is_fresh(account: &str, holds: Duration) -> bool {
+    ENDED.lock().is_ok_and(|at| {
+        at.as_ref()
+            .is_some_and(|(whose, at)| whose == account && at.elapsed() < holds)
+    })
+}
+
 impl TunnelChannelPort {
     /// [`read`], keeping which friendships ended.
     async fn read_kept(&self, door: &dyn HubDoor, account: &str) -> anyhow::Result<HubFriends> {
@@ -158,12 +166,7 @@ impl TunnelChannelPort {
     pub(crate) async fn is_closed(&self, account: &str, peer: &str, now: bool) -> bool {
         let closed = self.kept_closed(account, peer).await;
         let holds = if closed { CLOSED_KEPT } else { ENDED_KEPT };
-        let fresh = !now
-            && ENDED.lock().is_ok_and(|at| {
-                at.as_ref()
-                    .is_some_and(|(whose, at)| whose == account && at.elapsed() < holds)
-            });
-        if fresh {
+        if !now && is_fresh(account, holds) {
             return closed;
         }
         let Some(door) = hub_call::caller() else {
@@ -184,11 +187,34 @@ impl TunnelChannelPort {
     }
 
     /// [`Self::kept_closed`], for what arrives: PekoHub is asked behind it
-    /// when that is old, so nothing else waits for the answer.
+    /// when that is old, so nothing else waits for the answer. In a closed
+    /// DM it may be the other person's yes, which came just after PekoHub
+    /// was last asked: it is asked once more when that is old too.
     pub(crate) async fn closed_here(self: &Arc<Self>, account: &str, peer: &str) -> bool {
         let (port, whose, who) = (Arc::clone(self), account.to_string(), peer.to_string());
-        tokio::spawn(async move { port.is_closed(&whose, &who, false).await });
+        tokio::spawn(async move {
+            if port.is_closed(&whose, &who, false).await {
+                tokio::time::sleep(CLOSED_KEPT).await;
+                port.is_closed(&whose, &who, false).await;
+            }
+        });
         self.kept_closed(account, peer).await
+    }
+
+    /// The person looks at their DMs: ask PekoHub behind it which are
+    /// closed, when what is kept is old.
+    pub(crate) fn look_at_ended(self: &Arc<Self>, account: &str) {
+        if is_fresh(account, ENDED_KEPT) {
+            return;
+        }
+        let (port, whose) = (Arc::clone(self), account.to_string());
+        tokio::spawn(async move {
+            if let Some(door) = hub_call::caller() {
+                if let Err(e) = port.read_kept(door.as_ref(), &whose).await {
+                    tracing::debug!("which friendships ended: {e:#}");
+                }
+            }
+        });
     }
 
     /// Whether `channel` is this runtime's person's DM with `from`, and

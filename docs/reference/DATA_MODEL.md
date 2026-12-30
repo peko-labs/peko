@@ -3905,7 +3905,7 @@ of their computers, or nobody was left to ask about; PekoHub is told only of tho
 When two people who were friends are not any more, their DM is closed (Hub
 ADR-021 D2, D7). PekoHub names the other person to each of them (`ended` in
 `GET /v1/me/friends`); a runtime keeps the names in `<runtime>/friends_ended.json`
-(`{<account>: ["user:hub:<id>"]}`), read again when it is over a minute old and
+(`{<account>: ["user:hub:<id>"]}`), read again when it is over a minute old and the person looks at their DMs, or
 something is sent or arrives. In a closed DM a post of its person's is refused, one
 of the other person's is left unacknowledged, history goes only to the person's own
 computers, and an invite is kept as a request. `channel_friend_set {friend: true}`

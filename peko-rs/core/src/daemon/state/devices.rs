@@ -670,6 +670,7 @@ impl AppState {
         let mut person_dms: HashMap<String, (bool, bool)> = HashMap::new();
         let mut blocked = Vec::new();
         if let Some(account) = account.as_deref() {
+            self.tunnel_channel_port.look_at_ended(account);
             for dm in self.tunnel_channel_port.person_dm_summaries(account).await {
                 person_dms.insert(dm.channel.as_str().to_string(), (dm.waiting, dm.closed));
             }

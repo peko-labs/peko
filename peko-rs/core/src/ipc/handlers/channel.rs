@@ -1293,9 +1293,11 @@ impl ChannelHandler {
                     Ok(friends(port.answer_contacts(&accounts).await?))
                 }
                 RequestPacket::ChannelPersonDms { .. } => {
+                    let account = account?;
+                    port.look_at_ended(&account);
                     Ok(ResponsePacket::ChannelPersonDmsResult {
                         request_id,
-                        dms: port.person_dm_summaries(&account?).await,
+                        dms: port.person_dm_summaries(&account).await,
                     })
                 }
                 RequestPacket::ChannelPekoDms { .. } => Ok(ResponsePacket::ChannelPekoDmsResult {
