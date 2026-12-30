@@ -225,6 +225,13 @@ All notable changes to Peko.
 - **A photo sent on a weak signal arrives whole.** When a phone repeated a piece of a
   file while the first try was still on its way, the peko kept that piece twice and the
   picture was damaged.
+- **A peko sees a photo or a file you send in a group.** Asked "@mio how much is
+  that each?" with a photo of the receipt, it answered that it saw no photo: only
+  the words reached it. It now gets the file as in a direct chat, also when you
+  send the photo first and ask after, or reply to a message that has one.
+- **Ask a peko for another face and it picks one.** It now knows the 35 built-in
+  faces by name ("be the hedgehog"), and that a photo of yours is set on its
+  computer. It used to send you to a setting the phone app does not have.
 
 ## [0.22.1] - 2026-12-28
 
