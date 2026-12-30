@@ -1240,6 +1240,26 @@ mod tests {
         assert!(said(&one.or(two).unwrap()).contains("is public on PekoHub"));
     }
 
+    /// Hub ADR-022: the owner added photos to a private post; a peko asks to
+    /// show it to everyone, and the request says they go along.
+    #[tokio::test]
+    async fn the_owner_hears_of_the_photos_a_post_would_show() {
+        let hub = Arc::new(Hub::default());
+        let (h, dir) = publisher(&hub).await;
+        let new = json!({"title": "Garden", "body": "In May", "visibility": "private"});
+        send(&h, "POST", "/v1/posts", new).await;
+        for (count, shown) in [(0, false), (3, true)] {
+            hub.write("p_1", &json!({"photoCount": count}));
+            let public = json!({"visibility": "public"});
+            send(&h, "PATCH", "/v1/posts/p_1", public).await;
+            let waiting = pending_records(&dir);
+            assert_eq!(waiting.len(), 1);
+            let summary = request_summary(&waiting[0]);
+            assert_eq!(summary.contains("photos: 3"), shown, "{summary}");
+            assert_eq!(summary.contains("photos"), shown, "{summary}");
+        }
+    }
+
     /// Hub ADR-021 D4: a post for friends waits as a public one does, and so
     /// does each step that shows friends or everyone something new.
     #[tokio::test]

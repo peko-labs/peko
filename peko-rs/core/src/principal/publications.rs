@@ -244,6 +244,11 @@ pub(crate) fn of_post(
     for name in ["topics", "peko", "site", "seed"] {
         add(name, now(name));
     }
+    // Its photos are on PekoHub, not in the request: the owner hears how many
+    // there are, and sees them on the post.
+    if post["photoCount"].as_u64().is_some_and(|n| n > 0) {
+        add("photos", &post["photoCount"]);
+    }
     // A field this version does not know is shown rather than left out.
     for (name, value) in edit.into_iter().flatten() {
         if ![

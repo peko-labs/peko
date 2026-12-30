@@ -19,6 +19,7 @@ const FIELDS = [
   "topics",
   "peko",
   "site",
+  "photos",
   "seed",
 ] as const;
 type Field = (typeof FIELDS)[number];
