@@ -75,6 +75,10 @@ pub trait TunnelHost: Send + Sync {
     /// `community`. The engine claims it now instead of at its next check.
     async fn community_work(&self, _community: uuid::Uuid, _peko: uuid::Uuid) {}
 
+    /// A person on PekoHub wrote to a peko here. The engine learns their
+    /// name in the background when it has none.
+    fn person_wrote(&self, _person: &peko_subject::ActorRef) {}
+
     /// Human-readable runtime display name for announce payloads.
     fn runtime_display_name(&self) -> String;
 

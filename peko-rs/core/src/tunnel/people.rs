@@ -305,6 +305,21 @@ pub async fn set_person_name(
     Ok(person_in(&store).await)
 }
 
+/// Learn what `person` is called when they wrote to a peko here and have no
+/// name on this computer yet: they went by their bare address until the
+/// hourly refresh. Someone whose name is known is not asked about.
+pub async fn learn_name(
+    resolver: &PathResolver,
+    vault: Arc<Vault>,
+    person: &peko_subject::ActorRef,
+) -> Result<bool> {
+    let info = actor_store(resolver).actor_info(person).await;
+    if info.kind != "user" || info.hub_id.is_none() || info.name.is_some() {
+        return Ok(false);
+    }
+    Ok(refresh_people_names(resolver, vault).await? > 0)
+}
+
 /// Bring the names and handles of the people this runtime knows, its own
 /// person among them, up to what PekoHub says now. Only a signed-in
 /// runtime asks. Returns how many people changed.
@@ -518,6 +533,51 @@ mod tests {
             }
         });
         (origin, requests)
+    }
+
+    /// Someone who just wrote and has no name here is looked up at once,
+    /// and not again.
+    #[tokio::test]
+    async fn a_stranger_who_wrote_gets_their_name() {
+        let home = tempfile::tempdir().unwrap();
+        let resolver = PathResolver::with_dirs(
+            home.path().to_path_buf(),
+            home.path().join("data"),
+            home.path().join("cache"),
+        );
+        let vault = Arc::new(Vault::for_test(home.path(), "test-passphrase"));
+        let me = "0b6c7a4e-0000-4000-8000-000000000001";
+        let lena = "0b6c7a4e-0000-4000-8000-000000000002";
+        let store = actor_store(&resolver);
+        store.ensure_local_user("did:key:zRuntime").await.unwrap();
+        store.link_local_user("did:key:zRuntime", me).await.unwrap();
+        let person: peko_subject::ActorRef = format!("user:hub:{lena}").parse().unwrap();
+        store
+            .ensure_dm(
+                &peko_subject::PrincipalId("prin_kit".into()),
+                &person,
+                "/lena",
+            )
+            .await
+            .unwrap();
+        assert_eq!(store.actor_info(&person).await.name, None);
+
+        let names = r#"{"people":[
+            {"id":"0b6c7a4e-0000-4000-8000-000000000002","handle":"lena","displayName":"Lena"}]}"#;
+        // One answer only: asking a second time would fail.
+        let (origin, _requests) = fake_hub(vec![names]).await;
+        crate::tunnel::PekoHubCredential {
+            url: crate::tunnel::registration::tunnel_url(&origin),
+            runtime_id: "did:key:zRuntime".into(),
+            tls: None,
+        }
+        .save_to_file(&resolver.pekohub_config())
+        .unwrap();
+
+        assert!(learn_name(&resolver, vault.clone(), &person).await.unwrap());
+        let known = store.actor_info(&person).await;
+        assert_eq!(known.name.as_deref(), Some("Lena"));
+        assert!(!learn_name(&resolver, vault, &person).await.unwrap());
     }
 
     /// Signed in, the name goes to PekoHub first, signed by this runtime;
