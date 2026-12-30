@@ -657,6 +657,20 @@ Returns `{channel, kind, participants, wake, events, has_more, next_cursor}` (`h
             self.port.annotations(&channel_id).await.unwrap_or_default()
         };
 
+        // Times are shown on the clock the turn is told of.
+        let zone = crate::principal::owner_place::time_zone(&ctx.acting_for());
+        let on_their_clock = |map: &mut serde_json::Map<String, serde_json::Value>| {
+            for field in ["at", "edited_at"] {
+                if let Some(at) = map
+                    .get(field)
+                    .and_then(serde_json::Value::as_str)
+                    .and_then(|at| crate::principal::owner_place::on_their_clock(at, zone))
+                {
+                    map.insert(field.into(), serde_json::Value::String(at));
+                }
+            }
+        };
+
         // Serialize each event with its line-number id merged in, so
         // the caller can thread replies (`parent`) and page cursors.
         let events = events
@@ -684,9 +698,16 @@ Returns `{channel, kind, participants, wake, events, has_more, next_cursor}` (`h
                         }
                         let noted = annotations.on(msg_id);
                         if !noted.is_empty() {
-                            map.insert("annotations".into(), serde_json::to_value(noted)?);
+                            let mut noted = serde_json::to_value(noted)?;
+                            for note in noted.as_array_mut().into_iter().flatten() {
+                                if let Some(note) = note.as_object_mut() {
+                                    on_their_clock(note);
+                                }
+                            }
+                            map.insert("annotations".into(), noted);
                         }
                     }
+                    on_their_clock(map);
                 }
                 Ok(v)
             })
@@ -1429,6 +1450,14 @@ mod tests {
             let event = page["events"].as_array().unwrap().last().unwrap();
             assert_eq!(event["id"], line.as_str());
             assert!(event["edited_at"].is_string(), "{page}");
+            for field in ["at", "edited_at"] {
+                let shown = event[field].as_str().unwrap();
+                assert_eq!(
+                    crate::principal::owner_place::on_their_clock(shown, None).as_deref(),
+                    Some(shown),
+                    "on this computer's clock, to the second"
+                );
+            }
         }
         let page = fx.read(json!({ "query": "looking" })).await;
         assert!(texts(&page).is_empty(), "{page}");
