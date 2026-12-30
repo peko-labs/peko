@@ -5,6 +5,12 @@ describes the compiled Tool implementations; the emitted descriptions and
 JSON Schemas in source are the executable contract. MCP and workspace tools
 have their own names and schemas and are outside this inventory.
 
+A delegated run (an `Agent` spawn that is not a conversation turn) has every
+tool in its catalog too, but starts with the less used ones in short form: the name
+and the first sentence of the description. Its first call to one runs nothing and
+says so; the full definition is there from the next request on. Which tools start
+in full is in [short_tools.rs](../../peko-rs/engine/src/short_tools.rs).
+
 Every registered tool appears in the native wire catalog (ADR-066), except the
 ones the ADR-078 trust floor refuses the run (`Plan`, `Bash`, `Secret`, `Changes`, `Browser`, `Computer`, `Machines`, `Hub` and `Page` below owner)
 and, for an untrusted run, the ones the owner's `ACCESS.toml` does not list

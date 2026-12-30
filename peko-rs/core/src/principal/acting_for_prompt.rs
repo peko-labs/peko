@@ -1,8 +1,8 @@
 //! The `<acting-for>` block (ADR-078 D1): every agent states to itself,
 //! in its own context, whom it is acting for — the runtime's stamp, the
 //! rules of `POLICY.md` that apply to that actor, and (for the owner) the
-//! proposals waiting for review. It rides the `identity` tail section,
-//! ahead of the principal's own identity.
+//! proposals waiting for review. It is a tail section of its own, ahead
+//! of the principal's identity.
 
 use async_trait::async_trait;
 use peko_engine::prompt::memory::KB_SCOPE_UNRESTRICTED;
@@ -22,7 +22,7 @@ pub struct ActingForPromptHandler;
 #[async_trait]
 impl crate::tools::prompt_sections::PromptSectionProvider for ActingForPromptHandler {
     fn section(&self) -> &'static str {
-        "identity"
+        peko_engine::prompt::renderer::ACTING_FOR_SECTION
     }
 
     fn priority(&self) -> i32 {

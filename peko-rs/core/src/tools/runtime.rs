@@ -1179,7 +1179,11 @@ mod tests {
         let unbound = tooling.render_prompt_sections(&unbound).await;
         assert_eq!(unbound.get("mcp_context"), None);
 
-        let renderer = PromptRenderer::new(CatalogBoundTooling::new(tooling.clone(), snapshot));
+        let renderer = PromptRenderer::new(CatalogBoundTooling::new(
+            tooling.clone(),
+            snapshot,
+            Default::default(),
+        ));
         let ctx = TurnPromptContext {
             principal_id: owner.0.clone(),
             session_id: "session".into(),
