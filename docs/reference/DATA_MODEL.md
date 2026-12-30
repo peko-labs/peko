@@ -1229,6 +1229,22 @@ registered to, while the computer is on their device list; the answer is
   `Agent` `as_owner` call: `summary` is its whole brief, `reason` says where it
   was asked ("in “repo-team” (4 members)"), and `always` is refused. The
   tunnel's `PekoApproval` carries the same optional `kind` (ADR-099 D1).
+  `kind: "draft"` (ADR-165) is a message a peko wrote for the owner to send
+  (`Draft`, id `apr_msg<12 hex>`): its call's `params` are `{channel,
+  conversation: dm|group, to, recipients, text, reply_to?, files?,
+  sent_instead?}`, which the row carries as `draft`, each file's `path` being
+  its copy in the conversation's file store. Approving posts it as the owner,
+  once: the post's `msg_id` is derived from the request's id. `always` is
+  refused, and so is approving it with an HTTP API key. `approval_decide` with
+  `approve: false` and `sent_text` closes one the owner edited and sent
+  themself. `channel_drafts {channel_id}` → `channel_drafts_result {drafts:
+  [{peko, request}]}` lists those of one conversation (local callers only).
+  `kind: "introduction"` (ADR-165 D6) introduces someone who wrote to the peko
+  to its owner (`Introduce`, id `apr_intro<12 hex>`): its `params` are `{with,
+  name, channel, meet: chat|group, group, owner, text}`, which the row carries
+  as `introduction`, and once carried out `came` (`"sent"` or `{failed}`). It
+  is marked approved before anything is made or sent, so it is done at most
+  once; `always` is refused.
 - `Permission::Trusted` (`"trusted"`) is retired (ADR-113 D1). It still
   parses in an old `peko.toml`, confers nothing, and is refused when
   granted. At boot each named actor's grant becomes a `[contact."<address>"]`

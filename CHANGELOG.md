@@ -6,12 +6,36 @@ All notable changes to Peko.
 
 ### Added
 
+- **A peko sees whose peko it is writing to.** Looking up another peko, or
+  sending it a message, now says whether it works for the same owner or for
+  someone else, and for whom.
+- **Your peko can introduce someone to you.** When a person who wrote to your
+  peko suits you, it asks: you see who they are, what they would get and what it
+  will write to them. On your yes, Peko makes a group with the three of you and
+  sends them the link, or gives them your address for a direct chat. Before, a
+  peko could not bring you together, and sometimes said that it had.
 - **Your peko can edit a message it sent.** It can write "looking into it" and
   later change that message to what it found, in your chat or in a group; when
   background work ends, it is shown its last message there so it can. The
   message shows the new text and is marked "Edited"; an edit sends no
   notification. The phone app shows this from its next version; until then, and
   on computers with an older Peko, the new text may arrive as one more line.
+- **Your peko can write a message for you to send.** Ask it to tell Bob something
+  or to send a friend a picture, and it drafts the message in that chat, files
+  included. You see all of it and who would get it, and you send or dismiss it:
+  nothing goes out in your name without that. It finds the people you chat with
+  by name, also those it has never talked with itself. A peko that sits in on a
+  chat can suggest an answer there the same way.
+- **"What did I miss?" covers everything you haven't read.** Your peko is told
+  how many messages in a chat are new to you and where they start, so it no
+  longer stops at the last page of a long group.
+- **Your phone can show what your pekos keep beside a chat**: their notes on
+  messages, and which peko sits in, which it can also switch on or off. You can
+  ask your peko about a chat or a message from there too. This needs a version of
+  the phone app that has these controls.
+- **Ask your peko about a photo or a file in one of your chats.** Point it at the
+  message in Peko Chat and it can open what the message carries. Before, it only
+  saw the words. Files in your chats with people stay closed to it otherwise.
 - **Your peko can search the web.** The new `WebSearch` tool answers a question
   with the pages it rests on, using the search that comes with your peko's own
   model: Claude, or OpenAI's Responses API with a key or a ChatGPT plan. There is
@@ -64,6 +88,10 @@ All notable changes to Peko.
 - **Someone new has a name at once.** A person who wrote to your peko for the
   first time could appear as `user:hub:…`, to you and to the peko, for up to an
   hour. Peko now asks PekoHub for their name as soon as they write.
+- **What a peko promised to come back to still comes after a long task.** When
+  one task kept a chat busy for about half an hour, the peko could stop looking
+  for due follow-ups, and for messages other pekos had left it, for good. It
+  goes on looking now, and a peko this happened to starts again by itself.
 - **A peko sitting in on a chat handles each message once.** After the model was
   away for a while, or the engine restarted in the middle of a turn, it went
   through the same message a second time. It also stops sitting in once it joins
@@ -229,6 +257,13 @@ All notable changes to Peko.
 - **A photo sent on a weak signal arrives whole.** When a phone repeated a piece of a
   file while the first try was still on its way, the peko kept that piece twice and the
   picture was damaged.
+- **A peko sees a photo or a file you send in a group.** Asked "@mio how much is
+  that each?" with a photo of the receipt, it answered that it saw no photo: only
+  the words reached it. It now gets the file as in a direct chat, also when you
+  send the photo first and ask after, or reply to a message that has one.
+- **Ask a peko for another face and it picks one.** It now knows the 35 built-in
+  faces by name ("be the hedgehog"), and that a photo of yours is set on its
+  computer. It used to send you to a setting the phone app does not have.
 
 ## [0.22.1] - 2026-12-28
 

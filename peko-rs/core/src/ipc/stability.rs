@@ -29,7 +29,8 @@
 //! ADR-155's own requests (`channel_annotations`, `channel_annotate`,
 //! `channel_sit_in`, `channel_sit_in_set`) are `Internal` while that ADR
 //! is proposed: annotations do not follow the owner to their other
-//! computers yet, and that may change their shape.
+//! computers yet, and that may change their shape. So is ADR-165's
+//! `channel_drafts`.
 
 /// What a wire type promises about change.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -87,6 +88,7 @@ pub const REQUESTS: &[(&str, Stability)] = &[
     ("channel_create", Stable),
     ("channel_dm_request_answer", Stable),
     ("channel_dm_requests", Stable),
+    ("channel_drafts", Internal),
     ("channel_events_watch", Stable),
     ("channel_group_join", Stable),
     ("channel_group_link", Stable),
@@ -263,6 +265,7 @@ pub const RESPONSES: &[(&str, Stability)] = &[
     ("channel_board_result", Stable),
     ("channel_created", Stable),
     ("channel_dm_requests_result", Stable),
+    ("channel_drafts_result", Internal),
     ("channel_event_received", Stable),
     ("channel_group_joined", Stable),
     ("channel_group_link_result", Stable),

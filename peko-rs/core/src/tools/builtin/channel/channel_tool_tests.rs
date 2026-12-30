@@ -173,6 +173,59 @@ async fn the_owner_creates_a_group_with_its_owner_and_contacts() {
     assert_eq!(info["you"]["session"], binding.session);
 }
 
+/// A group for the owner and a person the peko talks with is asked for, not
+/// made: an introduction waits for the owner (ADR-165 D6).
+#[tokio::test]
+async fn a_group_with_a_person_waits_for_the_owner() {
+    use crate::principal::policy_gate::{approvals_dir, pending_records, request_kind};
+    let fx = Fixture::new().await;
+    let lena = "user:hub:lena";
+    let dir = approvals_dir(&fx.caller);
+    let group = || {
+        json!({"action": "create", "name": "Lessons", "slug": "lessons",
+            "members": ["owner", lena], "text": "Kai says yes."})
+    };
+
+    // Someone the peko has never talked with cannot be asked for.
+    let err = fx.call(group()).await.unwrap_err().to_string();
+    assert!(err.contains("nothing was created"), "{err}");
+    assert!(pending_records(&dir).is_empty());
+
+    fx.port
+        .ensure_dm(&fx.caller.id, &lena.parse().unwrap(), "/lena")
+        .await
+        .unwrap();
+    // A bare link would not say what it is to.
+    let mut silent = group();
+    silent.as_object_mut().unwrap().remove("text");
+    let err = fx.call(silent).await.unwrap_err().to_string();
+    assert!(err.contains("`text` is missing"), "{err}");
+    assert!(pending_records(&dir).is_empty());
+
+    let before = fx.port.list_for_principal(&fx.caller.id).await.unwrap();
+    let asked = fx.call(group()).await.unwrap();
+    assert_eq!(asked["created"], false);
+    assert!(asked.get("channel").is_none(), "{asked}");
+    let after = fx.port.list_for_principal(&fx.caller.id).await.unwrap();
+    assert_eq!(before.len(), after.len(), "no group was made");
+
+    let waiting = pending_records(&dir);
+    assert_eq!(waiting.len(), 1);
+    assert_eq!(request_kind(&waiting[0]).as_deref(), Some("introduction"));
+    let params = &waiting[0].call.params;
+    assert_eq!(params["with"], lena);
+    assert_eq!(params["group"], "Lessons");
+    assert_eq!(params["text"], "Kai says yes.");
+
+    // In someone else's turn nothing is asked for.
+    let dm = after.last().unwrap();
+    fx.tool
+        .execute_with_context(group(), &fx.guest_ctx(dm, Trust::Untrusted))
+        .await
+        .unwrap_err();
+    assert_eq!(pending_records(&dir).len(), 1);
+}
+
 #[tokio::test]
 async fn invitees_are_the_owner_and_learned_principals_only() {
     let fx = Fixture::new().await;

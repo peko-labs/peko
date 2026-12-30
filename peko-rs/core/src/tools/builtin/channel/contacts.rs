@@ -1,5 +1,6 @@
 //! Explicit, scoped actor discovery and name resolution.
 use crate::extensions::framework::core::ExtensionServices;
+use crate::principal::owner_conversations::{self, OwnerConversation};
 use crate::tunnel::CrossRuntimeA2aCtx;
 use async_trait::async_trait;
 use peko_channel::{ActorInfo, ChannelPort};
@@ -8,6 +9,24 @@ use peko_tools_core::{ActingFor, Tool, ToolContext};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::sync::{Arc, Weak};
+
+/// What the owner's own conversations are to the peko that lists them.
+const OWNERS_NOTE: &str = "owner_conversations: your owner's, which you are not a member of. \
+                           `Draft` writes a message there for them to send.";
+
+fn owners_row(conversation: &OwnerConversation) -> Value {
+    let with: Vec<Value> = conversation
+        .with
+        .iter()
+        .map(|p| json!({ "address": p.address, "name": owner_conversations::shown_name(p) }))
+        .collect();
+    let mut row =
+        json!({ "channel": conversation.channel, "kind": conversation.kind, "with": with });
+    if let Some(name) = &conversation.name {
+        row["name"] = json!(name);
+    }
+    row
+}
 
 pub struct ContactsTool {
     port: Arc<dyn ChannelPort>,
@@ -125,6 +144,71 @@ impl ContactsTool {
         Ok((actors, channels))
     }
 
+    /// The owner's conversations with others that this peko is not in,
+    /// for a run acting for an owner who is this computer's person.
+    async fn owners_own(
+        &self,
+        id: &PrincipalId,
+        stamp: &ActingFor,
+    ) -> anyhow::Result<Vec<OwnerConversation>> {
+        if !stamp.is_owner()
+            || !owner_conversations::belongs_to_local_owner(self.port.as_ref(), &id.0)
+        {
+            return Ok(Vec::new());
+        }
+        let mut all = owner_conversations::conversations(self.port.as_ref(), id).await?;
+        all.retain(|c| !c.member && !c.with.is_empty());
+        Ok(all)
+    }
+
+    /// `resolved` with the owner's own conversations its actor is in: how
+    /// a peko that has none with a person still reaches them, through its
+    /// owner.
+    async fn with_owners_own(
+        &self,
+        id: &PrincipalId,
+        stamp: &ActingFor,
+        mut resolved: Value,
+    ) -> anyhow::Result<Value> {
+        let address = resolved["actor"]["address"].clone();
+        let shared: Vec<Value> = self
+            .owners_own(id, stamp)
+            .await?
+            .iter()
+            .filter(|c| c.with.iter().any(|p| address == json!(p.address)))
+            .map(owners_row)
+            .collect();
+        if !shared.is_empty() {
+            resolved["owner_conversations"] = json!(shared);
+            resolved["note"] = json!(OWNERS_NOTE);
+        }
+        Ok(resolved)
+    }
+
+    /// The owner's groups called `name`, or with it in their names, when
+    /// no one is: "Ogawayama trip" names a conversation, not a person.
+    async fn owners_group(
+        &self,
+        id: &PrincipalId,
+        stamp: &ActingFor,
+        name: &str,
+    ) -> anyhow::Result<Option<Value>> {
+        let wanted = name.trim().trim_start_matches('@').to_lowercase();
+        let groups: Vec<Value> = self
+            .owners_own(id, stamp)
+            .await?
+            .iter()
+            .filter(|c| {
+                c.name
+                    .as_ref()
+                    .is_some_and(|n| !wanted.is_empty() && n.to_lowercase().contains(&wanted))
+            })
+            .map(owners_row)
+            .collect();
+        Ok((!groups.is_empty())
+            .then(|| json!({ "owner_conversations": groups, "note": OWNERS_NOTE })))
+    }
+
     /// Learn `actor` into the principal's contact book.
     async fn remember(
         &self,
@@ -174,6 +258,14 @@ impl ContactsTool {
                     reference == format!("{}:hub:{hub}", actor["kind"].as_str().unwrap_or(""))
                 })
         }) {
+            return Ok(json!({ "actor": actor }));
+        }
+        let owners = self.owners_own(id, stamp).await?;
+        if let Some(actor) = owners
+            .into_iter()
+            .flat_map(|c| c.with)
+            .find(|actor| actor.address == reference)
+        {
             return Ok(json!({ "actor": actor }));
         }
         anyhow::ensure!(
@@ -286,7 +378,7 @@ impl ContactsTool {
             .await?;
         self.remember(id, &actor, Some(&result.agent_did)).await?;
         Ok(
-            json!({"actor":actor,"runtime_id":result.runtime_id,"local":result.runtime_id==context.caller_runtime_id}),
+            json!({"actor":actor,"owner":whose(self.port.as_ref(), &id.0, Some(&result.owner_principal), result.owner_handle.as_deref()).await,"runtime_id":result.runtime_id,"local":result.runtime_id==context.caller_runtime_id}),
         )
     }
 
@@ -322,12 +414,20 @@ impl ContactsTool {
             "Contacts resolve needs a name or an address"
         );
         let named = |actor: &Value| is_named(actor, name);
-        let mut found: Vec<Value> = self
-            .visible(id, stamp)
+        let mut known: Vec<Value> = self.visible(id, stamp).await?.into_iter().collect();
+        // People the owner talks with and this peko does not.
+        for actor in self
+            .owners_own(id, stamp)
             .await?
             .into_iter()
-            .filter(named)
-            .collect();
+            .flat_map(|c| c.with)
+        {
+            let value = json!(actor);
+            if !known.iter().any(|k| k["address"] == value["address"]) {
+                known.push(value);
+            }
+        }
+        let mut found: Vec<Value> = known.iter().filter(|a| named(a)).cloned().collect();
         if found.is_empty() && stamp.is_owner() {
             if let Some(context) = self.context() {
                 for principal in context.principal_manager.list_all().await {
@@ -342,6 +442,13 @@ impl ContactsTool {
                     }
                 }
             }
+        }
+        if found.is_empty() {
+            // "Jun" for "Jun Aoki". The answer shows the whole name.
+            found = known
+                .into_iter()
+                .filter(|a| is_partly_named(a, name))
+                .collect();
         }
         match found.len() {
             1 => Ok(json!({ "actor": found.remove(0) })),
@@ -433,6 +540,31 @@ impl ContactsTool {
     }
 }
 
+/// Whose peko another one is, as `me` is told: `your owner`, the owner's
+/// PekoHub handle, or `someone else`. `None` when its owner is not known.
+pub(super) async fn whose(
+    port: &dyn ChannelPort,
+    me: &str,
+    owner: Option<&ActorRef>,
+    handle: Option<&str>,
+) -> Option<String> {
+    let owner = owner.filter(|owner| !matches!(owner, ActorRef::Public))?;
+    // PekoHub names an account by its bare id; this computer's own
+    // directory gives the owner as it is.
+    let account = crate::tunnel::hub_directory::hub_owner(owner);
+    let mine = crate::security::owners::owner_of(me)
+        .and_then(|mine| mine.parse::<ActorRef>().ok())
+        .map(|mine| port.key_of(&mine));
+    if mine.is_some_and(|mine| mine == port.key_of(owner) || mine == port.key_of(&account)) {
+        return Some("your owner".into());
+    }
+    let handle = match handle {
+        Some(handle) => Some(handle.to_string()),
+        None => port.actor_info(&account).await.handle,
+    };
+    Some(handle.map_or_else(|| "someone else".into(), |handle| format!("@{handle}")))
+}
+
 /// Whether `actor` goes by `name`: its name, handle, display name or id.
 pub(super) fn is_named(actor: &Value, name: &str) -> bool {
     // ADR-124: a person by their PekoHub handle (@maya). ADR-142 D7: a
@@ -443,6 +575,19 @@ pub(super) fn is_named(actor: &Value, name: &str) -> bool {
             .is_some_and(|n| n.eq_ignore_ascii_case(name))
     }) || actor["hub_id"].as_str() == Some(name)
         || actor["local_id"].as_str() == Some(name)
+}
+
+/// Whether `name` is a part of the name a person or a peko shows: one of
+/// its words, or, in a script written without spaces, any piece of it.
+fn is_partly_named(actor: &Value, name: &str) -> bool {
+    let wanted = name.to_lowercase();
+    ["name", "display_name"].iter().any(|field| {
+        actor[*field].as_str().is_some_and(|shown| {
+            let shown = shown.to_lowercase();
+            shown.split_whitespace().any(|word| word == wanted)
+                || (!wanted.is_ascii() && shown.contains(&wanted))
+        })
+    })
 }
 
 /// The actors a name could mean, for the error that refuses it.
@@ -473,8 +618,12 @@ impl Tool for ContactsTool {
         "Who you know and where you talk. `list`: yourself, the members of your conversations and \
          pekos you learned, with their addresses, and your channels (`channel` id, kind, name of a \
          group, participants, your wake policy). A run not acting for your owner sees only its own \
-         conversation. `resolve`: one of them by address, name or handle, or a peko elsewhere by \
-         its owner's PekoHub handle or its Hub ID, which adds it to your contacts. When several \
+         conversation. `resolve`: one of them by address, name or handle, or someone your owner \
+         talks with (`owner_conversations`: where; you may not be in it, and `Draft` writes a \
+         message there for your owner to send), or a group of your owner's by its name, or a peko \
+         elsewhere by \
+         its owner's PekoHub handle or its Hub ID, which adds it to your contacts; `owner` says \
+         whose peko it is. When several \
          share a name the call fails and lists them. Use the `address` in ChannelSend `to`. \
          `reachable: false`: this computer cannot route to them."
             .into()
@@ -501,14 +650,51 @@ impl Tool for ContactsTool {
         match params.get("action").and_then(Value::as_str) {
             Some("list") => {
                 let (actors, channels) = self.discover(&id, &stamp).await?;
-                Ok(json!({"actors":actors.into_values().collect::<Vec<_>>(),"channels":channels}))
+                let mut listed =
+                    json!({"actors":actors.into_values().collect::<Vec<_>>(),"channels":channels});
+                let owners = self.owners_own(&id, &stamp).await?;
+                if !owners.is_empty() {
+                    let groups: Vec<Value> = owners
+                        .iter()
+                        .filter(|c| c.name.is_some())
+                        .map(|c| json!({"channel": c.channel, "name": c.name}))
+                        .collect();
+                    listed["note"] = json!(format!(
+                        "Conversations your owner has with others that you are not in: {}. \
+                         `owner_groups` are the groups among them; `resolve` finds the people in \
+                         all of them. `ChannelRead` reads any of them by its `channel`.",
+                        owners.len()
+                    ));
+                    listed["owner_groups"] = json!(groups);
+                }
+                Ok(listed)
             }
             Some("resolve") => {
                 let reference = params
                     .get("reference")
                     .and_then(Value::as_str)
                     .ok_or_else(|| anyhow::anyhow!("Contacts resolve requires reference"))?;
-                self.resolve_reference(&id, &stamp, reference).await
+                let mut found = match self.resolve_reference(&id, &stamp, reference).await {
+                    Ok(resolved) => self.with_owners_own(&id, &stamp, resolved).await?,
+                    Err(refused) => self
+                        .owners_group(&id, &stamp, reference)
+                        .await?
+                        .ok_or(refused)?,
+                };
+                if found["owner"].is_null() && found["actor"]["kind"] == json!("principal") {
+                    let actor = &found["actor"];
+                    let owner = actor["local_id"]
+                        .as_str()
+                        .and_then(crate::security::owners::owner_of)
+                        .or_else(|| {
+                            let hub_id = actor["hub_id"].as_str()?;
+                            crate::security::owners::owner_of_remote(hub_id)
+                        })
+                        .and_then(|owner| owner.parse::<ActorRef>().ok());
+                    let owner = whose(self.port.as_ref(), &id.0, owner.as_ref(), None).await;
+                    found["owner"] = json!(owner);
+                }
+                Ok(found)
             }
             _ => anyhow::bail!("Contacts action must be list or resolve"),
         }

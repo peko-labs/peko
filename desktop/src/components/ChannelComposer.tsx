@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, useRef, type KeyboardEvent, type RefObjec
 import { Paperclip } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useChannelPost } from "../hooks/useChannelPost";
+import type { ChannelDraft } from "../lib/api";
 import { useChannelInfo } from "../hooks/useChannels";
 import { insertMention, mentionCandidates, mentionQuery, mentionsAny } from "../lib/mentions";
 import { mentionablePekos, mentionablePeople } from "../lib/channelPeople";
@@ -58,6 +59,8 @@ export default function ChannelComposer({
   onReplyDone,
   onSent,
   typeArea,
+  editing = null,
+  onEdited,
 }: {
   /** The message you reply to (runtime ADR-126 D6), if any. */
   replying?: { msgId: string; author: string; text: string } | null;
@@ -65,6 +68,10 @@ export default function ChannelComposer({
   onReplyDone?: () => void;
   /** A post went out. */
   onSent?: () => void;
+  /** A message a peko wrote for you (runtime ADR-165), to change and send here. */
+  editing?: ChannelDraft | null;
+  /** You sent this text in its place, or (`null`) emptied the box. */
+  onEdited?: (sent: string | null) => void;
   /** Where typing goes to the composer too (the post list). */
   typeArea?: RefObject<HTMLElement | null>;
   channelId: string;
@@ -108,6 +115,17 @@ export default function ChannelComposer({
   function addFiles(paths: string[]) {
     setFiles((prev) => [...prev, ...paths.filter((p) => !prev.includes(p))].slice(0, MAX_ATTACHMENTS));
   }
+  // What a peko wrote goes under what you had begun to write.
+  useEffect(() => {
+    const wrote = editing?.request.draft;
+    if (!wrote) return;
+    const begun = draft.trimEnd();
+    setDraft(begun && begun !== wrote.text ? `${begun}\n${wrote.text}` : wrote.text);
+    addFiles(wrote.files.map((f) => f.path).filter(Boolean));
+    textareaRef.current?.focus();
+    // Once per draft picked, not as you type.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editing]);
   const dragging = useFileDrop(canAttach, addFiles);
   async function attach(pick: () => Promise<string[]>) {
     setAttachError(null);
@@ -192,6 +210,7 @@ export default function ChannelComposer({
         replyTo: replying?.msgId ?? null,
         attachments: files,
       });
+      if (editing) onEdited?.(trimmed);
       // Clear the draft it came from, even if you moved on meanwhile.
       if (draftKeyRef.current === sentFrom) {
         setDraft("");
@@ -291,6 +310,7 @@ export default function ChannelComposer({
         value={draft}
         onChange={(value) => {
           setDraft(value);
+          if (!value && editing) onEdited?.(null);
           setHighlight(0);
           typing?.edit(value);
         }}

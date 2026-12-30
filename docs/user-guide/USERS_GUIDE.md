@@ -621,7 +621,9 @@ scheduling (`Cron`), background work (`Async`), models (`ModelList`,
 `ModelCall`), workflows, MCP and its tool ledger (`ToolLog`). Working for you,
 it can also use your computer's screen (`Computer`) and your other computers
 (`Machines`), publish pages (`Page`), act for you on PekoHub (`Hub`), change
-who may do what (`Access`) and leave you notes on messages (`Annotate`). See
+who may do what (`Access`), leave you notes on messages (`Annotate`) and write
+messages for you to send as yourself (`Draft`; nothing goes out until you do).
+See
 [Built-in tools](../reference/BUILTIN_TOOLS.md) for each tool's
 contract.
 

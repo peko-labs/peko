@@ -23,6 +23,8 @@ import type {
   AccessRule,
   Answers,
   ApprovalRequest,
+  Introduction,
+  DraftedMessage,
   SecretRequest,
   SharedBrowser,
   TurnChanges,
@@ -860,6 +862,55 @@ interface WireApproval {
   expires_at: string;
   kind?: string | null;
   group?: string | null;
+  introduction?: Introduction | null;
+  draft?: {
+    channel: string;
+    conversation: "dm" | "group";
+    to: string;
+    recipients: string[];
+    text?: string;
+    reply_to?: string | null;
+    files?: DraftedMessage["files"];
+  } | null;
+}
+
+function approvalOf(a: WireApproval): ApprovalRequest {
+  return {
+    id: a.id,
+    actor: a.actor,
+    actorName: a.actor_name ?? null,
+    trust: a.trust,
+    summary: a.summary,
+    reason: a.reason,
+    createdAt: a.created_at,
+    expiresAt: a.expires_at,
+    kind: a.kind ?? null,
+    group: a.group ?? null,
+    introduction: a.introduction ?? null,
+    draft: a.draft
+      ? {
+          channel: a.draft.channel,
+          conversation: a.draft.conversation,
+          to: a.draft.to,
+          recipients: a.draft.recipients,
+          text: a.draft.text ?? "",
+          replyTo: a.draft.reply_to ?? null,
+          files: a.draft.files ?? [],
+        }
+      : null,
+  };
+}
+
+/** A drafted message waiting in a conversation, and the peko that wrote it. */
+export interface ChannelDraft {
+  peko: string;
+  request: ApprovalRequest;
+}
+
+/** What your pekos on this computer wrote for you to send in a conversation, oldest first. */
+export async function channelDrafts(channelId: string): Promise<ChannelDraft[]> {
+  const rows = await invoke<{ peko: string; request: WireApproval }[]>("channel_drafts", { channelId });
+  return rows.map((row) => ({ peko: row.peko, request: approvalOf(row.request) }));
 }
 
 /**
@@ -874,18 +925,7 @@ export async function principalApprovals(
     name,
     runtimeId: runtimeId === "local" ? null : runtimeId,
   });
-  return wire.map((a) => ({
-    id: a.id,
-    actor: a.actor,
-    actorName: a.actor_name ?? null,
-    trust: a.trust,
-    summary: a.summary,
-    reason: a.reason,
-    createdAt: a.created_at,
-    expiresAt: a.expires_at,
-    kind: a.kind ?? null,
-    group: a.group ?? null,
-  }));
+  return wire.map(approvalOf);
 }
 
 /** Approve (`always`: and remember it) or deny; resolves to what happened. */
@@ -894,6 +934,8 @@ export async function principalDecideApproval(params: {
   id: string;
   approve: boolean;
   always?: boolean;
+  /** With a no to a drafted message: what you sent yourself in its place. */
+  sentText?: string;
   /** The peko's runtime; a peko elsewhere is decided on its host. */
   runtimeId?: string;
 }): Promise<string> {
@@ -903,6 +945,7 @@ export async function principalDecideApproval(params: {
     id: params.id,
     approve: params.approve,
     always: params.always ?? false,
+    sentText: params.sentText ?? null,
     runtimeId: runtimeId === "local" ? null : runtimeId,
   });
 }

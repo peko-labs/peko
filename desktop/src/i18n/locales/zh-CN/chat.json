@@ -106,6 +106,25 @@
     "visitorBudget": "有人已达到可通过 {{peko}} 花费的金额，对方的对话正在等待。",
     "visitorBudgetAllow": "再允许同样多"
   },
+  "draft": {
+    "title": "{{name}} 替你写了这条消息，由你发送。只有你能看到。",
+    "to": "发给 {{name}}",
+    "toGroup": "发到“{{group}}”：{{people}}",
+    "reply": "作为回复",
+    "replyTo": "回复：{{text}}",
+    "send": "发送",
+    "edit": "编辑",
+    "open": "打开聊天",
+    "dismiss": "忽略"
+  },
+  "introduction": {
+    "title": "{{peko}} 想把 {{name}} 介绍给你",
+    "group": "{{name}} 会收到新群组“{{group}}”的链接，你和 {{peko}} 都在群里。任何有链接的人都可以加入。",
+    "chat": "{{name}} 会收到你的 PekoHub 地址，可以给你发消息。",
+    "writes": "{{peko}} 会写给对方：",
+    "allow": "介绍",
+    "refuse": "不介绍"
+  },
   "secret": {
     "request": "{{peko}} 请求 <name/>",
     "mcpRequest": "{{peko}} 为其 MCP 服务器 <server/> 请求 <name/>",

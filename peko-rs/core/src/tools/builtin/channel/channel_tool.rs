@@ -26,7 +26,9 @@ use peko_subject::{ActorRef, PrincipalId};
 use peko_tools_core::{ActingFor, Tool, ToolContext};
 use serde_json::{json, Value};
 
+use super::introduce::ask_owner;
 use crate::extensions::framework::core::ExtensionServices;
+use crate::principal::introductions::{Meet, Wanted};
 use crate::principal::{Principal, PrincipalManager};
 use crate::tunnel::CrossRuntimeA2aCtx;
 
@@ -75,7 +77,9 @@ impl ChannelTool {
                     "name":{"type":"string", "minLength":1, "description":"Display name."},
                     "slug":{"type":"string", "minLength":1, "pattern":"^[a-z0-9][a-z0-9-]*$",
                         "description":"Optional id slug: the group becomes group:<slug>."},
-                    "members": members
+                    "members": members,
+                    "text":{"type":"string", "minLength":1,
+                        "description":"Needed with one other person: your message to them, sent with the link."}
                 }, "required":["name"], "additionalProperties":false}),
             ),
             (
@@ -242,7 +246,9 @@ impl ChannelTool {
         }
         anyhow::ensure!(
             matches!(subject, ActorRef::Principal(_)),
-            "a peko can add only its owner among people; {reference} can be added by your owner"
+            "a peko can add only its owner among people; {reference} can be added by your owner. \
+             `Introduce` with `meet: group` makes a new group and sends a person you already \
+             talk with a link to it, on your owner's yes"
         );
         let runtime = self.manager()?.runtime_did().to_string();
         let learned = crate::principal::contacts::ContactBook::of(principal)
@@ -255,6 +261,59 @@ impl ChannelTool {
             "{reference} is not in your contacts; learn it with Contacts resolve first"
         );
         Ok(self.port.resolve_actor(reference).await?.subject())
+    }
+
+    /// A group for the owner and one other person: the owner allows it
+    /// first, as an introduction, which makes the group and sends that
+    /// person its link (ADR-165 D6). `None` is any other group.
+    async fn create_with_person(
+        &self,
+        principal: &Principal,
+        params: &Value,
+        ctx: &ToolContext,
+    ) -> anyhow::Result<Option<Value>> {
+        if !ctx.acting_for().is_owner() {
+            return Ok(None);
+        }
+        let owner = principal.config.read().await.owner.clone();
+        let owner_key = self.port.key_of(&owner);
+        let mut others: Vec<ActorRef> = Vec::new();
+        let members = params["members"].as_array().into_iter().flatten();
+        for reference in members.chain(params.get("actor")).filter_map(Value::as_str) {
+            // One that is no address is refused by `invitee`, with why.
+            let Ok(member) = ActorRef::parse_scoped(reference) else {
+                return Ok(None);
+            };
+            if self.port.key_of(&member) != owner_key && !others.contains(&member) {
+                others.push(member);
+            }
+        }
+        let [person @ ActorRef::User(_)] = others.as_slice() else {
+            return Ok(None);
+        };
+        let name = params["name"].as_str().unwrap_or_default();
+        let text = params["text"].as_str().unwrap_or_default().trim();
+        anyhow::ensure!(
+            !text.is_empty(),
+            "Channel: create: nothing was created. `text` is missing: your message to {person}, \
+             which goes with the group's link once your owner allows it"
+        );
+        let wanted = Wanted {
+            with: &person.to_string(),
+            meet: Meet::Group,
+            group: name,
+            text,
+        };
+        let requests = crate::principal::policy_gate::approvals_dir(principal);
+        let mut asked = ask_owner(self.port.as_ref(), &requests, &owner, wanted, ctx)
+            .await
+            .map_err(|e| anyhow::anyhow!("Channel: create: nothing was created. {e:#}"))?;
+        asked["created"] = json!(false);
+        asked["note"] = json!(
+            "No group exists yet, and nothing was sent to the person. If your owner allows it, \
+             Peko makes the group and sends them its link; you are told what came of it."
+        );
+        Ok(Some(asked))
     }
 
     /// Everyone `params` asks to add, in `members` and `actor`, once each.
@@ -660,7 +719,8 @@ impl Tool for ChannelTool {
          have no board. The `peko` skill's `groups` page says how wake policies, the board, \
          PekoHub IDs and invite links work.\n\
          - `create`: starts a group with you in it (and your owner, when made for them). Groups \
-         are invite-only. `invite`: adds your owner or a peko from Contacts (a group you own). \
+         are invite-only. With one other person you talk with, it waits for your owner, who \
+         allows the group and the link that person is sent. `invite`: adds your owner or a peko from Contacts (a group you own). \
          `leave`: takes you out. `remove`: takes a member out (a group you own; it does not \
          stop them, see `Access`).\n\
          - `wake`: sets what starts a turn for you in a group.\n\
@@ -761,6 +821,9 @@ impl Tool for ChannelTool {
             }
             Some("create") => {
                 let principal = self.principal(&id).await?;
+                if let Some(asked) = self.create_with_person(&principal, &params, ctx).await? {
+                    return Ok(asked);
+                }
                 let mut invitees = self
                     .invitees(&principal, &params)
                     .await
@@ -949,44 +1012,32 @@ impl Tool for ChannelTool {
                     ),
                     "Channel: conversations: this computer's person is not your owner"
                 );
-                let me = ActorRef::from(&id);
-                let mine = self
-                    .port
-                    .actor_info(&crate::principal::owner_conversations::local_owner())
-                    .await
-                    .identity_key;
                 let mut out = Vec::new();
-                for (channel, kind) in self.port.person_channels().await? {
-                    let with: Vec<Value> = self
-                        .port
-                        .participants(&channel)
-                        .await
-                        .unwrap_or_default()
-                        .into_iter()
-                        .filter(|p| p.identity_key != mine)
+                for conversation in
+                    crate::principal::owner_conversations::conversations(self.port.as_ref(), &id)
+                        .await?
+                {
+                    let with: Vec<Value> = conversation
+                        .with
+                        .iter()
                         .map(|p| {
                             json!({
                                 "address": p.address,
-                                "name": crate::principal::owner_conversations::shown_name(&p),
+                                "name": crate::principal::owner_conversations::shown_name(p),
                             })
                         })
                         .collect();
-                    let member = self
-                        .port
-                        .list_members(&channel)
-                        .await
-                        .is_ok_and(|members| members.contains(&me));
-                    let view = crate::principal::sit_in::view(self.port.as_ref(), &channel).await;
+                    let view =
+                        crate::principal::sit_in::view(self.port.as_ref(), &conversation.channel)
+                            .await;
                     let mut row = json!({
-                        "channel": channel.as_str(),
-                        "kind": kind,
+                        "channel": conversation.channel.as_str(),
+                        "kind": conversation.kind,
                         "with": with,
-                        "you_are_member": member,
+                        "you_are_member": conversation.member,
                     });
-                    if kind == ConversationKind::Group {
-                        if let Ok(membership) = self.port.membership(&channel).await {
-                            row["name"] = json!(membership.name);
-                        }
+                    if let Some(name) = conversation.name {
+                        row["name"] = json!(name);
                     }
                     if let Some((local_id, name)) = view.peko {
                         row["sitting_in"] =
