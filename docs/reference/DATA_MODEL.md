@@ -1245,6 +1245,14 @@ registered to, while the computer is on their device list; the answer is
   as `introduction`, and once carried out `came` (`"sent"` or `{failed}`). It
   is marked approved before anything is made or sent, so it is done at most
   once; `always` is refused.
+  `kind: "publication"` (ADR-165 D6) makes a PekoHub post public, or changes one
+  that is (`Hub`, tool name `Publish`, id `apr_post<12 hex>`): its `params` are
+  `{post, change: publish|edit, base, author, title, body, details: [{name,
+  value}], changed, url, sends}`, which the row carries as `publication`. `base`
+  is the post's `updatedAt` as it was shown: a post changed since is not touched.
+  Once carried out it holds `came` (`"done"`, `{failed}` or `"unknown"`); an
+  approved one without `came` is looked up on PekoHub when an engine starts.
+  `always` is refused.
 - `Permission::Trusted` (`"trusted"`) is retired (ADR-113 D1). It still
   parses in an old `peko.toml`, confers nothing, and is refused when
   granted. At boot each named actor's grant becomes a `[contact."<address>"]`

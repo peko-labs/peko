@@ -210,6 +210,9 @@ impl Daemon {
             ),
         ));
 
+        // ADR-165 D6: how a post the owner allows is made public.
+        crate::tools::builtin::hub::install_post_board();
+
         // ADR-157: where each peko's saved-search matches are kept.
         {
             let manager = std::sync::Arc::clone(app_state.principal_manager());
@@ -222,6 +225,11 @@ impl Daemon {
                 })
             }));
         }
+
+        // What came of the posts allowed just before the engine stopped.
+        tokio::spawn(crate::principal::policy_gate::settle_publications(
+            std::sync::Arc::clone(app_state.principal_manager()),
+        ));
 
         // ADR-121 D4: the HTTP door's refusals stop the engine before
         // anything listens.

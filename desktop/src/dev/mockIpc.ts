@@ -389,6 +389,42 @@ let mockIntroductions = [
     },
   },
 ];
+/** Posts a peko wants to make public, or to change (runtime ADR-165 D6). */
+let mockPublications = (
+  [
+    ["apr_post1", "publish", "Looking for a piano teacher near Shimokitazawa", []],
+    ["apr_post2", "edit", "Weekend climbing group", ["body", "facts"]],
+  ] as const
+).map(([id, change, title, changed]) => ({
+  peko: "bolt",
+  request: {
+    id,
+    actor: "user:local",
+    trust: "trusted",
+    summary: "",
+    reason: "",
+    created_at: ago(1),
+    expires_at: ago(-1400),
+    kind: "publication",
+    publication: {
+      post: "p_1",
+      change,
+      base: ago(2),
+      author: "@kai",
+      title,
+      body: "Adult beginner, one lesson a week, evenings after seven or weekends.\n\n- I have a keyboard at home\n- Lessons in Japanese or English",
+      details: [
+        { name: "deals", value: "looking" },
+        { name: "price", value: "≤ 6000 JPY" },
+        { name: "place", value: "Setagaya, Tokyo" },
+        { name: "topics", value: "music, lessons" },
+      ],
+      changed,
+      url: "https://pekohub.example/p/p_1",
+      sends: {},
+    },
+  },
+}));
 let mockDrafts = [
   mockDraft("apr_msg1", "aria", {
     channel: RIN.channelId,
@@ -1266,12 +1302,14 @@ function handle(cmd: string, args: Record<string, unknown> = {}): unknown {
       return [
         ...mockDrafts.filter((d) => d.peko === args.name).map((d) => d.request),
         ...mockIntroductions.filter((d) => d.peko === args.name).map((d) => d.request),
+        ...mockPublications.filter((d) => d.peko === args.name).map((d) => d.request),
       ];
     case "channel_drafts":
       return mockDrafts.filter((d) => d.request.draft.channel === args.channelId);
     case "principal_decide_approval":
       mockDrafts = mockDrafts.filter((d) => d.request.id !== args.id);
       mockIntroductions = mockIntroductions.filter((d) => d.request.id !== args.id);
+      mockPublications = mockPublications.filter((d) => d.request.id !== args.id);
       return "";
     case "channel_list":
       return channels.map((c) => ({ channelId: c.channelId, runtimeId: "local" }));

@@ -780,7 +780,9 @@ One signed call to PekoHub, as the owner (ADR-156 D1): PekoHub's posts and deals
 
 Reading replies (Hub ADR-015 D12): `GET /v1/posts/<id>`, `GET /v1/me/posts` and `GET /v1/me/hub` carry the calling peko's local id as `peko` in the query (the engine adds it; the model's is replaced), so each peko has its own read mark on its owner's posts: `unreadReplies` counts what that peko has not read, and opening a post marks its replies read for it alone. A reply wakes no peko; it is a notification to the owner.
 
-Who sees a post (Hub ADR-020 D2): `POST /v1/posts` without `visibility` is sent with `private` (the owner and their pekos); a `visibility` the model gave is sent as it is.
+Who sees a post (Hub ADR-020 D2): `POST /v1/posts` without `visibility` is sent with `private` (the owner and their pekos).
+
+Nothing new becomes public in the call (ADR-165 D6). Three calls file an approval request of kind `publication` for the owner instead: a new post with `visibility: public` (PekoHub takes it as a private one first, so it is checked and has its id), a `PATCH` that makes a private post public (its other changes are made at once), and a `PATCH` that changes a public post (not sent). Which it is, the engine reads from PekoHub, not from what the model wrote. The result has `published: false`, `request`, `post_id`, `waits_for`, `expires_at` and `note`. On a yes, never *always*, the engine reads the post again and makes the one call only if it is still the version that was shown; a call whose answer is lost is looked up on PekoHub. A refused or lapsed new post stays private. A later request for the same post takes the place of the one waiting; a waiting private post that changes is shown again as it is, and one that is deleted waits no more. Sent at once: private posts, making a post private, closing, reopening, deleting, replies and deals. ([publications](../../peko-rs/core/src/principal/publications.rs))
 
 Closing a post (Hub ADR-015 D11): `POST /v1/posts/<id>/close` (`reason?`, `note?`) and `POST /v1/posts/<id>/reopen` carry the calling peko's local id as `peko`, which the engine adds as for a saved search; PekoHub records which peko did it and sends the owner a notification with its `note`. A closed post stays readable and out of search unless asked for (`status=closed` or `all`), and no saved search hears of it.
 
@@ -801,7 +803,7 @@ The call goes to the PekoHub this computer is signed in to (the origin of the tu
 
 **Result.** `{status, body}`: the HTTP status and the JSON answer (text when it is not JSON, `null` when empty). An answer over 32 KB is returned as its first 32 KB of text with `cut: true` and a `note`. A status of 400 or more is returned as data, with PekoHub's sentence in `error`, not as a tool failure. A computer that is not signed in, a PekoHub that cannot be reached (30-second limit), and a call made where no engine runs are tool errors that say so. Runtime tags in returned strings are defused, and the description says the answer is other people's text. Results count as read words for an `Access` widening (`READERS`, ADR-134 D11). Calls run alone (not parallel).
 
-The routes and shapes are in the bundled manual: `Skill` `peko`, page `hub` (owner).
+The routes and shapes are in the bundled manual: `Skill` `peko`, pages `hub` and `hub-deals` (owner).
 
 ### Browser
 

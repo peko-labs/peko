@@ -8,6 +8,9 @@
 //!
 //! - **Owner runs only** (`security::floor::OWNER_ONLY_TOOLS`): a
 //!   visitor's turn cannot publish as the owner.
+//! - **Nothing becomes public without the owner's yes** (ADR-165 D6): a
+//!   new public post, a private one made public and a change to a public
+//!   one wait on a card ([`crate::principal::publications`]).
 //! - **A fixed list of paths** ([`reach`]): posts, deals, topics and the
 //!   owner's own lists, reads of seeds and search, and a deal on a seed
 //!   (Hub ADR-016 D5). Account, keys, devices, pekos and being listed in
@@ -15,12 +18,16 @@
 //! - **Data, not instructions.** What comes back is other people's text;
 //!   runtime tags in it are defused, and the answer is cut at 32 KB.
 
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use async_trait::async_trait;
 use peko_tools_core::{Tool, ToolContext};
-use serde_json::{json, Value};
+use serde_json::{json, Map, Value};
 
+use crate::principal::hub_matches::MatchBook;
+use crate::principal::publications::{self, PostBoard};
+use crate::security::judge::GatedCall;
 use crate::tunnel::hub_call::{HubAnswer, HubCaller, Method};
 
 /// Wire name.
@@ -108,12 +115,74 @@ impl HubDoor for HubCaller {
     }
 }
 
+/// The reader the engine names itself as when it looks at a post for its
+/// own checks: neither the owner's read mark nor any peko's moves.
+const ENGINE_READER: &str = "engine";
+
+/// The owner's posts, through a door.
+struct Posts(Arc<dyn HubDoor>);
+
+#[async_trait]
+impl PostBoard for Posts {
+    async fn post(&self, id: &str, change: Option<&Value>) -> anyhow::Result<(u16, Value)> {
+        let path = format!("/v1/posts/{id}");
+        let answer = match change {
+            Some(fields) => self.0.call(Method::Patch, &path, &[], Some(fields)).await?,
+            None => {
+                let reader = [("peko".to_string(), ENGINE_READER.to_string())];
+                self.0.call(Method::Get, &path, &reader, None).await?
+            }
+        };
+        let body = serde_json::from_str(&answer.text).unwrap_or(Value::Null);
+        Ok((answer.status, body))
+    }
+}
+
+/// Let the owner's yes to a post reach PekoHub ([`publications`]).
+pub(crate) fn install_post_board() {
+    if let Some(caller) = crate::tunnel::hub_call::caller() {
+        publications::install(Arc::new(Posts(caller)));
+    }
+}
+
+/// The id in `/v1/posts/<id>`.
+fn post_in(path: &str) -> Option<&str> {
+    path.strip_prefix("/v1/posts/")
+        .filter(|id| !id.is_empty() && !id.contains('/'))
+}
+
+/// Whether a change to a public post shows its readers nothing new: it
+/// closes or reopens it, or leaves it public.
+fn says_nothing_new(fields: &Map<String, Value>) -> bool {
+    fields
+        .keys()
+        .all(|key| ["status", "closedReason", "visibility"].contains(&key.as_str()))
+}
+
+fn with_visibility(fields: &Map<String, Value>, visibility: Option<&str>) -> Map<String, Value> {
+    let mut fields = fields.clone();
+    fields.remove("visibility");
+    if let Some(visibility) = visibility {
+        fields.insert("visibility".into(), json!(visibility));
+    }
+    fields
+}
+
+/// The post PekoHub answered a write with.
+fn post_of(answer: &HubAnswer) -> Option<Value> {
+    if !(200..300).contains(&answer.status) {
+        return None;
+    }
+    let body: Value = serde_json::from_str(&answer.text).ok()?;
+    body.get("post").filter(|post| post.is_object()).cloned()
+}
+
 /// Calls PekoHub as the owner.
 #[derive(Default)]
 pub struct HubTool {
     door: Option<Arc<dyn HubDoor>>,
     /// A test's book of saved searches; the engine's own otherwise.
-    book: Option<crate::principal::hub_matches::MatchBook>,
+    book: Option<MatchBook>,
 }
 
 impl HubTool {
@@ -134,7 +203,7 @@ impl HubTool {
     }
 
     #[cfg(test)]
-    pub(crate) fn keeping(mut self, book: crate::principal::hub_matches::MatchBook) -> Self {
+    pub(crate) fn keeping(mut self, book: MatchBook) -> Self {
         self.book = Some(book);
         self
     }
@@ -158,12 +227,9 @@ impl HubTool {
         if !made && !deleted {
             return;
         }
-        let book = match (&self.book, principal_id) {
-            (Some(book), _) => Some(book.clone()),
-            (None, Some(id)) => crate::principal::hub_matches::book_of(id).await,
-            (None, None) => None,
+        let Some(book) = self.book(principal_id).await else {
+            return;
         };
-        let Some(book) = book else { return };
         if made {
             let body: Option<Value> = serde_json::from_str(&answer.text).ok();
             if let Some(id) = body.as_ref().and_then(|body| body["search"]["id"].as_str()) {
@@ -171,6 +237,180 @@ impl HubTool {
             }
         } else if let Some(id) = path.rsplit('/').next() {
             book.forget_saved(id);
+        }
+    }
+
+    async fn book(&self, principal_id: Option<&str>) -> Option<MatchBook> {
+        match (&self.book, principal_id) {
+            (Some(book), _) => Some(book.clone()),
+            (None, Some(id)) => crate::principal::hub_matches::book_of(id).await,
+            (None, None) => None,
+        }
+    }
+
+    /// Where the peko's approval requests are kept.
+    async fn requests(&self, principal_id: Option<&str>) -> Option<PathBuf> {
+        let book = self.book(principal_id).await?;
+        Some(book.local()?.join("approvals"))
+    }
+
+    /// ADR-165 D6: a call that would put something new before the public is
+    /// not sent; the owner is asked. What the peko reads then, or `None`
+    /// for any other call.
+    async fn ask_before_public(
+        &self,
+        door: &Arc<dyn HubDoor>,
+        method: Method,
+        path: &str,
+        body: Option<&Value>,
+        ctx: &ToolContext,
+    ) -> anyhow::Result<Option<Value>> {
+        let Some(fields) = body.and_then(Value::as_object) else {
+            return Ok(None);
+        };
+        let to_public = fields.get("visibility").and_then(Value::as_str) == Some("public");
+        let (post, edit, answer) = match (method, post_in(path)) {
+            // A new post: PekoHub takes it, and checks it, as a private one.
+            (Method::Post, None) if path == "/v1/posts" && to_public => {
+                let private = Value::Object(with_visibility(fields, Some("private")));
+                let answer = door.call(method, path, &[], Some(&private)).await?;
+                let Some(post) = post_of(&answer) else {
+                    return Ok(Some(result_of(&answer)));
+                };
+                (post, None, Some(answer))
+            }
+            (Method::Patch, Some(id)) => {
+                let (status, now) = Posts(Arc::clone(door)).post(id, None).await?;
+                let post = &now["post"];
+                if (400..500).contains(&status) || post["viewer"]["isAuthor"] == false {
+                    // PekoHub refuses the change itself, and says why.
+                    return Ok(None);
+                }
+                anyhow::ensure!(
+                    (200..300).contains(&status) && post.is_object(),
+                    "PekoHub did not say who sees this post (status {status}), so nothing was \
+                     changed"
+                );
+                if publications::is_public(post) {
+                    if fields.get("visibility").is_some_and(|v| v != "public")
+                        || says_nothing_new(fields)
+                    {
+                        return Ok(None);
+                    }
+                    (post.clone(), Some(with_visibility(fields, None)), None)
+                } else if to_public {
+                    let rest = with_visibility(fields, None);
+                    if rest.is_empty() {
+                        (post.clone(), None, None)
+                    } else {
+                        let rest = Value::Object(rest);
+                        let answer = door.call(method, path, &[], Some(&rest)).await?;
+                        let Some(post) = post_of(&answer) else {
+                            return Ok(Some(result_of(&answer)));
+                        };
+                        (post, None, Some(answer))
+                    }
+                } else {
+                    return Ok(None);
+                }
+            }
+            _ => return Ok(None),
+        };
+        let mut out = answer.as_ref().map_or_else(|| json!({}), result_of);
+        out["published"] = json!(false);
+        let kept = if edit.is_some() {
+            "The post is public as it was"
+        } else {
+            "The post is on PekoHub as a private one"
+        };
+        match self.file(&post, edit.as_ref(), ctx).await {
+            Ok(record) => {
+                out["request"] = json!(record.id);
+                out["post_id"] = post["id"].clone();
+                out["waits_for"] = json!("your owner, who sees all of it and allows or refuses it");
+                out["expires_at"] = json!(record.expires_at.to_rfc3339());
+                out["note"] = json!(format!(
+                    "{kept}, and nothing new is public. On your owner's yes Peko does the rest, \
+                     and you are told in your conversation with them."
+                ));
+            }
+            Err(e) => out["error"] = json!(format!("{kept}, and your owner was not asked: {e:#}")),
+        }
+        Ok(Some(out))
+    }
+
+    /// File `post`, with `edit` applied, for the owner to allow, and show
+    /// it to them.
+    async fn file(
+        &self,
+        post: &Value,
+        edit: Option<&Map<String, Value>>,
+        ctx: &ToolContext,
+    ) -> anyhow::Result<crate::principal::policy_gate::ApprovalRecord> {
+        let publication = publications::of_post(post, edit)?;
+        let dir = self
+            .requests(ctx.principal_id.as_deref())
+            .await
+            .ok_or_else(|| anyhow::anyhow!("no engine keeps this peko's requests here"))?;
+        let record = publications::file(
+            &dir,
+            GatedCall {
+                principal_id: ctx.principal_id.clone().unwrap_or_default(),
+                principal_name: ctx.principal_name.clone(),
+                session_id: ctx.session_id.clone(),
+                agent_id: ctx.agent_id.clone(),
+                workspace: ctx.workspace.clone(),
+                stamp: ctx.acting_for(),
+                tool_name: publications::PUBLISH_REQUEST.into(),
+                params: serde_json::to_value(&publication)?,
+                call_id: ctx.call_id.clone(),
+            },
+        )?;
+        let notice = publications::notice(&record, &publication);
+        crate::principal::drafts::announce_note(&record, &notice).await;
+        Ok(record)
+    }
+
+    /// A post that waits to be made public was changed since: the owner is
+    /// shown it as it is now, or nothing when it is gone. Whether a new
+    /// request took the place of the old.
+    async fn renew_request(
+        &self,
+        method: Method,
+        path: &str,
+        answer: &HubAnswer,
+        ctx: &ToolContext,
+    ) -> anyhow::Result<bool> {
+        let changes = matches!(method, Method::Post | Method::Patch | Method::Delete);
+        let id = path
+            .strip_prefix("/v1/posts/")
+            .map(|rest| rest.split('/').next().unwrap_or_default());
+        let of_the_post = id.is_some_and(|id| {
+            post_in(path).is_some()
+                || path == format!("/v1/posts/{id}/close")
+                || path == format!("/v1/posts/{id}/reopen")
+        });
+        let (Some(id), true, 200..=299) = (id, changes && of_the_post, answer.status) else {
+            return Ok(false);
+        };
+        let Some(dir) = self.requests(ctx.principal_id.as_deref()).await else {
+            return Ok(false);
+        };
+        let Some((_, held)) = publications::waiting(&dir, id) else {
+            return Ok(false);
+        };
+        match post_of(answer) {
+            Some(post)
+                if held.change == publications::Change::Publish
+                    && !publications::is_public(&post) =>
+            {
+                self.file(&post, None, ctx).await?;
+                Ok(true)
+            }
+            _ => {
+                publications::withdraw(&dir, id)?;
+                Ok(false)
+            }
         }
     }
 
@@ -320,7 +560,11 @@ fn names_who_answers(method: Method, path: &str, body: Option<&Value>, answer: &
             || path
                 .strip_prefix("/v1/posts/")
                 .is_some_and(|id| !id.contains('/')))
-        && body.is_some_and(|body| body["peko"].as_str().is_some_and(|peko| !peko.is_empty()))
+        && body.is_some_and(names_a_peko)
+}
+
+fn names_a_peko(body: &Value) -> bool {
+    body["peko"].as_str().is_some_and(|peko| !peko.is_empty())
 }
 
 /// The tool's result for PekoHub's `answer`.
@@ -365,6 +609,8 @@ impl Tool for HubTool {
     fn description(&self) -> String {
         format!(
             r#"One call to PekoHub as your owner, signed as this computer. What it writes (a post, a reply, a step of a deal) is in your owner's name; a post's `visibility` is `public` (anyone reads it) or `private` (only your owner and their pekos), and a new post that leaves it out is sent as `private`. Replies are seen by whoever sees the post.
+
+Nothing new becomes public in this call. A new public post, a private post made public and a change to a public one wait for your owner: they see all of it and allow or refuse it, also when they have just asked you for it. The answer then has `published: false` and `request`; you are told in your conversation with your owner what came of it, and a request lapses after 24 hours. Private posts, replies, deals, closing and deleting are done at once.
 
 Reached: `/v1/posts…` (closing or reopening one of your owner's posts is recorded as yours, and they are told), `/v1/deals…`, `/v1/topics`, `/v1/me/posts`, `/v1/me/deals`, `/v1/me/hub`, `/v1/me/searches…` (saved searches); with GET only `/v1/seeds…`, `/v1/search`, `/v1/categories`; and POST `/v1/seeds/<owner>/<name>/deals`. The routes and their fields are on the `hub` and `hub-deals` pages of the `peko` skill.
 
@@ -474,6 +720,17 @@ Returns `{{status, body}}`. A refusal by PekoHub (status 400 or more) comes back
                  engine is running this call"
             )
         })?;
+        if let Some(mut asked) = self
+            .ask_before_public(&door, method, &path, body, ctx)
+            .await
+            .map_err(|e| anyhow::anyhow!("Hub: {e:#}"))?
+        {
+            if body.is_some_and(names_a_peko) && asked.get("request").is_some() {
+                let note = asked["note"].as_str().unwrap_or_default();
+                asked["note"] = json!(format!("{note} {ANSWERS_FOR_IT}"));
+            }
+            return Ok(asked);
+        }
         let answer = door
             .call(method, &path, &query, body)
             .await
@@ -481,6 +738,21 @@ Returns `{{status, body}}`. A refusal by PekoHub (status 400 or more) comes back
         self.note_saved_search(method, &path, &answer, ctx.principal_id.as_deref())
             .await;
         let mut out = result_of(&answer);
+        match self.renew_request(method, &path, &answer, ctx).await {
+            Ok(true) => {
+                out["note"] = json!(
+                    "This post waits for your owner to make it public. They are shown it as it \
+                     is now."
+                );
+            }
+            Ok(false) => {}
+            Err(e) => {
+                out["note"] = json!(format!(
+                    "This post waited for your owner to make it public, and they could not be \
+                     asked again: {e:#}"
+                ));
+            }
+        }
         if out.get("note").is_none() && names_who_answers(method, &path, body, &answer) {
             out["note"] = json!(ANSWERS_FOR_IT);
         }
@@ -491,9 +763,15 @@ Returns `{{status, body}}`. A refusal by PekoHub (status 400 or more) comes back
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::principal::policy_gate::{
+        pending_records, request_kind, request_summary, ApprovalRecord, ApprovalStatus,
+    };
     use crate::tools::builtin::test_harness::{Caller, ToolHarness};
     use crate::tunnel::hub_call::tests::{fake_hub, proof_claims};
     use peko_tools_core::{ActingFor, Compartment, Origin, Trust};
+    use std::collections::BTreeMap;
+    use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
+    use std::sync::Mutex;
 
     /// A door onto a local listener, signed as a fixed runtime.
     struct TestDoor {
@@ -630,6 +908,11 @@ mod tests {
                 r#"{"post":{"id":"p_1","status":"closed"}}"#.into(),
             ),
             ("200 OK", r#"{"post":{"id":"p_1","status":"open"}}"#.into()),
+            // Looked at before it is changed (ADR-165 D6).
+            (
+                "200 OK",
+                r#"{"post":{"id":"p_1","visibility":"private"}}"#.into(),
+            ),
             ("200 OK", r#"{"post":{"id":"p_1"}}"#.into()),
         ])
         .await;
@@ -659,16 +942,19 @@ mod tests {
         assert!(!peko.is_empty() && peko != "someone-else", "{closed}");
         assert!(requests[1].starts_with("POST /v1/posts/p_1/reopen HTTP/1.1"));
         assert_eq!(body(1), json!({ "peko": peko }));
-        assert!(body(2).get("peko").is_none(), "{}", body(2));
+        assert!(requests[2].starts_with("GET /v1/posts/p_1?peko=engine HTTP/1.1"));
+        assert!(body(3).get("peko").is_none(), "{}", body(3));
     }
 
     /// A post that names a peko says what the people who write to it reach;
     /// any other write says nothing more.
     #[tokio::test]
     async fn a_post_that_names_a_peko_says_who_answers() {
-        let post = r#"{"post":{"id":"p_1"}}"#;
+        let post = r#"{"post":{"id":"p_1","visibility":"private"}}"#;
         let (origin, server) = fake_hub(vec![
             ("201 Created", post.into()),
+            // Looked at before it is changed (ADR-165 D6).
+            ("200 OK", post.into()),
             ("200 OK", post.into()),
             ("201 Created", post.into()),
             ("400 Bad Request", r#"{"error":"no such peko"}"#.into()),
@@ -763,8 +1049,354 @@ mod tests {
         let sent = server.await.unwrap();
         assert!(sent[0].contains(r#""visibility":"private""#), "{}", sent[0]);
         assert!(sent[1].contains(r#""visibility":"private""#), "{}", sent[1]);
-        assert!(sent[2].contains(r#""visibility":"public""#), "{}", sent[2]);
+        // Public only on the owner's yes (ADR-165 D6).
+        assert!(sent[2].contains(r#""visibility":"private""#), "{}", sent[2]);
         assert!(!sent[3].contains("visibility"), "{}", sent[3]);
+    }
+
+    /// PekoHub with posts in it, as the owner sees them. `lost` calls are
+    /// taken and not answered; `down`, none arrives.
+    #[derive(Default)]
+    struct Hub {
+        posts: Mutex<BTreeMap<String, Value>>,
+        writes: Mutex<Vec<(Method, String, Value)>>,
+        lost: AtomicBool,
+        down: AtomicBool,
+    }
+
+    impl Hub {
+        fn post(&self, id: &str) -> Value {
+            self.posts.lock().unwrap()[id].clone()
+        }
+
+        /// Someone other than the engine changes the post.
+        fn touch(&self, id: &str) {
+            self.write(id, &json!({}));
+        }
+
+        fn write(&self, id: &str, fields: &Value) -> Value {
+            let mut posts = self.posts.lock().unwrap();
+            let post = posts.get_mut(id).unwrap();
+            for (key, value) in fields.as_object().unwrap() {
+                post[key] = value.clone();
+            }
+            let version: u64 = post["updatedAt"].as_str().unwrap().parse().unwrap();
+            post["updatedAt"] = json!((version + 1).to_string());
+            post.clone()
+        }
+
+        fn writes(&self) -> Vec<(Method, String, Value)> {
+            std::mem::take(&mut self.writes.lock().unwrap())
+        }
+    }
+
+    #[async_trait]
+    impl HubDoor for Hub {
+        async fn call(
+            &self,
+            method: Method,
+            path: &str,
+            _query: &[(String, String)],
+            body: Option<&Value>,
+        ) -> anyhow::Result<HubAnswer> {
+            anyhow::ensure!(!self.down.load(Relaxed), "PekoHub cannot be reached");
+            let fields = body.cloned().unwrap_or_else(|| json!({}));
+            if method != Method::Get {
+                self.writes
+                    .lock()
+                    .unwrap()
+                    .push((method, path.to_string(), fields.clone()));
+            }
+            let id = path
+                .strip_prefix("/v1/posts/")
+                .and_then(|rest| rest.split('/').next());
+            let there = id.is_some_and(|id| self.posts.lock().unwrap().contains_key(id));
+            let (status, answer) = match (method, id) {
+                (Method::Post, None) if fields["title"].as_str().is_some_and(str::is_empty) => {
+                    (400, json!({"error": "A title is 1 to 120 characters"}))
+                }
+                (Method::Post, None) => {
+                    let id = format!("p_{}", self.posts.lock().unwrap().len() + 1);
+                    let post = json!({
+                        "id": id, "updatedAt": "0", "viewer": {"isAuthor": true},
+                        "author": {"kind": "person", "handle": "kai", "name": "Kai"},
+                        "webUrl": format!("https://hub.example/p/{id}"),
+                    });
+                    self.posts.lock().unwrap().insert(id.clone(), post);
+                    (201, json!({"post": self.write(&id, &fields)}))
+                }
+                (_, Some(_)) if !there => (404, json!({"error": "No such post"})),
+                (Method::Delete, Some(id)) => {
+                    self.posts.lock().unwrap().remove(id);
+                    (204, Value::Null)
+                }
+                (Method::Get, Some(id)) => (200, json!({"post": self.post(id)})),
+                (_, Some(id)) => (200, json!({"post": self.write(id, &fields)})),
+                _ => (404, json!({"error": "?"})),
+            };
+            anyhow::ensure!(
+                method == Method::Get || !self.lost.load(Relaxed),
+                "no answer in 30 seconds"
+            );
+            Ok(HubAnswer {
+                status,
+                text: answer.to_string(),
+            })
+        }
+    }
+
+    /// A peko whose `Hub` reaches `hub`, and where its requests are.
+    async fn publisher(hub: &Arc<Hub>) -> (ToolHarness, PathBuf) {
+        let h = ToolHarness::new().await;
+        let local = h.workspace().parent().unwrap().to_path_buf();
+        h.register(Arc::new(
+            HubTool::through(hub.clone()).keeping(MatchBook::in_dir(&local)),
+        ))
+        .await;
+        (h, local.join("approvals"))
+    }
+
+    async fn send(h: &ToolHarness, method: &str, path: &str, body: Value) -> Value {
+        let mut args = json!({"method": method, "path": path});
+        if !body.is_null() {
+            args["body"] = body;
+        }
+        h.call("Hub", args).await.ok()
+    }
+
+    fn said(record: &ApprovalRecord) -> String {
+        publications::outcome(record).unwrap()
+    }
+
+    /// ADR-165 §6.7: a new public post is only there for its owner until
+    /// they allow it, all of it is shown, and two yeses publish it once.
+    #[tokio::test]
+    async fn a_public_post_waits_for_the_owner_and_is_published_once() {
+        let hub = Arc::new(Hub::default());
+        let (h, dir) = publisher(&hub).await;
+        let long = "All of it. ".repeat(1_500);
+        let out = send(
+            &h,
+            "POST",
+            "/v1/posts",
+            json!({
+                "title": "Piano lessons", "body": long, "visibility": "public",
+                "deals": "offering", "topics": ["music"], "peko": "@kai/dora",
+                "facts": {"price": {"amount": 30, "currency": "USD", "basis": "from"}},
+            }),
+        )
+        .await;
+        assert_eq!(out["published"], false, "{out}");
+        assert!(out["note"].as_str().unwrap().contains(ANSWERS_FOR_IT));
+        assert_eq!(hub.post("p_1")["visibility"], "private");
+
+        let waiting = pending_records(&dir);
+        assert_eq!(waiting.len(), 1);
+        let id = waiting[0].id.clone();
+        assert_eq!(out["request"], id.as_str());
+        assert_eq!(request_kind(&waiting[0]).as_deref(), Some("publication"));
+        let shown = request_summary(&waiting[0]);
+        for part in [
+            "@kai",
+            "Piano lessons",
+            long.as_str(),
+            "deals: offering",
+            "price: ≥ 30 USD",
+            "topics: music",
+            "peko: @kai/dora",
+        ] {
+            assert!(shown.contains(part), "{part} is not shown");
+        }
+        let held = publications::publication_of(&waiting[0]).unwrap();
+        assert!(publications::notice(&waiting[0], &held).len() < 2_000);
+
+        hub.writes();
+        let board = Posts(hub.clone());
+        let (one, two) = tokio::join!(
+            publications::carry_out(&dir, &board, &id),
+            publications::carry_out(&dir, &board, &id)
+        );
+        assert!(one.is_ok() != two.is_ok(), "the second yes is refused");
+        assert_eq!(
+            hub.writes(),
+            [(
+                Method::Patch,
+                "/v1/posts/p_1".to_string(),
+                json!({"visibility": "public"})
+            )]
+        );
+        assert!(said(&one.or(two).unwrap()).contains("is public on PekoHub"));
+    }
+
+    /// What the owner need not see goes straight to PekoHub, and so does a
+    /// post that PekoHub refuses.
+    #[tokio::test]
+    async fn private_posts_and_taking_back_need_no_yes() {
+        let hub = Arc::new(Hub::default());
+        let (h, dir) = publisher(&hub).await;
+        let straight = [
+            ("POST", "/v1/posts", json!({"title": "Diary", "body": "x"})),
+            ("PATCH", "/v1/posts/p_1", json!({"body": "y"})),
+            (
+                "POST",
+                "/v1/posts",
+                json!({"title": "", "visibility": "public"}),
+            ),
+            ("PATCH", "/v1/posts/p_9", json!({"visibility": "public"})),
+        ];
+        for (method, path, body) in straight {
+            let out = send(&h, method, path, body).await;
+            assert!(out.get("request").is_none(), "{out}");
+        }
+        hub.write("p_1", &json!({"visibility": "public"}));
+        for (method, path, body) in [
+            ("PATCH", "/v1/posts/p_1", json!({"status": "closed"})),
+            ("POST", "/v1/posts/p_1/reopen", Value::Null),
+            (
+                "PATCH",
+                "/v1/posts/p_1",
+                json!({"visibility": "private", "body": "z"}),
+            ),
+            ("DELETE", "/v1/posts/p_1", Value::Null),
+        ] {
+            let out = send(&h, method, path, body).await;
+            assert!(out.get("request").is_none(), "{out}");
+        }
+        assert!(hub.posts.lock().unwrap().is_empty());
+        assert!(pending_records(&dir).is_empty());
+    }
+
+    /// An edit of a public post is not sent, shows what it changes, and
+    /// does not go over a version the owner was not shown.
+    #[tokio::test]
+    async fn an_edit_of_a_public_post_waits_and_holds_its_version() {
+        let hub = Arc::new(Hub::default());
+        let (h, dir) = publisher(&hub).await;
+        send(
+            &h,
+            "POST",
+            "/v1/posts",
+            json!({"title": "Lessons", "body": "x"}),
+        )
+        .await;
+        hub.write("p_1", &json!({"visibility": "public"}));
+        hub.writes();
+
+        let edit = json!({"body": "Now on Sundays."});
+        for allowed in [false, true] {
+            send(&h, "PATCH", "/v1/posts/p_1", edit.clone()).await;
+            // Asked again: the later takes the place of the one that waits.
+            send(&h, "PATCH", "/v1/posts/p_1", edit.clone()).await;
+            assert!(hub.writes().is_empty());
+            let waiting = pending_records(&dir);
+            assert_eq!(waiting.len(), 1);
+            let held = publications::publication_of(&waiting[0]).unwrap();
+            assert_eq!(held.change, publications::Change::Edit);
+            assert_eq!(held.changed, ["body"]);
+            assert_eq!(
+                (held.title.as_str(), held.body.as_str()),
+                ("Lessons", "Now on Sundays.")
+            );
+            if !allowed {
+                hub.touch("p_1");
+            }
+            let record = publications::carry_out(&dir, &Posts(hub.clone()), &waiting[0].id)
+                .await
+                .unwrap();
+            let sent: Vec<Value> = hub.writes().into_iter().map(|(.., body)| body).collect();
+            if allowed {
+                assert_eq!(sent, [edit.clone()]);
+                assert!(said(&record).contains("is changed"), "{}", said(&record));
+            } else {
+                assert!(sent.is_empty());
+                assert!(said(&record).contains("changed after"), "{}", said(&record));
+            }
+        }
+    }
+
+    /// A private post made public: other changes are made at once, the
+    /// owner always decides on the post as it is, and a post that is gone
+    /// waits for nothing.
+    #[tokio::test]
+    async fn a_waiting_post_is_shown_as_it_is_now() {
+        let hub = Arc::new(Hub::default());
+        let (h, dir) = publisher(&hub).await;
+        let shown = || {
+            let waiting = pending_records(&dir);
+            assert!(waiting.len() < 2);
+            waiting
+                .first()
+                .map(|r| publications::publication_of(r).unwrap().body)
+        };
+        send(
+            &h,
+            "POST",
+            "/v1/posts",
+            json!({"title": "Trip", "body": "one"}),
+        )
+        .await;
+        let ask = json!({"body": "two", "visibility": "public"});
+        send(&h, "PATCH", "/v1/posts/p_1", ask).await;
+        assert_eq!(shown().as_deref(), Some("two"));
+        assert_eq!(hub.post("p_1")["visibility"], "private");
+        let out = send(&h, "PATCH", "/v1/posts/p_1", json!({"body": "three"})).await;
+        assert!(
+            out["note"].as_str().unwrap().contains("as it is now"),
+            "{out}"
+        );
+        assert_eq!(shown().as_deref(), Some("three"));
+        send(&h, "DELETE", "/v1/posts/p_1", Value::Null).await;
+        assert_eq!(shown(), None);
+    }
+
+    /// Down before the call: the request still waits. No answer to the
+    /// call: PekoHub is asked what came of it, then or later, and what
+    /// cannot be told is not called done.
+    #[tokio::test]
+    async fn a_lost_answer_is_looked_up() {
+        let hub = Arc::new(Hub::default());
+        let (h, dir) = publisher(&hub).await;
+        let board = Posts(hub.clone());
+        let new = json!({"title": "Lessons", "body": "x", "visibility": "public"});
+        let request = send(&h, "POST", "/v1/posts", new.clone()).await["request"].clone();
+        let id = request.as_str().unwrap();
+
+        hub.down.store(true, Relaxed);
+        publications::carry_out(&dir, &board, id).await.unwrap_err();
+        assert_eq!(pending_records(&dir).len(), 1);
+        hub.down.store(false, Relaxed);
+        hub.lost.store(true, Relaxed);
+        let record = publications::carry_out(&dir, &board, id).await.unwrap();
+        assert!(said(&record).contains("is public on PekoHub"));
+
+        // The engine stopped right after the yes was kept.
+        hub.lost.store(false, Relaxed);
+        for (arrived, down, words) in [
+            (true, false, "is public on PekoHub"),
+            (false, false, "did not reach PekoHub"),
+            (false, true, "is unknown"),
+        ] {
+            let out = send(&h, "POST", "/v1/posts", new.clone()).await;
+            let mut record = pending_records(&dir).remove(0);
+            record.status = ApprovalStatus::Approved;
+            let file = dir.join(format!("{}.json", record.id));
+            std::fs::write(file, serde_json::to_vec(&record).unwrap()).unwrap();
+            assert!(said(&record).contains("did not answer"));
+            if arrived {
+                let post = out["post_id"].as_str().unwrap();
+                hub.write(post, &json!({"visibility": "public"}));
+            }
+            hub.down.store(down, Relaxed);
+            assert_eq!(publications::unsettled(&dir).len(), 1);
+            let mut settled = publications::settle(&dir, &board, &record.id, false).await;
+            if down {
+                assert!(settled.is_none());
+                settled = publications::settle(&dir, &board, &record.id, true).await;
+            }
+            assert!(said(&settled.unwrap()).contains(words), "{words}");
+            assert!(publications::unsettled(&dir).is_empty());
+            hub.down.store(false, Relaxed);
+        }
     }
 
     #[test]

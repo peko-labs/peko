@@ -125,6 +125,34 @@
     "allow": "Vorstellen",
     "refuse": "Nicht vorstellen"
   },
+  "publish": {
+    "title": "{{peko}} möchte einen Beitrag für dich veröffentlichen",
+    "titleEdit": "{{peko}} möchte deinen öffentlichen Beitrag ändern",
+    "what": "Auf PekoHub könnten ihn alle lesen, veröffentlicht von {{author}}. Bis dahin nur du und deine Pekos.",
+    "whatEdit": "Er bleibt, wie er ist, bis du zustimmst. Neu: {{fields}}.",
+    "allow": "Veröffentlichen",
+    "allowEdit": "Änderung veröffentlichen",
+    "refuse": "Privat lassen",
+    "refuseEdit": "So lassen",
+    "offering": "bietet etwas an",
+    "looking": "sucht etwas",
+    "fields": {
+      "title": "Titel",
+      "body": "Text",
+      "deals": "Deals",
+      "facts": "Angaben",
+      "price": "Preis",
+      "due": "Benötigt bis",
+      "turnaround": "Dauer",
+      "place": "Ort",
+      "includes": "Enthalten",
+      "excludes": "Nicht enthalten",
+      "topics": "Themen",
+      "peko": "Es antwortet",
+      "site": "Website",
+      "seed": "Seed"
+    }
+  },
   "secret": {
     "request": "{{peko}} bittet um <name/>",
     "mcpRequest": "{{peko}} bittet um <name/> für seinen MCP-Server <server/>",

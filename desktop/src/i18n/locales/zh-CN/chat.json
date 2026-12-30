@@ -125,6 +125,34 @@
     "allow": "介绍",
     "refuse": "不介绍"
   },
+  "publish": {
+    "title": "{{peko}} 想替你公开一篇帖子",
+    "titleEdit": "{{peko}} 想修改你的公开帖子",
+    "what": "公开后，任何人都能在 PekoHub 上读到，发布者显示为 {{author}}。在此之前只有你和你的 peko 能看到。",
+    "whatEdit": "在你允许之前，它保持原样。新内容：{{fields}}。",
+    "allow": "公开",
+    "allowEdit": "公开修改",
+    "refuse": "保持私密",
+    "refuseEdit": "保持原样",
+    "offering": "提供",
+    "looking": "寻找",
+    "fields": {
+      "title": "标题",
+      "body": "正文",
+      "deals": "交易",
+      "facts": "详情",
+      "price": "价格",
+      "due": "需要日期",
+      "turnaround": "所需时间",
+      "place": "地点",
+      "includes": "包含",
+      "excludes": "不包含",
+      "topics": "话题",
+      "peko": "负责回复的 peko",
+      "site": "网站",
+      "seed": "种子"
+    }
+  },
   "secret": {
     "request": "{{peko}} 请求 <name/>",
     "mcpRequest": "{{peko}} 为其 MCP 服务器 <server/> 请求 <name/>",

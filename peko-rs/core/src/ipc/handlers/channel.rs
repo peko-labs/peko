@@ -2131,6 +2131,7 @@ impl ChannelHandler {
                             // cross PekoHub yet.
                             draft: None,
                             introduction: None,
+                            publication: None,
                         })
                         .collect(),
                 }

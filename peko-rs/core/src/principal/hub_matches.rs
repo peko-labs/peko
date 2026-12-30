@@ -114,6 +114,11 @@ impl MatchBook {
         }
     }
 
+    /// The peko's own folder on this computer, where the book is.
+    pub(crate) fn local(&self) -> Option<&Path> {
+        self.path.parent()
+    }
+
     /// The book, and whether it may be saved back: not when the file is
     /// there but cannot be opened. Called under [`LOCK`].
     fn load(&self) -> (File, bool) {

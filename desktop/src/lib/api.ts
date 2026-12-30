@@ -25,6 +25,7 @@ import type {
   ApprovalRequest,
   Introduction,
   DraftedMessage,
+  Publication,
   SecretRequest,
   SharedBrowser,
   TurnChanges,
@@ -863,6 +864,7 @@ interface WireApproval {
   kind?: string | null;
   group?: string | null;
   introduction?: Introduction | null;
+  publication?: Publication | null;
   draft?: {
     channel: string;
     conversation: "dm" | "group";
@@ -887,6 +889,7 @@ function approvalOf(a: WireApproval): ApprovalRequest {
     kind: a.kind ?? null,
     group: a.group ?? null,
     introduction: a.introduction ?? null,
+    publication: a.publication ?? null,
     draft: a.draft
       ? {
           channel: a.draft.channel,

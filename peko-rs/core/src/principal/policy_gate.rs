@@ -109,15 +109,14 @@ pub(super) fn save_record(dir: &Path, record: &ApprovalRecord) -> Result<()> {
 /// still read by its id while the approved call runs.
 const APPROVAL_KEPT_DAYS: i64 = 30;
 
-/// The requests waiting in `dir`, oldest first. Removes the files of
+/// Every request kept in `dir`, decided or not. Removes the files of
 /// those that expired more than [`APPROVAL_KEPT_DAYS`] ago.
-pub(crate) fn pending_records(dir: &Path) -> Vec<ApprovalRecord> {
+pub(super) fn all_records(dir: &Path) -> Vec<ApprovalRecord> {
     let Ok(entries) = std::fs::read_dir(dir) else {
         return Vec::new();
     };
-    let now = Utc::now();
-    let gone = now - chrono::Duration::days(APPROVAL_KEPT_DAYS);
-    let mut records: Vec<_> = entries
+    let gone = Utc::now() - chrono::Duration::days(APPROVAL_KEPT_DAYS);
+    entries
         .flatten()
         .filter_map(|e| {
             let record =
@@ -127,8 +126,14 @@ pub(crate) fn pending_records(dir: &Path) -> Vec<ApprovalRecord> {
             }
             Some(record)
         })
-        .filter(|r| r.status == ApprovalStatus::Pending && r.expires_at > now)
-        .collect();
+        .collect()
+}
+
+/// The requests waiting in `dir`, oldest first.
+pub(crate) fn pending_records(dir: &Path) -> Vec<ApprovalRecord> {
+    let now = Utc::now();
+    let mut records = all_records(dir);
+    records.retain(|r| r.status == ApprovalStatus::Pending && r.expires_at > now);
     records.sort_by_key(|r| r.created_at);
     records
 }
@@ -2073,6 +2078,9 @@ pub fn request_summary(record: &ApprovalRecord) -> String {
     if let Some(intro) = super::introductions::introduction_of(record) {
         return super::introductions::summary(&intro);
     }
+    if let Some(publication) = super::publications::publication_of(record) {
+        return super::publications::summary(&publication);
+    }
     match record.call.tool_name.as_str() {
         "Page" => return "Change a public page".into(),
         RESET_REQUEST => {
@@ -2194,6 +2202,9 @@ pub fn request_kind(record: &ApprovalRecord) -> Option<String> {
         super::introductions::INTRODUCE_TOOL_NAME => {
             return Some(super::introductions::INTRODUCTION_KIND.into())
         }
+        super::publications::PUBLISH_REQUEST => {
+            return Some(super::publications::PUBLICATION_KIND.into())
+        }
         RESET_REQUEST => return Some("devices_reset".into()),
         OWNER_CHANGE_REQUEST => return Some("owner_change".into()),
         KEY_CHANGE_REQUEST => return Some("key_change".into()),
@@ -2310,6 +2321,7 @@ pub async fn decide_request_via(
     if matches!(decision, Decision::Approve { always: true })
         && (super::drafts::is_draft_id(id)
             || super::introductions::is_introduction_id(id)
+            || super::publications::is_publication_id(id)
             || load_record(&dir, id)
                 .is_some_and(|r| is_owner_task(&r.call) || r.call.tool_name == "Page"))
     {
@@ -2358,6 +2370,19 @@ pub async fn decide_request_via(
                 .await?
             };
             super::introductions::outcome(&record).unwrap_or_default()
+        }
+        // ADR-165 D6: the runtime makes the post public itself.
+        _ if super::publications::is_publication_id(id) => {
+            let record = if decision == Decision::Deny {
+                decide(&dir, id, ApprovalStatus::Denied)?
+            } else {
+                let board = super::publications::board()?;
+                super::publications::carry_out(&dir, board.as_ref(), id).await?
+            };
+            if super::publications::is_unsettled(&record) {
+                tokio::spawn(settle_publications(Arc::clone(manager)));
+            }
+            super::publications::outcome(&record).unwrap_or_default()
         }
         Decision::Deny => {
             let record = decide(&dir, id, ApprovalStatus::Denied)?;
@@ -2432,6 +2457,39 @@ pub async fn decide_request_via(
     Ok(reply)
 }
 
+/// How long after an engine starts, or a yes that PekoHub did not answer,
+/// it is asked what came of it; after the last, that stays unknown.
+const SETTLE_WAITS_SECS: [u64; 5] = [5, 60, 10 * 60, 60 * 60, 6 * 60 * 60];
+
+/// Find out what came of the posts the owner allowed and whose end is not
+/// known (ADR-165 D6): the engine stopped in between, or PekoHub did not
+/// answer. The owner's conversation is told.
+pub async fn settle_publications(manager: Arc<PrincipalManager>) {
+    for (at, wait) in SETTLE_WAITS_SECS.into_iter().enumerate() {
+        tokio::time::sleep(std::time::Duration::from_secs(wait)).await;
+        let last = at + 1 == SETTLE_WAITS_SECS.len();
+        let mut left = false;
+        for principal in manager.list_all().await {
+            let dir = approvals_dir(&principal);
+            for record in super::publications::unsettled(&dir) {
+                let settled = match super::publications::board() {
+                    Ok(board) => {
+                        super::publications::settle(&dir, board.as_ref(), &record.id, last).await
+                    }
+                    Err(_) => None,
+                };
+                match settled {
+                    Some(record) => notify_owner_decided(&principal, &record).await,
+                    None => left = true,
+                }
+            }
+        }
+        if !left {
+            return;
+        }
+    }
+}
+
 /// Tell the owner's conversation that a request it announced was decided.
 /// The decision is made outside any conversation (the app's buttons, the
 /// CLI, another computer); without this note the peko still reads the
@@ -2468,6 +2526,9 @@ fn decision_note(record: &ApprovalRecord) -> Option<String> {
     }
     if super::introductions::is_introduction_id(&record.id) {
         return super::introductions::outcome(record);
+    }
+    if super::publications::is_publication_id(&record.id) {
+        return super::publications::outcome(record);
     }
     let what = if is_owner_task(&record.call) {
         let brief = owner_task_brief(&record.call);
