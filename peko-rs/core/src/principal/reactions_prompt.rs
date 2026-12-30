@@ -1,6 +1,6 @@
 //! Reactions on a peko's posts in its conversation turns (ADR-126 D3).
 //!
-//! A turn in a conversation's session gets a `{{session_context}}`
+//! A turn in a conversation's session gets a `session activity`
 //! section listing the reactions people and pekos put on this peko's own
 //! posts there since the session last saw that conversation's reactions:
 //! who, which emoji, and the start of the post. The newest
@@ -36,14 +36,14 @@ pub const REACTIONS_MAX_BYTES: usize = 1024;
 pub const REACTIONS_EXCERPT_CHARS: usize = 120;
 
 /// Renders the reactions on the peko's posts in the session's
-/// conversation into `{{session_context}}`.
+/// conversation into `session activity`.
 #[derive(Debug)]
 pub(crate) struct ReactionsSessionContextHandler;
 
 #[async_trait::async_trait]
 impl crate::tools::prompt_sections::PromptSectionProvider for ReactionsSessionContextHandler {
     fn section(&self) -> &'static str {
-        "session_context"
+        peko_engine::prompt::renderer::SESSION_ACTIVITY_SECTION
     }
 
     fn priority(&self) -> i32 {

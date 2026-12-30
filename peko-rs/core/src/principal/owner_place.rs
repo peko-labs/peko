@@ -112,6 +112,19 @@ pub fn time_zone(stamp: &ActingFor) -> Option<Tz> {
     seen_by(&runtime_dir, stamp)?.zone()
 }
 
+/// A recorded time as a run reads it: on its owner's clock, whose zone is
+/// `zone` ([`time_zone`]), or else on this computer's, to the second. Shown in UTC, a message from before
+/// 9:00 in Tokyo was told back as one from the day before.
+#[must_use]
+pub fn on_their_clock(recorded: &str, zone: Option<Tz>) -> Option<String> {
+    let at = DateTime::parse_from_rfc3339(recorded).ok()?;
+    let seconds = chrono::SecondsFormat::Secs;
+    Some(match zone {
+        Some(zone) => at.with_timezone(&zone).to_rfc3339_opts(seconds, false),
+        None => at.with_timezone(&Local).to_rfc3339_opts(seconds, false),
+    })
+}
+
 /// [`peko_cron::tools::parse_when`], with a time without an offset read
 /// where the owner is, or else on this computer.
 pub fn parse_when(
@@ -199,6 +212,24 @@ mod tests {
 
     fn now() -> DateTime<Utc> {
         "2026-12-28T11:34:20Z".parse().unwrap()
+    }
+
+    /// The day it was where they are, whatever day it was in UTC.
+    #[test]
+    fn a_recorded_time_reads_as_the_day_it_was_for_them() {
+        let zone = Some(chrono_tz::Asia::Tokyo);
+        assert_eq!(
+            on_their_clock("2026-12-29T15:02:49.588985127+00:00", zone).as_deref(),
+            Some("2026-12-30T00:02:49+09:00")
+        );
+        assert_eq!(on_their_clock("t", zone), None);
+        let here = on_their_clock("2026-12-29T15:02:49Z", None).unwrap();
+        assert_eq!(
+            DateTime::parse_from_rfc3339(&here).unwrap().to_utc(),
+            DateTime::parse_from_rfc3339("2026-12-29T15:02:49Z")
+                .unwrap()
+                .to_utc()
+        );
     }
 
     #[test]

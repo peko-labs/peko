@@ -1731,6 +1731,22 @@ pub enum RequestPacket {
         args: serde_json::Value,
     },
 
+    /// One thing you ask of an app in a group (ADR-166): a page that
+    /// saves data, posted in `channel` as the file `file` (its SHA-256
+    /// digest) of post `msg_id`. `action` is `{"do": "read", "since"?}`,
+    /// `{"do": "add", "list", "value"}`, `{"do": "change", "list", "id",
+    /// "value"}`, `{"do": "remove", "list", "id"}`, or, for the owner of
+    /// the computer that keeps it, `start`, `stop` or `delete`. Local
+    /// callers only; answered with `PageAppResult`.
+    #[serde(rename = "channel_page_app")]
+    ChannelPageApp {
+        request_id: u64,
+        channel: String,
+        msg_id: String,
+        file: String,
+        action: serde_json::Value,
+    },
+
     /// The groups inviting this runtime's person (ADR-092 D2), newest
     /// first. Local callers only; answered with `ChannelInvitationsResult`.
     #[serde(rename = "channel_invitations")]
@@ -2444,6 +2460,7 @@ impl RequestPacket {
             | Self::ChannelPekoApprovals { request_id, .. }
             | Self::ChannelPekoApprovalDecide { request_id, .. }
             | Self::ChannelPekoBrowser { request_id, .. }
+            | Self::ChannelPageApp { request_id, .. }
             | Self::ChannelInvitations { request_id }
             | Self::ChannelPersonGroups { request_id }
             | Self::ChannelInvitationAnswer { request_id, .. }
@@ -4568,6 +4585,17 @@ pub enum ResponsePacket {
         body: serde_json::Value,
     },
 
+    /// Response to `ChannelPageApp` (ADR-166): `title`, `state` (`new`,
+    /// `running`, `stopped`), `rev`, `owner` (a name), `yours`, and
+    /// `lists` (by list, its entries: `id`, `by`, `mine`, `value`; left
+    /// out when nothing changed). `offline`, with `at`: the computer that
+    /// keeps the app did not answer, and this is what it said last.
+    #[serde(rename = "page_app_result")]
+    PageAppResult {
+        request_id: u64,
+        body: serde_json::Value,
+    },
+
     /// The answer to `computer_state`, `computer_resume`, `computer_stop`
     /// and `computer_setup` (ADR-123): `using` (the peko, its session and
     /// its latest action, while it used the screen in the last 30
@@ -5649,6 +5677,7 @@ impl ResponsePacket {
             | Self::SecretList { request_id, .. }
             | Self::SecretDone { request_id, .. }
             | Self::BrowserResult { request_id, .. }
+            | Self::PageAppResult { request_id, .. }
             | Self::ComputerResult { request_id, .. }
             | Self::TurnChanges { request_id, .. }
             | Self::TurnUndone { request_id, .. }
@@ -5797,6 +5826,7 @@ impl ResponsePacket {
             Self::SecretList { .. } => "SecretList",
             Self::SecretDone { .. } => "SecretDone",
             Self::BrowserResult { .. } => "BrowserResult",
+            Self::PageAppResult { .. } => "PageAppResult",
             Self::ComputerResult { .. } => "ComputerResult",
             Self::TurnChanges { .. } => "TurnChanges",
             Self::TurnUndone { .. } => "TurnUndone",

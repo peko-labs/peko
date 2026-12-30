@@ -2065,6 +2065,50 @@ impl ChannelHandler {
         }
     }
 
+    /// `ChannelPageApp` (ADR-166): the local person uses an app in a
+    /// conversation they are in.
+    async fn channel_page_app(
+        &self,
+        request_id: u64,
+        channel: &str,
+        msg_id: &str,
+        file: &str,
+        action: serde_json::Value,
+        caller: &CallerContext,
+        sink: &dyn ResponseSink,
+    ) -> anyhow::Result<()> {
+        if !caller.is_local() {
+            return error_reply(
+                sink,
+                request_id,
+                "[permission_denied] only the local user uses an app here".into(),
+            )
+            .await;
+        }
+        let Some(channel) = ChannelId::parse(channel) else {
+            return error_reply(sink, request_id, format!("invalid ChannelId: {channel}")).await;
+        };
+        if !self
+            .gate_channel_read(&channel, caller, request_id, sink)
+            .await?
+        {
+            return Ok(());
+        }
+        let action = match serde_json::from_value(action) {
+            Ok(action) => action,
+            Err(e) => return error_reply(sink, request_id, format!("invalid action: {e}")).await,
+        };
+        let Some(port) = self.host.tunnel_channel_port() else {
+            return error_reply(sink, request_id, "Apps are unavailable".into()).await;
+        };
+        match port.page_app(&channel, msg_id, file, action).await {
+            Ok(body) => {
+                send_response(sink, ResponsePacket::PageAppResult { request_id, body }).await
+            }
+            Err(e) => error_reply(sink, request_id, e).await,
+        }
+    }
+
     /// `ChannelPekoApprovals` / `ChannelPekoApprovalDecide` (ADR-099): the
     /// owner lists or decides their remote peko's waiting requests.
     async fn channel_peko_approvals(
@@ -2246,6 +2290,7 @@ impl RequestHandler for ChannelHandler {
                 | RequestPacket::ChannelPekoApprovals { .. }
                 | RequestPacket::ChannelPekoApprovalDecide { .. }
                 | RequestPacket::ChannelPekoBrowser { .. }
+                | RequestPacket::ChannelPageApp { .. }
                 | RequestPacket::ChannelInvitations { .. }
                 | RequestPacket::ChannelPersonGroups { .. }
                 | RequestPacket::ChannelInvitationAnswer { .. }
@@ -3380,6 +3425,17 @@ impl RequestHandler for ChannelHandler {
                 args,
             } => {
                 self.channel_peko_browser(request_id, &channel, &verb, &args, caller, sink)
+                    .await?;
+            }
+
+            RequestPacket::ChannelPageApp {
+                request_id,
+                channel,
+                msg_id,
+                file,
+                action,
+            } => {
+                self.channel_page_app(request_id, &channel, &msg_id, &file, action, caller, sink)
                     .await?;
             }
 

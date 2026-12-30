@@ -192,6 +192,8 @@ export interface ChatLogAttachment {
   path: string;
   mime: string;
   size: number;
+  /** The digest that names a file of a conversation, when it has one. */
+  sha256?: string;
   /**
    * Set by the app on a message just sent: `path` is still the file the
    * person chose, which the app may not read, not the engine's copy.

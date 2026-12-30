@@ -382,7 +382,10 @@ describe("pages", () => {
   // not got yet: a frame there would show the app's refusal.
   it("are only named until the engine has its copy", () => {
     const sent = { name: "chart.html", path: "/Users/me/chart.html", mime: "", size: 0 };
-    const { rerender } = render(<MessageAttachments attachments={[{ ...sent, pending: true }]} />);
+    const client = new QueryClient();
+    const { rerender } = render(<MessageAttachments attachments={[{ ...sent, pending: true }]} />, {
+      wrapper: ({ children }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>,
+    });
     expect(screen.getByText("chart.html")).toBeInTheDocument();
     expect(screen.queryByTestId("page-frame")).toBeNull();
     expect(screen.queryByRole("button")).toBeNull();

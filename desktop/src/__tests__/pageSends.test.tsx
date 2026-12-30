@@ -3,7 +3,9 @@
 // own strip was already showing.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import type { ReactElement } from "react";
+import { act, cleanup, fireEvent, render as renderBare, screen } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 vi.mock("../lib/api", () => ({
   attachmentPreview: vi.fn(),
@@ -34,6 +36,9 @@ import {
 } from "../components/chat/pageSend";
 
 const PAGE = [{ name: "plans.html", path: "/p/attachments/plans.html", mime: "text/html", size: 900 }];
+
+const render = (ui: ReactElement) =>
+  renderBare(<QueryClientProvider client={new QueryClient()}>{ui}</QueryClientProvider>);
 
 let now = 1_000_000;
 beforeEach(() => {

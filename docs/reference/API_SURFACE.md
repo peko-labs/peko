@@ -474,6 +474,13 @@ and `link_nonce`; `ChannelStore::take_peko_join_request` takes a predicate
 (the runtime's is `TunnelChannelPort::chain_answers_join_request`), and
 `peko_join_requests_for` lists a channel's.
 
+**Apps in a group (ADR-166).**
+Local IPC `channel_page_app { channel, msg_id, file, action }` (the desktop
+app only), answered by `page_app_result { body }`: a page that saves data,
+kept on the computer that posted it. Tunnel frames `tunnel_page_app_request`
+and `tunnel_page_app`, sealed, each a statement its computer signs. A phone
+asks with `page_app { channel, msg_id, file, action }` (ADR-108 D19).
+
 **Every shared group on its chain (ADR-150 §4.4).**
 `tunnel::roster_chain`: `Held::Unchained { owner, owner_key }` and
 `upgrade_chain_allowed` (rule 3 of `accept_roster_links`, the upgrade
@@ -597,7 +604,9 @@ PekoHub account (`principal_get` for a peko hosted here,
 as `person_name_set` from the local user. A `conversations` row for a
 chat with a person carries `waiting` and, once their friendship ended, `closed:
 true` (as `channel_person_dms` does), and
-`blocked: true` when the person blocked them. A
+`blocked: true` when the person blocked them. A group's row carries
+`faces: [{ address, name?, avatar? }]`, at most four: whose faces make its
+icon, the others in it first and the person while a place is left. A
 message request that arrives or is answered sends a watching phone
 `{ kind: "requests" }`; a new one is notified under the collapse key
 `request:<channel>` with the asker's name and no channel, and cleared when
@@ -680,6 +689,7 @@ it is answered.
 | `ChannelPort::leave_actor` | `peko_channel::port` | Remove any member (a person or a principal) from a group; a DM refuses |
 | `ChannelPort::set_role`, `Binding::role` / `with_role` | `peko_channel::port` | ADR-087: the role a principal's turns run in a DM or group (`None` = its default conversation role); the default impl refuses |
 | `AgentConfig::role`, `AgentView::role` | `agents::agent_config`, `peko_engine` | ADR-087 D5: the role a run plays; the prompt's role name and role note follow it (default: the agent name) |
+| `AgentConfig::delegated`, `AgentView::starts_with_short_tools` | `agents::agent_config`, `peko_engine` | a run doing a delegated task: less used tools start in short form (default: false) |
 | `genesis::seed_default_roles` | `principal::genesis` | Stamp the default roles (`root`, `conversation`, `worker`, `group`, `chair`) under `roles/`, create-if-missing (provision + every boot) |
 | `ChannelPort::binding_for` | `peko_channel::port` | The principal's `Option<Binding>` for a channel |
 | `ChannelStore::{create, invite, leave, join_remote}` | `peko_channel::store` | A `dm` needs a pair id; invite into and leave of a DM are refused; leaving a group drops the binding; `join_remote` takes `kind` + an optional receiver-local binding and refuses a conflicting kind |
@@ -1426,7 +1436,7 @@ slug path within the author's principal (attribution only; see
 ## The channel-activity digest
 
 A prompt-section provider renders unread channel activity into the
-`{{session_context}}` tail section, backed by per-session read positions
+`session_activity` tail section, backed by per-session read positions
 (see [Data model](DATA_MODEL.md) §5¾.1).
 
 | Component | Module | Purpose |

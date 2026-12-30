@@ -87,6 +87,11 @@ pub struct AgentConfig {
     /// and tool session slot). Runtime-set only.
     #[serde(skip)]
     pub role: Option<String>,
+
+    /// A delegated run: it starts with most tools in short
+    /// (`peko_engine::short_tools`). Runtime-set only.
+    #[serde(skip)]
+    pub delegated: bool,
 }
 
 impl Default for AgentConfig {
@@ -110,6 +115,7 @@ impl Default for AgentConfig {
             conversation_channel: None,
             acting_for: None,
             role: None,
+            delegated: false,
         }
     }
 }

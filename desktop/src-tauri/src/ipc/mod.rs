@@ -2955,6 +2955,30 @@ impl IpcClient {
             .await
     }
 
+    /// Mirror of `RequestPacket::ChannelPageApp` (runtime ADR-166): one
+    /// thing asked of an app in `channel`.
+    pub async fn channel_page_app(
+        &self,
+        channel: &str,
+        msg_id: &str,
+        file: &str,
+        action: &serde_json::Value,
+    ) -> Result<serde_json::Value> {
+        ensure_daemon().await?;
+        let req = serde_json::json!({
+            "type": "channel_page_app",
+            "protocol_version": PROTOCOL_VERSION,
+            "request_id": 1u64,
+            "channel": channel,
+            "msg_id": msg_id,
+            "file": file,
+            "action": action,
+        });
+        // The engine waits 10 seconds for the computer that keeps the app.
+        self.request_response_with_timeout(req, Duration::from_secs(20))
+            .await
+    }
+
     /// Mirror of `RequestPacket::SecretList` (runtime ADR-116): a peko's
     /// secret names and the secret requests waiting for its owner.
     pub async fn secret_list(&self, name: &str) -> Result<serde_json::Value> {

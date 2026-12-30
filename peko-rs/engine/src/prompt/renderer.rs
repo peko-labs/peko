@@ -64,6 +64,7 @@
 
 use super::context::{
     render_quota_tripped_section, render_unheard_section, IterationBudgetState, TurnPromptContext,
+    SPEAK_FIRST,
 };
 use super::memory::{HotKb, KB_SCOPE_UNRESTRICTED};
 use super::placeholder::{replace_placeholders, Placeholder};
@@ -118,7 +119,10 @@ impl PromptRenderer {
         let rendered = self.tooling.render_prompt_sections(&section_request).await;
         let skills = rendered.get("skills").unwrap_or("").to_string();
         let agents = rendered.get("roles").unwrap_or("").to_string();
-        let session_ctx = rendered.get("session_context").unwrap_or("").to_string();
+        // The template has one marker for both.
+        let session_ctx = ["session_context", SESSION_ACTIVITY_SECTION]
+            .map(|name| rendered.get(name).unwrap_or("").trim())
+            .join("\n");
 
         let hot = load_hot_kb(ctx, &rendered);
 
@@ -231,11 +235,13 @@ impl PromptRenderer {
                     .map(|(path, _)| path.into()),
             })
             .await;
+        let acting_for = rendered.get(ACTING_FOR_SECTION).unwrap_or("");
         let identity = rendered.get("identity").unwrap_or("").to_string();
         let agents = rendered.get("roles").unwrap_or("").to_string();
         let skills = rendered.get("skills").unwrap_or("").to_string();
         let workflows = rendered.get("workflows").unwrap_or("").to_string();
         let session_ctx = rendered.get("session_context").unwrap_or("").to_string();
+        let session_activity = rendered.get(SESSION_ACTIVITY_SECTION).unwrap_or("");
         let plans = rendered.get("plans").unwrap_or("").to_string();
         let conversation_notes = rendered.get(CONVERSATION_NOTES_SECTION).unwrap_or("");
         let conversation_files = rendered.get(CONVERSATION_FILES_SECTION).unwrap_or("");
@@ -252,6 +258,13 @@ impl PromptRenderer {
         // vanishing silently (ADR-052 D2, codex-style diff semantics).
         // `CurrentTime` is exempt (it changes every minute; notices
         // would be noise).
+        // Whom the run acts for names what started the turn, so it changes
+        // nearly every turn; who the peko is does not.
+        if let Some(section) =
+            state.take_changed(SectionSlot::ActingFor, acting_for.trim().to_string())
+        {
+            sections.push(section);
+        }
         if let Some(section) =
             state.take_changed(SectionSlot::Identity, format_identity_section(&identity))
         {
@@ -327,6 +340,12 @@ impl PromptRenderer {
         ) {
             sections.push(section);
         }
+        if let Some(section) = state.take_changed(
+            SectionSlot::SessionActivity,
+            format_session_activity_section(session_activity),
+        ) {
+            sections.push(section);
+        }
         // The principal's open plans (owner runs only — the provider
         // renders nothing otherwise). On change, so a step marked done
         // mid-run re-injects the updated plan.
@@ -375,7 +394,8 @@ impl PromptRenderer {
         }
         if ctx.unheard {
             let iteration = ctx.iteration_budget.map_or(1, |b| b.iteration);
-            sections.extend(render_unheard_section(iteration).map(str::to_string));
+            let told = state.told_to_speak_first();
+            sections.extend(render_unheard_section(iteration, told).map(str::to_string));
         }
 
         // Event-edged sections: the loop sets these fields only on the
@@ -408,6 +428,7 @@ const SECTION_JOINER: &str = "\n\n";
 /// The on-change sections tracked by [`RuntimeContextState`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum SectionSlot {
+    ActingFor,
     Identity,
     ConversationNotes,
     ConversationFiles,
@@ -419,6 +440,7 @@ enum SectionSlot {
     RoleNote,
     ProjectContext,
     SessionContext,
+    SessionActivity,
     Plans,
     Roles,
     Skills,
@@ -432,7 +454,8 @@ enum SectionSlot {
 /// second dispatch under the custom-section path. The tooling runtime
 /// dispatches exactly these names to its providers, plus any custom
 /// workspace-hook names.
-pub const BUILTIN_PROMPT_SECTIONS: [&str; 11] = [
+pub const BUILTIN_PROMPT_SECTIONS: [&str; 13] = [
+    ACTING_FOR_SECTION,
     "identity",
     CONVERSATION_NOTES_SECTION,
     CONVERSATION_FILES_SECTION,
@@ -440,11 +463,22 @@ pub const BUILTIN_PROMPT_SECTIONS: [&str; 11] = [
     "skills",
     "workflows",
     "session_context",
+    SESSION_ACTIVITY_SECTION,
     "plans",
     CLOCK_SECTION,
     KB_SCOPE_SECTION,
     PROJECT_SCOPE_SECTION,
 ];
+
+/// The section with the `<acting-for>` block (ADR-078 D1): whom the run
+/// acts for and what started it.
+pub const ACTING_FOR_SECTION: &str = "acting_for";
+
+/// The section with what is going on around the session: the group's
+/// board, unread posts, reactions, open tasks. Apart from
+/// `session_context` (where the session sits, who is in its
+/// conversations), which hardly changes and would be sent again with it.
+pub const SESSION_ACTIVITY_SECTION: &str = "session_activity";
 
 /// The section with the run's `Current time: ` line, for a run whose
 /// person's clock is not this computer's. Empty: this computer's time.
@@ -476,6 +510,7 @@ impl SectionSlot {
     /// notice lines (ADR-052 D2).
     fn label(self) -> &'static str {
         match self {
+            SectionSlot::ActingFor => "acting for",
             SectionSlot::Identity => "principal identity",
             SectionSlot::ConversationNotes => "conversation notes",
             SectionSlot::ConversationFiles => "conversation files",
@@ -487,6 +522,7 @@ impl SectionSlot {
             SectionSlot::RoleNote => "role note",
             SectionSlot::ProjectContext => "project instructions",
             SectionSlot::SessionContext => "session context",
+            SectionSlot::SessionActivity => "session activity",
             SectionSlot::Plans => "open plans",
             SectionSlot::Roles => "roles",
             SectionSlot::Skills => "skills",
@@ -507,6 +543,7 @@ impl SectionSlot {
     /// `format_*` function to its head.
     fn head(self) -> &'static str {
         match self {
+            SectionSlot::ActingFor => "<acting-for>\n",
             SectionSlot::Identity => "## Principal identity\n",
             SectionSlot::ConversationNotes => "## This conversation's notes\n",
             SectionSlot::ConversationFiles => "## This conversation's other files\n",
@@ -521,6 +558,7 @@ impl SectionSlot {
             SectionSlot::RoleNote => "## Your standing notes (",
             SectionSlot::ProjectContext => "## Project instructions (",
             SectionSlot::SessionContext => "## Session context\n",
+            SectionSlot::SessionActivity => "## Session activity\n",
             SectionSlot::Plans => "## Open plans\n",
             SectionSlot::Roles => "## Available Roles\n",
             SectionSlot::Skills => "## Skills\n",
@@ -556,6 +594,7 @@ impl SectionSlot {
 /// applies._" notice instead of vanishing silently.
 #[derive(Debug, Default)]
 pub struct RuntimeContextState {
+    acting_for: Option<String>,
     identity: Option<String>,
     conversation_notes: Option<String>,
     conversation_files: Option<String>,
@@ -567,6 +606,7 @@ pub struct RuntimeContextState {
     role_note: Option<String>,
     project_context: Option<String>,
     session_context: Option<String>,
+    session_activity: Option<String>,
     plans: Option<String>,
     roles: Option<String>,
     skills: Option<String>,
@@ -619,8 +659,16 @@ impl RuntimeContextState {
         }
     }
 
+    /// Whether an earlier turn in the history already told the model in
+    /// full to speak before it works ([`SPEAK_FIRST`]). Not after a
+    /// summary: that replaced the turn that said it.
+    fn told_to_speak_first(&self) -> bool {
+        self.carried.iter().any(|body| body.contains(SPEAK_FIRST))
+    }
+
     fn cell_mut(&mut self, slot: SectionSlot) -> &mut Option<String> {
         match slot {
+            SectionSlot::ActingFor => &mut self.acting_for,
             SectionSlot::Identity => &mut self.identity,
             SectionSlot::ConversationNotes => &mut self.conversation_notes,
             SectionSlot::ConversationFiles => &mut self.conversation_files,
@@ -632,6 +680,7 @@ impl RuntimeContextState {
             SectionSlot::RoleNote => &mut self.role_note,
             SectionSlot::ProjectContext => &mut self.project_context,
             SectionSlot::SessionContext => &mut self.session_context,
+            SectionSlot::SessionActivity => &mut self.session_activity,
             SectionSlot::Plans => &mut self.plans,
             SectionSlot::Roles => &mut self.roles,
             SectionSlot::Skills => &mut self.skills,
@@ -1383,6 +1432,14 @@ fn format_session_context_section(ctx: &TurnPromptContext, text: &str) -> String
         return String::new();
     }
     format!("## Session context\n\n{lines}")
+}
+
+fn format_session_activity_section(text: &str) -> String {
+    let trimmed = text.trim();
+    if trimmed.is_empty() {
+        return String::new();
+    }
+    format!("## Session activity\n\n{trimmed}\n")
 }
 
 fn render_soft_cancel_section() -> String {
@@ -3157,6 +3214,76 @@ mod tests {
         );
     }
 
+    /// What changes nearly every turn (whom the run acts for, unread
+    /// posts) is sent alone: who the peko is and who is in its
+    /// conversations stay unsent.
+    #[tokio::test]
+    async fn a_new_turn_does_not_resend_what_stays_the_same() {
+        let core = Arc::new(EmptyToolingRuntime::default());
+        let set = |name: &str, text: &str| {
+            core.section_texts
+                .lock()
+                .unwrap()
+                .insert(name.to_string(), text.to_string());
+        };
+        set(
+            "acting_for",
+            "<acting-for>\nOrigin: a message\n</acting-for>",
+        );
+        set("identity", "name: Ada");
+        set("session_context", "your position: `sess:/a`");
+        set("session_activity", "2 new messages");
+        let renderer = PromptRenderer::new(core.clone());
+        let ctx = empty_ctx();
+        let first = renderer
+            .render_runtime_context(&ctx, &mut RuntimeContextState::default())
+            .await
+            .unwrap();
+        assert!(first.contains("name: Ada") && first.contains("your position"));
+
+        set(
+            "acting_for",
+            "<acting-for>\nOrigin: cron job x\n</acting-for>",
+        );
+        set("session_activity", "");
+        let mut state = RuntimeContextState::from_history(&history_after(&first));
+        let second = renderer
+            .render_runtime_context(&ctx, &mut state)
+            .await
+            .unwrap();
+        assert!(second.contains("Origin: cron job x"), "{second}");
+        assert!(
+            second.contains("_The \"session activity\" section no longer applies._"),
+            "{second}"
+        );
+        assert!(!second.contains("name: Ada"), "{second}");
+        assert!(!second.contains("your position"), "{second}");
+    }
+
+    /// The reminder to speak before working comes with every turn that
+    /// answers a person: whole the first time, short while the whole one
+    /// is still in the history, whole again after a summary.
+    #[tokio::test]
+    async fn the_reminder_to_speak_first_is_whole_once() {
+        let renderer = PromptRenderer::new(empty_funnel());
+        let mut ctx = empty_ctx();
+        ctx.iteration_budget = Some(IterationBudgetState { iteration: 1 });
+        ctx.unheard = true;
+        let first = renderer
+            .render_runtime_context(&ctx, &mut RuntimeContextState::default())
+            .await
+            .unwrap();
+        assert!(first.contains(SPEAK_FIRST), "{first}");
+        let mut later = RuntimeContextState::from_history(&history_after(&first));
+        let second = renderer
+            .render_runtime_context(&ctx, &mut later)
+            .await
+            .unwrap();
+        assert!(!second.contains(SPEAK_FIRST), "{second}");
+        assert!(second.contains("heard nothing from you"), "{second}");
+        assert!(second.contains("`ChannelSend`"), "{second}");
+    }
+
     /// Custom (workspace-hook) sections follow the same rules across
     /// turns.
     #[tokio::test]
@@ -3408,6 +3535,10 @@ mod tests {
             (
                 SectionSlot::SessionContext,
                 format_session_context_section(&ctx, "x"),
+            ),
+            (
+                SectionSlot::SessionActivity,
+                format_session_activity_section("x"),
             ),
             (SectionSlot::Plans, format_plans_section("x")),
             (SectionSlot::Roles, format_roles_section("x")),

@@ -75,6 +75,9 @@ const MAX_PERSON_NAME_CHARS: usize = 80;
 /// Longest group name a phone may give (as a roster chain allows).
 const MAX_GROUP_NAME_CHARS: usize = 128;
 
+/// The most faces a group's icon shows, as on the desktop.
+const GROUP_FACES: usize = 4;
+
 /// What the daemon keeps for phones and the device list.
 pub(crate) struct DeviceRuntime {
     pub(crate) gate: Arc<DeviceGate>,
@@ -405,6 +408,20 @@ impl AppState {
                     _ => Err("unexpected answer".into()),
                 }
             }
+            // ADR-108 D19: an app in a group (ADR-166), as on the computer.
+            "page_app" => {
+                let channel = self.person_channel(arg_str(args, "channel")?).await?;
+                let action = serde_json::from_value(args["action"].clone())
+                    .map_err(|e| format!("[bad_request] `action`: {e}"))?;
+                self.tunnel_channel_port
+                    .page_app(
+                        &channel,
+                        arg_str(args, "msg_id")?,
+                        arg_str(args, "file")?,
+                        action,
+                    )
+                    .await
+            }
             "watch" => {
                 self.devices.gate.watch(&device.device_id);
                 self.start_device_pump();
@@ -658,6 +675,36 @@ impl AppState {
         config.identity.avatar.clone()
     }
 
+    /// Whose faces make a group's icon, as the desktop picks them
+    /// (`groupFaces`): the first others on its member list, and the person
+    /// while a place is left. Empty when the list can't be read.
+    async fn group_faces(&self, channel: &ChannelId) -> Vec<Value> {
+        let asked = RequestPacket::ChannelInfo {
+            request_id: 1,
+            channel: channel.as_str().to_string(),
+        };
+        let Ok(ResponsePacket::ChannelInfoResult { mut people, .. }) =
+            self.as_local_user(asked).await
+        else {
+            return Vec::new();
+        };
+        // Stable: the others keep their order.
+        people.sort_by_key(|p| p.you);
+        let mut faces = Vec::new();
+        for person in people.into_iter().take(GROUP_FACES) {
+            let mut face = json!({
+                "address": person.address,
+                "name": person.display_name.or(person.name),
+            });
+            if let Ok(actor) = ActorRef::from_str(&person.address) {
+                let info = self.channel_port.actor_info(&actor).await;
+                put(&mut face, "avatar", self.hosted_avatar(&info).await);
+            }
+            faces.push(face);
+        }
+        faces
+    }
+
     async fn verb_conversations(&self) -> Result<Value, String> {
         let store = self.store();
         let working = self.working_channels().await;
@@ -773,6 +820,7 @@ impl AppState {
                 }
                 ConversationKind::Group => {
                     row["name"] = json!(store.channel_name(&channel).await.unwrap_or_default());
+                    row["faces"] = json!(self.group_faces(&channel).await);
                 }
             }
             // A conversation nobody has written in yet is as new as the
@@ -4480,6 +4528,56 @@ mod tests {
         assert!(board["items"].as_array().unwrap().is_empty());
     }
 
+    /// A phone starts a poll in a group and votes in it (ADR-108 D19).
+    #[tokio::test]
+    async fn a_phone_uses_an_app_in_a_group() {
+        let mut rig = Rig::new().await;
+        let (group, peko) = rig.group().await;
+        let page = tempfile::tempdir().unwrap();
+        let page = page.path().join("poll.html");
+        let html = r#"<script id="peko-app">{"title": "Dinner", "lists": {"vote": {"per_person": 1}}}</script>"#;
+        std::fs::write(&page, html).unwrap();
+        let files_dir = rig.app.store().files_dir(&group).await.unwrap();
+        let (digest, size) =
+            crate::principal::attachments::store_file(&files_dir, &page, "poll.html")
+                .await
+                .unwrap();
+        let file = peko_protocol::channel::Attachment {
+            name: "poll.html".into(),
+            path: String::new(),
+            mime: "text/html".into(),
+            size,
+            sha256: Some(digest.clone()),
+        };
+        let post = PostMsg::root("Dinner?").with_attachments(vec![file]);
+        let (_, event) = rig
+            .app
+            .store()
+            .post_with_event(&group, &peko, post)
+            .await
+            .unwrap();
+        let ChannelEvent::Posted { msg_id, .. } = event else {
+            panic!("a post");
+        };
+        let ask = |action: Value| json!({ "channel": group.as_str(), "msg_id": msg_id, "file": digest, "action": action });
+        let vote = json!({ "do": "add", "list": "vote", "value": "thai" });
+        let early = rig.ask("page_app", ask(vote.clone())).await.unwrap_err();
+        assert!(early.contains("not been started"), "{early}");
+        let started = rig
+            .ask("page_app", ask(json!({ "do": "start" })))
+            .await
+            .unwrap();
+        assert_eq!(started["yours"], true);
+        let voted = rig.ask("page_app", ask(vote)).await.unwrap();
+        assert_eq!(voted["lists"]["vote"][0]["value"], "thai");
+        assert_eq!(voted["lists"]["vote"][0]["mine"], true);
+        let odd = rig
+            .ask("page_app", ask(json!({ "do": "run" })))
+            .await
+            .unwrap_err();
+        assert!(odd.starts_with("[bad_request]"), "{odd}");
+    }
+
     /// Two tries at one post arrive together when a dead signal comes back.
     #[tokio::test]
     async fn two_tries_at_once_post_once() {
@@ -4790,6 +4888,10 @@ mod tests {
             ),
             ("stop", json!({ "channel": private.as_str() })),
             ("board", json!({ "channel": private.as_str() })),
+            (
+                "page_app",
+                json!({ "channel": private.as_str(), "msg_id": "m", "file": "f", "action": { "do": "read" } }),
+            ),
         ] {
             let refused = rig.ask(verb, args).await.unwrap_err();
             assert!(refused.starts_with("[not_found]"), "{verb}: {refused}");
@@ -5208,6 +5310,22 @@ mod tests {
             .map(|m| m.get("avatar").and_then(Value::as_str))
             .collect();
         assert_eq!(faces.iter().flatten().collect::<Vec<_>>(), [&"garden:fern"]);
+
+        // The list of chats says whose faces make the group's icon: the
+        // others first, then the person.
+        let list = rig.ask("conversations", json!({})).await.unwrap();
+        let row = list["conversations"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|c| c["channel"] == channel.as_str())
+            .unwrap();
+        let faces = row["faces"].as_array().unwrap();
+        assert_eq!(faces.len(), 2, "{row}");
+        assert_eq!(faces[0]["address"], mochi);
+        assert_eq!(faces[0]["name"], "Mochi");
+        assert_eq!(faces[0]["avatar"], "garden:fern");
+        assert_eq!(faces[1]["address"], members[0]["address"]);
 
         // What makes the person's own peko answer, and nobody else's row.
         let wake = |info: &Value, of: &str| {

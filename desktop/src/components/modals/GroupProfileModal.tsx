@@ -5,7 +5,7 @@ import { Trans, useTranslation } from "react-i18next";
 import { useChannel, useChannelInfo } from "../../hooks/useChannels";
 import { useChannelDirectory } from "../../hooks/useChannelDirectory";
 import { currentLocale } from "../../i18n";
-import { groupMonogram } from "../../lib/format";
+import GroupFace from "../GroupFace";
 
 function Fact({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -17,7 +17,7 @@ function Fact({ label, children }: { label: string; children: ReactNode }) {
 }
 
 /**
- * A group's profile card, as a person and a peko have one: its monogram
+ * A group's profile card, as a person and a peko have one: its icon
  * and name, how many are in it, who made it and when. A member goes on
  * from here to its settings.
  */
@@ -58,7 +58,7 @@ export default function GroupProfileModal({
           </button>
         </div>
         <div className="flex items-center gap-3 px-5" data-testid="group-profile-card">
-          <span className="tile h-12 w-12 rounded-xl text-base font-semibold">{groupMonogram(name)}</span>
+          <GroupFace channelId={channelId} name={name} size="lg" />
           <div className="min-w-0 flex-1">
             <p className="truncate text-sm font-semibold text-fg">{name}</p>
             <p className="flex items-center gap-1.5 text-xs text-fg-muted">
