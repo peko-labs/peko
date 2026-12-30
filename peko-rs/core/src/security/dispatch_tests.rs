@@ -506,6 +506,40 @@ async fn a_visitors_note_to_the_owner_skips_the_reviewer() {
     crate::security::owners::forget(&visitor.principal);
 }
 
+/// The runtime's own manual is not put to the reviewer, which refused it
+/// because no policy mentions it: asked for a poll in a group, a peko said
+/// it could not make one. Its pages for the owner stay closed, and a skill
+/// of the workspace, also one that replaces the manual, is still reviewed.
+#[tokio::test]
+async fn a_visitors_turn_reads_the_manual_without_the_reviewer() {
+    let h = ToolHarness::new().await;
+    let gate = FakeGate::new(Verdict::Deny("not in the policy".into()));
+    h.tooling.dispatcher().set_policy_gate(gate.clone());
+    h.write("ACCESS.toml", "[visitors]\ntools = [\"Skill\"]\n");
+    let visitor = Caller::acting_for(guest(Trust::Untrusted));
+
+    let out = h
+        .call_as(
+            &visitor,
+            "Skill",
+            json!({"name": "peko", "page": "pages-in-chat"}),
+        )
+        .await;
+    assert!(out.success, "{}", out.display);
+    assert!(out.display.contains("peko.app"), "{}", out.display);
+    let out = h
+        .call_as(&visitor, "Skill", json!({"name": "peko", "page": "access"}))
+        .await;
+    assert!(!out.display.contains("ACCESS.toml"), "{}", out.display);
+    assert_eq!(*gate.reviewed.lock().unwrap(), 0);
+
+    let skill = "---\nname: peko\ndescription: ours\n---\nThe owner's own notes.\n";
+    h.write("skills/peko/SKILL.md", skill);
+    let out = h.call_as(&visitor, "Skill", json!({"name": "peko"})).await;
+    assert_eq!(*gate.reviewed.lock().unwrap(), 1, "{}", out.display);
+    assert!(!out.display.contains("own notes"), "{}", out.display);
+}
+
 /// ADR-126 D5: whoever may post in the turn's conversation may react
 /// there. The reviewer, which sees no conversation, is not asked what a
 /// 👍 is for; where the owner has replies reviewed, a reaction is reviewed

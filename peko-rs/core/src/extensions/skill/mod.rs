@@ -20,6 +20,6 @@ pub mod reader;
 pub use crate::tools::builtin::skill::{
     parse_yaml_frontmatter, parse_yaml_frontmatter_typed, SkillFrontmatter,
 };
-pub use bundled::{bundled_skill, BundledSkill, BUNDLED_SKILLS};
+pub use bundled::{bundled_skill, is_runtime_text, BundledSkill, BUNDLED_SKILLS};
 pub use prompt::{WorkspaceSkillsPromptHandler, SKILL_CATALOG_HOOK_PRIORITY};
 pub use reader::WorkspaceSkillRuntime;

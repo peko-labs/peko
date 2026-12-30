@@ -112,6 +112,14 @@ pub fn bundled_skill(name: &str) -> Option<&'static BundledSkill> {
     BUNDLED_SKILLS.iter().find(|skill| skill.name == name)
 }
 
+/// Whether skill `name` is the runtime's own text for a peko working in
+/// `workspace`: a bundled skill (the `peko` manual among them) that the
+/// workspace neither replaces nor changes a page of.
+#[must_use]
+pub fn is_runtime_text(workspace: &std::path::Path, name: &str) -> bool {
+    bundled_skill(name).is_some() && !workspace.join("skills").join(name).exists()
+}
+
 impl BundledSkill {
     /// The page called `name`, if this skill has one.
     #[must_use]

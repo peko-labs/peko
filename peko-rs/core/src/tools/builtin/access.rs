@@ -1133,10 +1133,7 @@ pub(crate) async fn context_mark_for(
             && c.start
                 .as_ref()
                 .and_then(|start| start["params"]["name"].as_str())
-                .is_some_and(|name| {
-                    crate::extensions::skill::bundled_skill(name).is_some()
-                        && !workspace.join("skills").join(name).exists()
-                })
+                .is_some_and(|name| crate::extensions::skill::is_runtime_text(workspace, name))
     };
     if let Some(tool) = mine.iter().filter(|c| !bundled_text(c)).find_map(|c| {
         let tool = c.tool()?;
