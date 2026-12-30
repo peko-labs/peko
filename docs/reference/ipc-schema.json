@@ -423,6 +423,17 @@
             "null"
           ]
         },
+        "publication": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Publication"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "`publication`: a post that would become public on PekoHub, or a\nchange to one that is, as readers would see it (ADR-165 D6). Never\n*always*."
+        },
         "reason": {
           "description": "The policy reviewer's reason it was unclear.",
           "type": "string"
@@ -6213,6 +6224,21 @@
       ],
       "type": "object"
     },
+    "Change": {
+      "description": "What a yes does.",
+      "oneOf": [
+        {
+          "const": "publish",
+          "description": "A private post becomes public.",
+          "type": "string"
+        },
+        {
+          "const": "edit",
+          "description": "A public post changes.",
+          "type": "string"
+        }
+      ]
+    },
     "ChangedFile": {
       "description": "One file a turn changed, as shown.",
       "properties": {
@@ -6888,6 +6914,23 @@
           "type": "string"
         }
       ]
+    },
+    "Detail": {
+      "description": "One more thing readers see on the post.",
+      "properties": {
+        "name": {
+          "description": "PekoHub's name for it: `price`, `place`, `topics`, `peko`.",
+          "type": "string"
+        },
+        "value": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "value"
+      ],
+      "type": "object"
     },
     "DeviceInfo": {
       "description": "A device on the account's list, as `device_list` reports it (ADR-111).",
@@ -9022,6 +9065,65 @@
         "api_format",
         "auth",
         "source"
+      ],
+      "type": "object"
+    },
+    "Publication": {
+      "description": "A post as it would be public, as the request holds it.",
+      "properties": {
+        "author": {
+          "description": "Whose name it shows: `@handle`, or the post's alias.",
+          "type": "string"
+        },
+        "base": {
+          "description": "When the post had last changed as it was read for the request.",
+          "type": "string"
+        },
+        "body": {
+          "type": "string"
+        },
+        "change": {
+          "$ref": "#/$defs/Change"
+        },
+        "changed": {
+          "default": [],
+          "description": "For [`Change::Edit`]: the names of what it changes.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "details": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Detail"
+          },
+          "type": "array"
+        },
+        "post": {
+          "description": "The post's id on PekoHub.",
+          "type": "string"
+        },
+        "sends": {
+          "description": "The fields the yes sends."
+        },
+        "title": {
+          "type": "string"
+        },
+        "url": {
+          "default": "",
+          "description": "The post's page.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "post",
+        "change",
+        "base",
+        "author",
+        "title",
+        "body",
+        "sends"
       ],
       "type": "object"
     },

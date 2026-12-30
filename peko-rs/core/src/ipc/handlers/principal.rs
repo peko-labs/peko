@@ -2881,6 +2881,7 @@ async fn approval_info(
             None => None,
         },
         introduction: crate::principal::introductions::introduction_of(record),
+        publication: crate::principal::publications::publication_of(record),
     }
 }
 

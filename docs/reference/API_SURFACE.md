@@ -372,6 +372,10 @@ waiting draft's files with the `file` verb, the draft's id as `msg_id`.
 files one of kind `introduction`, whose parts are in
 `ApprovalInfo.introduction`; approving it makes the group and its link, or
 takes the owner's address, and sends it to the person as the peko.
+`Hub` (`tools::builtin::HubTool`, `principal::publications`) files one of kind
+`publication` for a PekoHub post that would become public and for a change to
+one that is; `ApprovalInfo.publication` holds the post as readers would see it,
+and approving it makes the one call to PekoHub.
 IPC, local callers only and only for a conversation the person is a member
 of: `channel_annotations { channel_id }` →
 `channel_annotations_result { channel, rev, annotations }`;

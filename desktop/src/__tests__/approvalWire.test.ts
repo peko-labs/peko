@@ -32,4 +32,17 @@ describe("principalApprovals", () => {
     const [request] = await principalApprovals("alice");
     expect(request.introduction).toEqual(introduction);
   });
+
+  it("keeps the parts of a post to publish (runtime ADR-165 D6)", async () => {
+    const publication = {
+      change: "publish",
+      author: "@kai",
+      title: "Piano lessons",
+      body: "x",
+      details: [{ name: "price", value: "≥ 30 USD" }],
+    };
+    invokeMock.mockResolvedValue([{ id: "apr_post0123456789ab", kind: "publication", publication }]);
+    const [request] = await principalApprovals("alice");
+    expect(request.publication).toEqual(publication);
+  });
 });

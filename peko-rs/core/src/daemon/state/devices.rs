@@ -2309,6 +2309,7 @@ impl AppState {
                     "kind": crate::principal::policy_gate::request_kind(&record),
                     "draft": crate::principal::drafts::draft_of(&record),
                     "introduction": crate::principal::introductions::introduction_of(&record),
+                    "publication": crate::principal::publications::publication_of(&record),
                 }));
             }
         }

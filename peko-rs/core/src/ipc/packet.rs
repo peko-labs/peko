@@ -2693,6 +2693,11 @@ pub struct ApprovalInfo {
     /// peko's words to them (ADR-165 D6). Never *always*.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub introduction: Option<crate::principal::introductions::Introduction>,
+    /// `publication`: a post that would become public on PekoHub, or a
+    /// change to one that is, as readers would see it (ADR-165 D6). Never
+    /// *always*.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub publication: Option<crate::principal::publications::Publication>,
 }
 
 /// One of `ChannelDraftsResult`'s rows: whose draft, and the request.

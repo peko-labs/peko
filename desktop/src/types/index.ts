@@ -340,6 +340,22 @@ export interface ApprovalRequest {
   draft?: DraftedMessage | null;
   /** `introduction`: someone a peko wants to put you in touch with (runtime ADR-165 D6). */
   introduction?: Introduction | null;
+  /** `publication`: a post a peko wants to make public, or a change to one that is (runtime ADR-165 D6). */
+  publication?: Publication | null;
+}
+
+/** A PekoHub post as readers would see it once you allow it. */
+export interface Publication {
+  /** `publish`: a private post becomes public. `edit`: a public post changes. */
+  change: "publish" | "edit";
+  /** Whose name it shows: `@handle`, or the post's alias. */
+  author: string;
+  title: string;
+  body: string;
+  /** What else it says, by PekoHub's names: `price`, `place`, `topics`. */
+  details: { name: string; value: string }[];
+  /** With `edit`: the names of what changes. */
+  changed?: string[];
 }
 
 /** Someone who wrote to a peko, and what they get once you allow it. */

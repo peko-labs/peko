@@ -138,6 +138,34 @@
     "allow": "紹介してもらう",
     "refuse": "やめておく"
   },
+  "publish": {
+    "title": "{{peko}} があなたの投稿を公開しようとしています",
+    "titleEdit": "{{peko}} があなたの公開中の投稿を変更しようとしています",
+    "what": "公開すると、{{author}} の投稿として PekoHub で誰でも読めます。それまでは、あなたとあなたの peko だけが読めます。",
+    "whatEdit": "許可するまで今のままです。変更点: {{fields}}",
+    "allow": "公開する",
+    "allowEdit": "変更を公開する",
+    "refuse": "非公開のままにする",
+    "refuseEdit": "このままにする",
+    "offering": "提供しています",
+    "looking": "探しています",
+    "fields": {
+      "title": "タイトル",
+      "body": "本文",
+      "deals": "取引",
+      "facts": "詳細",
+      "price": "価格",
+      "due": "期限",
+      "turnaround": "所要時間",
+      "place": "場所",
+      "includes": "含むもの",
+      "excludes": "含まないもの",
+      "topics": "トピック",
+      "peko": "対応する peko",
+      "site": "ウェブサイト",
+      "seed": "シード"
+    }
+  },
   "secret": {
     "request": "{{peko}} が <name/> を求めています",
     "mcpRequest": "{{peko}} が MCP サーバー <server/> 用に <name/> を求めています",

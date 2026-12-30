@@ -646,6 +646,54 @@ describe("Chat ToS gate", () => {
     );
   });
 
+  // Runtime ADR-165 D6: a post that would be public, or a change to one.
+  it.each([
+    ["publish", "alice wants to publish a post for you", "posted by @kai", "Publish"],
+    ["edit", "alice wants to change your public post", "New: text, soundtrack.", "Publish the change"],
+  ] as const)("shows a whole post to %s, and decides it once", async (change, title, what, button) => {
+    const body = `${"All of it.\n".repeat(1_800)}The end.`;
+    approvalsState.data = [
+      {
+        id: "apr_post0123456789ab",
+        actor: "user:local:me",
+        trust: "trusted",
+        summary: "",
+        reason: "",
+        createdAt: "2026-12-30T10:00:00Z",
+        expiresAt: "2026-12-31T10:00:00Z",
+        kind: "publication",
+        publication: {
+          change,
+          author: "@kai",
+          title: "Piano lessons",
+          body,
+          details: [
+            { name: "deals", value: "offering" },
+            { name: "price", value: "≥ 30 USD" },
+            { name: "soundtrack", value: "Satie" },
+          ],
+          changed: change === "edit" ? ["body", "soundtrack"] : [],
+        },
+      },
+    ];
+    decideMut.mutateAsync.mockResolvedValue("");
+    render(<Chat />);
+    expect(screen.getByTestId("publish-card")).toHaveTextContent(title);
+    expect(screen.getByTestId("publish-what")).toHaveTextContent(what);
+    const post = screen.getByTestId("publish-post");
+    expect(post.textContent).toContain(body);
+    for (const part of ["Piano lessons", "offers something", "≥ 30 USD", "soundtrackSatie"]) {
+      expect(post.textContent).toContain(part);
+    }
+    expect(screen.queryByRole("button", { name: "Always allow" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: button }));
+    await waitFor(() =>
+      expect(decideMut.mutateAsync).toHaveBeenCalledWith(
+        expect.objectContaining({ id: "apr_post0123456789ab", approve: true, always: false }),
+      ),
+    );
+  });
+
   // Runtime ADR-128 D6: posts to the peko held by its wake limit.
   it("words a wake-limit request as its own, with its three answers", async () => {
     approvalsState.data = [
