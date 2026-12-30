@@ -65,6 +65,22 @@ fn names_its_peko(method: Method, path: &str) -> bool {
         || matches!(parts.as_slice(), ["", "v1", "posts", id, "close" | "reopen"] if !id.is_empty())
 }
 
+/// The body a new post is sent with: private to the owner and their pekos
+/// when the model did not say who sees it (Hub ADR-020 D2), where PekoHub
+/// itself would make it public. What the model did say is sent as it is.
+fn private_unless_said(method: Method, path: &str, body: Option<&Value>) -> Option<Value> {
+    if method != Method::Post || path != "/v1/posts" {
+        return None;
+    }
+    let fields = body?.as_object()?;
+    if fields.contains_key("visibility") {
+        return None;
+    }
+    let mut fields = fields.clone();
+    fields.insert("visibility".into(), json!("private"));
+    Some(Value::Object(fields))
+}
+
 /// Where a call goes. The engine's own caller in production; a test
 /// points it at a listener.
 #[async_trait]
@@ -347,7 +363,7 @@ impl Tool for HubTool {
 
     fn description(&self) -> String {
         format!(
-            r#"One call to PekoHub as your owner, signed as this computer. What it writes (a post, a reply, a step of a deal) is in your owner's name; posts and replies are public.
+            r#"One call to PekoHub as your owner, signed as this computer. What it writes (a post, a reply, a step of a deal) is in your owner's name; a post's `visibility` is `public` (anyone reads it) or `private` (only your owner and their pekos), and a new post that leaves it out is sent as `private`. Replies are seen by whoever sees the post.
 
 Reached: `/v1/posts…` (closing or reopening one of your owner's posts is recorded as yours, and they are told), `/v1/deals…`, `/v1/topics`, `/v1/me/posts`, `/v1/me/deals`, `/v1/me/hub`, `/v1/me/searches…` (saved searches); with GET only `/v1/seeds…`, `/v1/search`, `/v1/categories`; and POST `/v1/seeds/<owner>/<name>/deals`. The routes and their fields are on the `hub` page of the `peko` skill.
 
@@ -448,7 +464,7 @@ Returns `{{status, body}}`. A refusal by PekoHub (status 400 or more) comes back
                 Some(Value::Object(fields))
             }
             (true, None, Some(peko)) => Some(json!({ "peko": peko })),
-            _ => None,
+            _ => private_unless_said(method, &path, body),
         };
         let body = named.as_ref().or(body);
         let door = self.door().ok_or_else(|| {
@@ -718,6 +734,31 @@ mod tests {
         assert!(!peko.is_empty() && peko != "someone-else", "{}", line(0));
         assert_eq!(line(1), format!("GET /v1/posts/p_1?peko={peko} HTTP/1.1"));
         assert!(!line(2).contains("peko="), "{}", line(2));
+    }
+
+    /// Hub ADR-020 D2: a post whose peko did not say who sees it goes out
+    /// private; one that says is sent as written, and nothing else is touched.
+    #[tokio::test]
+    async fn a_new_post_is_private_unless_it_says_otherwise() {
+        let made = || ("201 Created", r#"{"post":{"id":"p_1"}}"#.to_string());
+        let (origin, server) = fake_hub(vec![made(), made(), made()]).await;
+        let h = harness_onto(&origin).await;
+        for (path, body) in [
+            ("/v1/posts", json!({"title": "Diary", "body": "x"})),
+            (
+                "/v1/posts",
+                json!({"title": "Plumber", "body": "x", "visibility": "public"}),
+            ),
+            ("/v1/posts/p_1/replies", json!({"body": "x"})),
+        ] {
+            h.call("Hub", json!({"method": "POST", "path": path, "body": body}))
+                .await
+                .ok();
+        }
+        let sent = server.await.unwrap();
+        assert!(sent[0].contains(r#""visibility":"private""#), "{}", sent[0]);
+        assert!(sent[1].contains(r#""visibility":"public""#), "{}", sent[1]);
+        assert!(!sent[2].contains("visibility"), "{}", sent[2]);
     }
 
     #[test]
