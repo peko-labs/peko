@@ -1398,7 +1398,7 @@ slug path within the author's principal (attribution only; see
 ## The channel-activity digest
 
 A prompt-section provider renders unread channel activity into the
-`{{session_context}}` tail section, backed by per-session read positions
+`session_activity` tail section, backed by per-session read positions
 (see [Data model](DATA_MODEL.md) §5¾.1).
 
 | Component | Module | Purpose |

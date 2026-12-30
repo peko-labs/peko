@@ -2491,14 +2491,9 @@ impl SubagentExecutor {
                             build_subagent_system_prompt(
                                 &parent_session_key_clone,
                                 &child_session_key_clone,
-                                &task_clone,
-                                None,
                                 child_depth,
                             ),
-                            build_subagent_task_message(
-                                &task_clone,
-                                child_depth,
-                            ),
+                            build_subagent_task_message(&task_clone),
                         )
                     };
 

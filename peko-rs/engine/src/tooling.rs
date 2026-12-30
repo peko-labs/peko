@@ -109,7 +109,7 @@ pub struct PromptSectionRequest {
     pub workspace: String,
     /// The running session's id (session-context providers key off it).
     pub session_id: String,
-    /// Whom the run acts for (ADR-078); the `identity` section renders it.
+    /// Whom the run acts for (ADR-078); the `acting_for` section renders it.
     pub acting_for: Option<peko_tools_core::ActingFor>,
     /// The `AGENTS.md` the prompt would show, for the
     /// [`PROJECT_SCOPE_SECTION`](crate::prompt::renderer::PROJECT_SCOPE_SECTION)
@@ -118,8 +118,8 @@ pub struct PromptSectionRequest {
 }
 
 /// The rendered per-turn tail sections: `(section_name, text)` pairs.
-/// Built-in section names: `identity`, `roles`, `skills`,
-/// `workflows`, `session_context`. Workspace-hook `PromptSection`
+/// Built-in section names: `acting_for`, `identity`, `roles`, `skills`,
+/// `workflows`, `session_context`, `session_activity`. Workspace-hook `PromptSection`
 /// binds arrive under their own names.
 #[derive(Debug, Clone, Default)]
 pub struct PromptSections {

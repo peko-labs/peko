@@ -43,22 +43,31 @@ pub fn render_quota_tripped_section() -> String {
 /// posted or reacted there. Models tend to write "I'll look that up" beside
 /// their first tool call and take it as said, so the person waited in
 /// silence; the role says to speak first, but it is far up the prompt.
+pub const SPEAK_FIRST: &str = "When you can answer without a tool, just answer: no `ChannelSend`. \
+    Otherwise, before any other tool, call `ChannelSend` in the same response. For a quick job (a \
+    reminder, a note, a list, one look-up), react: {\"react\": \"<one emoji>\", \"parent\": \"<id \
+    of the message above>\"}; your answer follows in seconds. For longer work, say what you are \
+    doing: {\"text\": \"<one short line>\"}. The person has heard nothing from you since they \
+    wrote, and text beside a tool call reaches no one.";
+
+/// [`SPEAK_FIRST`] for a turn whose history already has it: still said
+/// where the peko acts, without the reasons.
+const SPEAK_FIRST_AGAIN: &str = "The person has heard nothing from you since they wrote. Unless \
+    you can answer without a tool, call `ChannelSend` before any other tool, in the same \
+    response: {\"react\": \"<one emoji>\", \"parent\": \"<id of the message above>\"} for a quick \
+    job, {\"text\": \"<one short line>\"} for longer work.";
+
+/// The reminder for `iteration`; `told` when the history holds
+/// [`SPEAK_FIRST`] already.
 ///
 /// Nothing on the second iteration: after one look-up a turn is mostly ready
 /// to answer, and told to call `ChannelSend` there it posted its answer and
 /// then ended with the same answer again.
 #[must_use]
-pub fn render_unheard_section(iteration: usize) -> Option<&'static str> {
+pub fn render_unheard_section(iteration: usize, told: bool) -> Option<&'static str> {
     match iteration {
-        0 | 1 => Some(
-            "When you can answer without a tool, just answer: no `ChannelSend`. Otherwise, before \
-             any other tool, call `ChannelSend` in the same response. For a quick job (a \
-             reminder, a note, a list, one look-up), react: {\"react\": \"<one emoji>\", \
-             \"parent\": \"<id of the message above>\"}; your answer follows in seconds. For \
-             longer work, say what you are doing: {\"text\": \"<one short line>\"}. The person \
-             has heard nothing from you since they wrote, and text beside a tool call reaches no \
-             one.",
-        ),
+        0 | 1 if told => Some(SPEAK_FIRST_AGAIN),
+        0 | 1 => Some(SPEAK_FIRST),
         2 => None,
         _ => Some(
             "The person has still heard nothing from you: what you write beside a tool call is not \
