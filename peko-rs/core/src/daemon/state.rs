@@ -2051,6 +2051,17 @@ impl crate::tunnel::TunnelHost for AppState {
         crate::daemon::community::nudge(community, peko);
     }
 
+    fn person_wrote(&self, person: &ActorRef) {
+        let resolver = self.path_resolver.clone();
+        let vault = Arc::clone(&self.vault);
+        let person = person.clone();
+        tokio::spawn(async move {
+            if let Err(e) = crate::tunnel::people::learn_name(&resolver, vault, &person).await {
+                tracing::debug!("could not learn a person's name: {e:#}");
+            }
+        });
+    }
+
     async fn hub_matches_arrived(&self, principal: &peko_subject::PrincipalId) {
         let Some(engine) = &self.cron_engine else {
             return;
