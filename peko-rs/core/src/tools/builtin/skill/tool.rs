@@ -661,6 +661,7 @@ mod tests {
                 "hooks",
                 "how-you-work",
                 "hub",
+                "hub-deals",
                 "improving-peko",
                 "mods",
                 "operating-peko",
