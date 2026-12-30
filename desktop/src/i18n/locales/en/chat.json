@@ -36,6 +36,19 @@
     "pageSends": "Click sends:",
     "pageSendsHint": "Point at a button in this page to see what it sends."
   },
+  "app": {
+    "byYou": "yours",
+    "start": "Start",
+    "stop": "Stop",
+    "newYours": "Start it to let everyone here save entries. They stay on your computer, and you can see them all.",
+    "new": "Waiting for {{name}} to start it.",
+    "runningYours": "Saved on your computer, where you can see every entry.",
+    "running": "Saved on {{name}}'s computer. {{name}} can see every entry.",
+    "stopped": "Stopped: nothing more is saved.",
+    "offline": "The computer that keeps this isn't connected, so nothing can be saved now.",
+    "offlineSince": "The computer that keeps this isn't connected, so nothing can be saved now. Shown as of {{when}}.",
+    "deleteAsk": "Delete every entry?"
+  },
   "imageViewer": {
     "fit": "Fit to window",
     "actualSize": "Actual size",

@@ -503,7 +503,8 @@ as mentioning it (ADR-126 D7).
 Accepts real conversation IDs including `dm_<hash>`. Each result includes current
 `participants` (`address`, `name`, and `display_name` / `handle` when they have one), the channel's
 `kind`, and the caller's `wake` policy (ADR-082). An event does not repeat the channel, and
-leaves out the fields only the runtime uses (`from`, `proof`). New and legacy histories remain readable; raw legacy local
+leaves out the fields only the runtime uses (`from`, `proof`). A post with a page that saves data
+(ADR-166) has `apps` on the computer that keeps it: each app's `title`, `state` and entries (`by`, `value`). New and legacy histories remain readable; raw legacy local
 authors are normalized when their principal identity is known. Watches and unread
 summaries use the same human/group mention rules as turn admission.
 
@@ -587,6 +588,8 @@ Send files to the person the run is talking to (ADR-088 D7) — the counterpart 
 | `text` | string | no | — |
 
 Each path (absolute, `~/…`, or relative to the workspace) passes the same floor as `Read` (ADR-113: an untrusted run reaches only its conversation's own folder and the paths `ACCESS.toml` shares; a path whose row says `ask` puts the call to the owner), then the file is copied to `<workspace>/attachments/<YYYY-MM-DD>/<8 hex>-<name>` under the inbound limits (at most 8 files, 20 MB each, regular files only; nothing is copied unless every file passes). In a conversation with anyone on the Hub or another runtime (ADR-094) the limits are 10 MB a file and 25 MB a call, and each file also goes to the channel's file store under its SHA-256, which the post carries; the other runtimes pull the bytes through PekoHub. The copies are posted on the run's conversation channel — the stamp's compartment — as one message from the principal with `text` as its caption, so `principal_log` and the desktop show them beside the reply. Returns `{success, channel, id, attachments: [{name, path, mime, size}]}` with absolute paths.
+
+An `.html` page may declare lists it saves data in (`<script type="application/json" id="peko-app">`, ADR-166 D1). A declaration the engine cannot serve is refused with what to correct, and nothing is sent; one it can puts the page in the conversation's file store, whoever is in it.
 
 A non-owner run's call goes to the policy reviewer too. Refused outside a conversation (cron, internal work). Calls run alone (not parallel).
 

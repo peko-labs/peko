@@ -36,6 +36,19 @@
     "pageSends": "Un clic invia:",
     "pageSendsHint": "Punta un pulsante di questa pagina per vedere cosa invia."
   },
+  "app": {
+    "byYou": "tua",
+    "start": "Avvia",
+    "stop": "Ferma",
+    "newYours": "Avviala per permettere a tutti qui di salvare voci. Restano sul tuo computer e puoi vederle tutte.",
+    "new": "In attesa che {{name}} la avvii.",
+    "runningYours": "Salvato sul tuo computer, dove puoi vedere ogni voce.",
+    "running": "Salvato sul computer di {{name}}. {{name}} può vedere ogni voce.",
+    "stopped": "Fermata: non viene salvato più nulla.",
+    "offline": "Il computer che conserva questi dati non è connesso, quindi ora non si può salvare nulla.",
+    "offlineSince": "Il computer che conserva questi dati non è connesso, quindi ora non si può salvare nulla. Dati aggiornati a: {{when}}.",
+    "deleteAsk": "Eliminare tutte le voci?"
+  },
   "imageViewer": {
     "fit": "Adatta alla finestra",
     "actualSize": "Dimensioni reali",

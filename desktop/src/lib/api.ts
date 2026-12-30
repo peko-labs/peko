@@ -3267,6 +3267,51 @@ export async function channelBoard(
   });
 }
 
+/** What an app in a conversation is asked (runtime ADR-166). */
+export type PageAppAction =
+  | { do: "read"; since?: number }
+  | { do: "add"; list: string; value: unknown }
+  | { do: "change"; list: string; id: string; value: unknown }
+  | { do: "remove"; list: string; id: string }
+  | { do: "start" | "stop" | "delete" };
+
+/** One thing someone saved in an app. */
+export interface PageAppEntry {
+  id: string;
+  /** The name of who added it. */
+  by: string;
+  mine: boolean;
+  value: unknown;
+}
+
+/** An app as you see it. With `offline`, only what was last known, if anything. */
+export interface PageAppView {
+  title?: string;
+  state?: "new" | "running" | "stopped";
+  rev?: number;
+  /** The name of the person whose computer keeps it. */
+  owner?: string;
+  yours?: boolean;
+  /** Its entries, by list; absent when nothing changed. */
+  lists?: Record<string, PageAppEntry[]>;
+  /** The computer that keeps it did not answer; `at` is when it last did. */
+  offline?: boolean;
+  at?: string;
+}
+
+/**
+ * Ask one thing of the app that the page with digest `file` in message
+ * `msgId` is (runtime ADR-166). Rejects with the reason it can't.
+ */
+export async function pageApp(
+  channelId: string,
+  msgId: string,
+  file: string,
+  action: PageAppAction,
+): Promise<PageAppView> {
+  return invoke<PageAppView>("channel_page_app", { channelId, msgId, file, action });
+}
+
 /**
  * Set how `principalName` wakes in a group. Only the peko's owner; a
  * DM always wakes on human posts and is refused. Resolves with the

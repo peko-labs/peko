@@ -36,6 +36,19 @@
     "pageSends": "点击将发送：",
     "pageSendsHint": "将指针移到此页面的按钮上，可查看它会发送什么。"
   },
+  "app": {
+    "byYou": "你的",
+    "start": "开始",
+    "stop": "停止",
+    "newYours": "开始后，这里的所有人都可以保存内容。内容存放在你的电脑上，你能看到全部。",
+    "new": "正在等待 {{name}} 开始。",
+    "runningYours": "保存在你的电脑上，你能看到每一条内容。",
+    "running": "保存在 {{name}} 的电脑上，{{name}} 能看到每一条内容。",
+    "stopped": "已停止：不再保存新内容。",
+    "offline": "保存这些内容的电脑未连接，现在无法保存。",
+    "offlineSince": "保存这些内容的电脑未连接，现在无法保存。显示的是 {{when}} 的内容。",
+    "deleteAsk": "删除所有内容？"
+  },
   "imageViewer": {
     "fit": "适应窗口",
     "actualSize": "实际大小",

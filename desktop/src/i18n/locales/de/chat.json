@@ -36,6 +36,19 @@
     "pageSends": "Ein Klick sendet:",
     "pageSendsHint": "Zeige auf eine Schaltfläche dieser Seite, um zu sehen, was sie sendet."
   },
+  "app": {
+    "byYou": "von dir",
+    "start": "Starten",
+    "stop": "Anhalten",
+    "newYours": "Starte sie, damit alle hier Einträge speichern können. Sie bleiben auf deinem Computer, und du kannst alle sehen.",
+    "new": "Wartet darauf, dass {{name}} startet.",
+    "runningYours": "Auf deinem Computer gespeichert; du kannst jeden Eintrag sehen.",
+    "running": "Auf dem Computer von {{name}} gespeichert. {{name}} kann jeden Eintrag sehen.",
+    "stopped": "Angehalten: Es wird nichts mehr gespeichert.",
+    "offline": "Der Computer, der dies speichert, ist nicht verbunden. Gerade kann nichts gespeichert werden.",
+    "offlineSince": "Der Computer, der dies speichert, ist nicht verbunden. Gerade kann nichts gespeichert werden. Stand: {{when}}.",
+    "deleteAsk": "Alle Einträge löschen?"
+  },
   "imageViewer": {
     "fit": "An Fenster anpassen",
     "actualSize": "Originalgröße",

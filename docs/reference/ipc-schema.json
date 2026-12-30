@@ -4493,6 +4493,39 @@
           "type": "object"
         },
         {
+          "description": "One thing you ask of an app in a group (ADR-166): a page that\nsaves data, posted in `channel` as the file `file` (its SHA-256\ndigest) of post `msg_id`. `action` is `{\"do\": \"read\", \"since\"?}`,\n`{\"do\": \"add\", \"list\", \"value\"}`, `{\"do\": \"change\", \"list\", \"id\",\n\"value\"}`, `{\"do\": \"remove\", \"list\", \"id\"}`, or, for the owner of\nthe computer that keeps it, `start`, `stop` or `delete`. Local\ncallers only; answered with `PageAppResult`.",
+          "properties": {
+            "action": true,
+            "channel": {
+              "type": "string"
+            },
+            "file": {
+              "type": "string"
+            },
+            "msg_id": {
+              "type": "string"
+            },
+            "request_id": {
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": {
+              "const": "channel_page_app",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "request_id",
+            "channel",
+            "msg_id",
+            "file",
+            "action"
+          ],
+          "type": "object"
+        },
+        {
           "description": "The groups inviting this runtime's person (ADR-092 D2), newest\nfirst. Local callers only; answered with `ChannelInvitationsResult`.",
           "properties": {
             "request_id": {
@@ -13222,6 +13255,40 @@
           "x-stability": "internal"
         },
         {
+          "description": "One thing you ask of an app in a group (ADR-166): a page that\nsaves data, posted in `channel` as the file `file` (its SHA-256\ndigest) of post `msg_id`. `action` is `{\"do\": \"read\", \"since\"?}`,\n`{\"do\": \"add\", \"list\", \"value\"}`, `{\"do\": \"change\", \"list\", \"id\",\n\"value\"}`, `{\"do\": \"remove\", \"list\", \"id\"}`, or, for the owner of\nthe computer that keeps it, `start`, `stop` or `delete`. Local\ncallers only; answered with `PageAppResult`.",
+          "properties": {
+            "action": true,
+            "channel": {
+              "type": "string"
+            },
+            "file": {
+              "type": "string"
+            },
+            "msg_id": {
+              "type": "string"
+            },
+            "request_id": {
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": {
+              "const": "channel_page_app",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "request_id",
+            "channel",
+            "msg_id",
+            "file",
+            "action"
+          ],
+          "type": "object",
+          "x-stability": "internal"
+        },
+        {
           "description": "The groups inviting this runtime's person (ADR-092 D2), newest\nfirst. Local callers only; answered with `ChannelInvitationsResult`.",
           "properties": {
             "request_id": {
@@ -19019,6 +19086,28 @@
           ],
           "type": "object",
           "x-stability": "stable"
+        },
+        {
+          "description": "Response to `ChannelPageApp` (ADR-166): `title`, `state` (`new`,\n`running`, `stopped`), `rev`, `owner` (a name), `yours`, and\n`lists` (by list, its entries: `id`, `by`, `mine`, `value`; left\nout when nothing changed). `offline`, with `at`: the computer that\nkeeps the app did not answer, and this is what it said last.",
+          "properties": {
+            "body": true,
+            "request_id": {
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": {
+              "const": "page_app_result",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "request_id",
+            "body"
+          ],
+          "type": "object",
+          "x-stability": "internal"
         },
         {
           "description": "The answer to `computer_state`, `computer_resume`, `computer_stop`\nand `computer_setup` (ADR-123): `using` (the peko, its session and\nits latest action, while it used the screen in the last 30\nseconds), `paused`, `available`, `permissions`, and for a stop or\nsetup what it did.",

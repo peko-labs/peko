@@ -18,6 +18,7 @@ import { QuotedLine, ReactionChips } from "./chat/Reactions";
 import { useMessageActions } from "./chat/MessageActions";
 import { MessageAttachments } from "./chat/Attachments";
 import { PageSendContext } from "./chat/pageSend";
+import { PageAppContext } from "./chat/pageApp";
 import NoticeLine from "./chat/NoticeLine";
 import EditedMark from "./chat/EditedMark";
 import RunTime from "./chat/RunTime";
@@ -258,7 +259,9 @@ export default function ChannelEventRow({
                 </div>
               )}
               {event.attachments && event.attachments.length > 0 && (
-                <MessageAttachments attachments={event.attachments} />
+                <PageAppContext.Provider value={event.msg_id ? { channelId: event.channel, msgId: event.msg_id } : null}>
+                  <MessageAttachments attachments={event.attachments} />
+                </PageAppContext.Provider>
               )}
             </PageSendContext.Provider>
             <EditedMark at={event.edited_at} />

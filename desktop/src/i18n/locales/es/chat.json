@@ -36,6 +36,19 @@
     "pageSends": "Al hacer clic se envía:",
     "pageSendsHint": "Apunta a un botón de esta página para ver qué envía."
   },
+  "app": {
+    "byYou": "tuya",
+    "start": "Iniciar",
+    "stop": "Detener",
+    "newYours": "Iníciala para que todos aquí puedan guardar entradas. Se quedan en tu ordenador y puedes verlas todas.",
+    "new": "Esperando a que {{name}} la inicie.",
+    "runningYours": "Se guarda en tu ordenador, donde puedes ver todas las entradas.",
+    "running": "Se guarda en el ordenador de {{name}}. {{name}} puede ver todas las entradas.",
+    "stopped": "Detenida: ya no se guarda nada más.",
+    "offline": "El ordenador que guarda esto no está conectado, así que ahora no se puede guardar nada.",
+    "offlineSince": "El ordenador que guarda esto no está conectado, así que ahora no se puede guardar nada. Datos de {{when}}.",
+    "deleteAsk": "¿Eliminar todas las entradas?"
+  },
   "imageViewer": {
     "fit": "Ajustar a la ventana",
     "actualSize": "Tamaño real",

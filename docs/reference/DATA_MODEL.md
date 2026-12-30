@@ -2852,6 +2852,10 @@ it.
   sit_in.json     # the peko sitting in ({principal, on, brief, session?, cursor, since}, ADR-155 D4); never sent anywhere
   post_counts.json # groups: this computer's count of its own posts ({"<device>": n}, ADR-150 D4)
   roster.json     # groups with a roster chain: {"links": [RosterLink]} (ADR-150 D2)
+  apps/<key>.json # an app kept on this computer (ADR-166 D2): {state: "new" | "running" | "stopped",
+                  # rev, lists: {<list>: [{id, by: <address>, value}]}, made: [[<request>, <unix time>]]};
+                  # <key> is 32 hex characters of SHA-256("<msg_id>\n<page digest>")
+  apps-seen/<key>.json # the last answer about an app another computer keeps: {at, body}
 ```
 
 **Event-line provenance envelope (ADR-058 D7).** New `events.jsonl`
@@ -3330,8 +3334,8 @@ also carry `sha256` (lowercase hex, omitted when absent): the file is in
 the channel's file store, `<channel dir>/files/<sha256>/<safe name>` (the
 name keeps its extension, so clients preview, play, and open it). `channel_post`
 (local user, new `attachments: [absolute path]`) records files there with
-an empty `path`; `Attach` in a conversation with anyone remote keeps its
-workspace `path` and adds the digest. On the wire (`tunnel_channel_event`,
+an empty `path`; `Attach` in a conversation with anyone remote, or of a
+page that saves data (ADR-166), keeps its workspace `path` and adds the digest. On the wire (`tunnel_channel_event`,
 history pages) `path` is always empty. A receiving runtime pulls the bytes
 (`tunnel_attachment_request` / `tunnel_attachment_chunk`, ≤ 256 KiB a
 chunk), checks the digest, and stores them under it; until then `path`

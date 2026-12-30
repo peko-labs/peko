@@ -930,6 +930,8 @@ impl TunnelClient {
             | TunnelMessage::TunnelPekoApprovalDecided { .. }
             | TunnelMessage::TunnelPekoBrowserRequest { .. }
             | TunnelMessage::TunnelPekoBrowser { .. }
+            | TunnelMessage::TunnelPageAppRequest { .. }
+            | TunnelMessage::TunnelPageApp { .. }
             | TunnelMessage::TunnelDirectAddresses { .. }
             | TunnelMessage::TunnelChannelActivity { .. }
             | TunnelMessage::TunnelGroupHeads { .. }

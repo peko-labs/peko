@@ -1078,6 +1078,29 @@ pub enum TunnelMessage {
         statement: String,
     },
 
+    /// ADR-166 D4: a member's computer asks the computer that posted an
+    /// app one thing of it. `statement` is the source runtime's compact
+    /// JWS over [`crate::tunnel::tunnel_channel_port`]'s `AppRequest`:
+    /// who asks, which page, and the action. Sealed; PekoHub relays it
+    /// between any two runtimes and reads none of it.
+    #[serde(rename = "tunnel_page_app_request", rename_all = "camelCase")]
+    TunnelPageAppRequest {
+        request_id: String,
+        source_runtime_id: String,
+        recipient_runtime_id: String,
+        statement: String,
+    },
+
+    /// ADR-166 D4: the answer, as the answering runtime's compact JWS
+    /// over `AppAnswer`. Relayed like the request.
+    #[serde(rename = "tunnel_page_app", rename_all = "camelCase")]
+    TunnelPageApp {
+        request_id: String,
+        source_runtime_id: String,
+        recipient_runtime_id: String,
+        statement: String,
+    },
+
     /// ADR-150 D5: what the source computer holds of a group, told to
     /// another member's computer. `statement` is the source runtime's
     /// compact JWS over

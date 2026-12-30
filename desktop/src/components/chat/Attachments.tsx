@@ -27,6 +27,7 @@ import {
   pageSendText,
   type PageSendState,
 } from "./pageSend";
+import { PAGE_APP_PORT_MESSAGE, PageAppStrip, pageAppAction, usePageApp, useTellPage } from "./pageApp";
 
 /** At most this many files per message (the engine's limit). */
 export const MAX_ATTACHMENTS = 8;
@@ -330,7 +331,7 @@ function PageView({ attachment }: { attachment: ChatLogAttachment }) {
           <ExternalLink className="h-3.5 w-3.5" />
         </button>
       </div>
-      <PageFrame src={src} name={attachment.name} className="block h-[clamp(12rem,29vh,20rem)] w-full bg-surface-card" />
+      <PageFrame src={src} name={attachment.name} file={attachment.sha256} className="block h-[clamp(12rem,29vh,20rem)] w-full bg-surface-card" />
       {full && (
         <div className="modal-backdrop" role="dialog" aria-label={attachment.name}>
           <div className="modal-panel flex h-[90vh] w-[90vw] max-w-none flex-col">
@@ -340,7 +341,7 @@ function PageView({ attachment }: { attachment: ChatLogAttachment }) {
                 <X className="h-4 w-4" />
               </button>
             </div>
-            <PageFrame src={src} name={attachment.name} className="block min-h-0 w-full flex-1 bg-surface-card" />
+            <PageFrame src={src} name={attachment.name} file={attachment.sha256} className="block min-h-0 w-full flex-1 bg-surface-card" />
           </div>
         </div>
       )}
@@ -354,8 +355,21 @@ function PageView({ attachment }: { attachment: ChatLogAttachment }) {
  * text of the marked button the reader points at and each real click on
  * one. The strip shows that text here, outside the page, and a click
  * sends only what the strip was already showing (D3).
+ *
+ * A page that saves data (runtime ADR-166) asks over the same port, and
+ * the strip above it says whose it is.
  */
-function PageFrame({ src, name, className }: { src: string; name: string; className: string }) {
+function PageFrame({
+  src,
+  name,
+  file,
+  className,
+}: {
+  src: string;
+  name: string;
+  file?: string;
+  className: string;
+}) {
   const { t } = useTranslation();
   const send = useContext(PageSendContext);
   const sendRef = useRef(send);
@@ -369,6 +383,12 @@ function PageFrame({ src, name, className }: { src: string; name: string; classN
   // so pointing at one moves nothing.
   const [marked, setMarked] = useState(false);
   const [shown, setShown] = useState<string | null>(null);
+  const [declared, setDeclared] = useState(false);
+  const app = usePageApp(file, frame, declared);
+  const tellPage = useTellPage(port, app.view);
+
+  const changeRef = useRef(app.change.mutateAsync);
+  changeRef.current = app.change.mutateAsync;
 
   function show(text: string | null) {
     if (text === state.current.text) return;
@@ -379,8 +399,20 @@ function PageFrame({ src, name, className }: { src: string; name: string; classN
 
   function hear(data: unknown) {
     if (typeof data !== "object" || data === null) return;
-    const { kind, text } = data as { kind?: unknown; text?: unknown };
-    if (kind === "marked") {
+    const { kind, text, n, action } = data as Record<string, unknown>;
+    if (kind === "app") {
+      setDeclared(true);
+      tellPage();
+    } else if (kind === "act") {
+      const wanted = pageAppAction(action);
+      const answer = port.current;
+      const refuse = (why: string) => answer?.postMessage({ kind: "done", n, error: why });
+      if (!app.possible || !wanted || document.activeElement !== frame.current) return refuse("Not possible here.");
+      changeRef.current(wanted).then(
+        () => answer?.postMessage({ kind: "done", n }),
+        (error) => refuse(error instanceof Error ? error.message : String(error)),
+      );
+    } else if (kind === "marked") {
       setMarked(true);
     } else if (kind === "show") {
       const next = pageSendText(text);
@@ -396,20 +428,21 @@ function PageFrame({ src, name, className }: { src: string; name: string; classN
     }
   }
 
-  /** Hand the loaded page a fresh port, when its reader can post. */
+  /** Hand the loaded page a fresh port, when its reader can post or it may save. */
   function connect() {
     port.current?.close();
     port.current = null;
     setMarked(false);
+    setDeclared(false);
     show(null);
     const target = frame.current?.contentWindow;
-    if (!loaded.current || !sendRef.current || !target) return;
+    if (!loaded.current || !(sendRef.current || app.possible) || !target) return;
     const channel = new MessageChannel();
     channel.port1.onmessage = (event) => hear(event.data);
     port.current = channel.port1;
     // The page's origin is opaque, so it cannot be named; only pages the
     // app serves load in this frame (the app's `frame-src`).
-    target.postMessage(PAGE_PORT_MESSAGE, "*", [channel.port2]);
+    target.postMessage(sendRef.current ? PAGE_PORT_MESSAGE : PAGE_APP_PORT_MESSAGE, "*", [channel.port2]);
   }
 
   // The message may gain or lose a way to reply after the page loaded.
@@ -420,10 +453,11 @@ function PageFrame({ src, name, className }: { src: string; name: string; classN
       port.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [canSend]);
+  }, [canSend, app.possible]);
 
   return (
     <>
+      {declared && <PageAppStrip app={app} />}
       <iframe
         ref={frame}
         src={src}

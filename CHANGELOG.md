@@ -6,6 +6,14 @@ All notable changes to Peko.
 
 ### Added
 
+- **A page in a group can save what people enter.** Ask your peko for a poll, a
+  sign-up or a shared list: everyone in the group with Peko on a computer sees
+  the same entries, and nobody can enter one as someone else. They are kept on
+  the computer that posted the page, which has to be on to save. Nothing is saved
+  until its owner presses Start above the page; they can stop it or delete the
+  entries there, and see every entry. Your peko can read the results. It works
+  on the phone from its next version, through your computer, and everyone in the
+  group needs this version.
 - **A peko sees whose peko it is writing to.** Looking up another peko, or
   sending it a message, now says whether it works for the same owner or for
   someone else, and for whom.

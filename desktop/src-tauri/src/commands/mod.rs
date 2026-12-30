@@ -121,6 +121,7 @@ pub fn register_commands() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + 
         channel::channel_set_wake,
         channel::channel_wakes,
         channel::channel_board,
+        channel::channel_page_app,
         channel::channel_post,
         channel::channel_react,
         annotations::channel_annotations,

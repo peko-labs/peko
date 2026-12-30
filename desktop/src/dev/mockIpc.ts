@@ -4,6 +4,7 @@
  * the desktop build never includes it. Answers enough commands with
  * believable data to render every screen; anything else resolves to null.
  */
+import type { PageAppAction, PageAppEntry, PageAppView } from "../lib/api";
 import type { CommunityOperation } from "../lib/communities";
 import { mockCommunity, mockHosting } from "./mockCommunity";
 import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
@@ -519,8 +520,52 @@ function channelEvents(channelId: string) {
       msg_id: "m4",
       notice: { code: "edit", args: { to: "m3" } },
     },
+    // A page that saves data (runtime ADR-166), kept on this computer.
+    {
+      kind: "posted",
+      channel: ch.channelId,
+      author: "principal:local:prin_aria",
+      parent: null,
+      text: "Where shall we eat on Friday?",
+      at: ago(10),
+      msg_id: "m5",
+      attachments: [
+        { name: "poll.html", path: "C:\\peko\\files\\poll.html", mime: "text/html", size: 3_100, sha256: "poll" },
+      ],
+    },
     ...mockGroupReacts.filter((e) => e.channel === ch.channelId),
   ];
+}
+
+const mockApp: PageAppView & { lists: Record<string, PageAppEntry[]>; rev: number } = {
+  title: "Friday dinner",
+  state: "new",
+  rev: 1,
+  owner: "Miz",
+  yours: true,
+  lists: { vote: [] },
+};
+
+/** The poll, as an engine would keep it; two friends vote once it starts. */
+function mockPageApp(action: PageAppAction): PageAppView {
+  const votes = mockApp.lists.vote;
+  if (action.do === "start") {
+    mockApp.state = "running";
+    if (votes.length === 0)
+      votes.push(
+        { id: "e1", by: "Ana", mine: false, value: "Thai" },
+        { id: "e2", by: "Ben", mine: false, value: "Pizza" },
+      );
+  } else if (action.do === "stop") mockApp.state = "stopped";
+  else if (action.do === "delete") {
+    mockApp.state = "new";
+    mockApp.lists.vote = [];
+  } else if (action.do === "add") {
+    if (mockApp.state !== "running") throw "This app has not been started by its owner.";
+    mockApp.lists.vote = [...votes.filter((v) => !v.mine), { id: "e3", by: "Miz", mine: true, value: action.value }];
+  }
+  if (action.do !== "read") mockApp.rev += 1;
+  return structuredClone(mockApp);
 }
 
 const board = [
@@ -1364,6 +1409,8 @@ function handle(cmd: string, args: Record<string, unknown> = {}): unknown {
     case "group_transfer":
     case "group_rename":
       return null;
+    case "channel_page_app":
+      return mockPageApp(args.action as PageAppAction);
     case "channel_board":
       return board;
     case "model_list":

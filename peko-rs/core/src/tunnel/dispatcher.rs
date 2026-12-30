@@ -2324,6 +2324,26 @@ impl TunnelDispatcher {
                     .on_activity(&source_runtime_id, &statement)
                     .await;
             }
+            TunnelMessage::TunnelPageAppRequest {
+                source_runtime_id,
+                statement,
+                ..
+            } => {
+                self.host
+                    .tunnel_channel_port()
+                    .on_page_app_request(&handle, &source_runtime_id, &statement)
+                    .await;
+            }
+            TunnelMessage::TunnelPageApp {
+                source_runtime_id,
+                statement,
+                ..
+            } => {
+                self.host
+                    .tunnel_channel_port()
+                    .on_page_app(&source_runtime_id, &statement)
+                    .await;
+            }
             TunnelMessage::TunnelGroupHeads {
                 source_runtime_id,
                 statement,
@@ -8386,6 +8406,8 @@ mod tests {
                 | TunnelMessage::TunnelPekoApprovalDecided { .. }
                 | TunnelMessage::TunnelPekoBrowserRequest { .. }
                 | TunnelMessage::TunnelPekoBrowser { .. }
+                | TunnelMessage::TunnelPageAppRequest { .. }
+                | TunnelMessage::TunnelPageApp { .. }
                 | TunnelMessage::TunnelGroupHeads { .. }
                 | TunnelMessage::TunnelGroupPosts { .. }
                 | TunnelMessage::TunnelGroupRoster { .. }) => {
@@ -13971,6 +13993,8 @@ mod tests {
     // ADR-150 D3–D5: proofs, order and catching up, in
     // `dispatcher/tests/group_sync.rs`.
     mod group_sync;
+    // ADR-166: apps in a group, in `dispatcher/tests/page_app.rs`.
+    mod page_app;
     // ADR-150 D2, D6: the roster chain and admission, in
     // `dispatcher/tests/group_roster.rs`.
     mod group_roster;
