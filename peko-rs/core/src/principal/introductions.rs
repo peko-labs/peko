@@ -189,6 +189,7 @@ pub(crate) fn file(dir: &Path, call: GatedCall) -> Result<ApprovalRecord> {
     for mut record in pending_records(dir)
         .into_iter()
         .filter(|r| r.call.stamp.compartment == call.stamp.compartment)
+        .filter(|r| !super::drafts::is_owners_draft(r))
     {
         if introduction_of(&record).is_some_and(|held| held.with == with) {
             record.status = ApprovalStatus::Denied;

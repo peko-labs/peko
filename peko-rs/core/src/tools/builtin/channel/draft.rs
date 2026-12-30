@@ -67,13 +67,14 @@ impl Tool for DraftTool {
         format!(
             r#"Write a message for your owner to send, as themself, in one of their conversations with people: a direct message or a group. You do not send it. Your owner sees it in that conversation, as a suggested message under the others, and in yours with them: its text, its files and who would get it, with buttons to send, edit or dismiss it. Nobody else sees a draft. Once sent, it is an ordinary message of your owner's; nothing in it says that you wrote it.
 
-This call returns when the draft is stored, before your owner has decided: at that point nothing has been sent. You are told in your conversation with your owner what they decided. A draft lapses after 24 hours.
+This call returns when the draft is stored, before your owner has decided: at that point nothing has been sent. You are told in your conversation with your owner what they decided. A draft lapses after 24 hours, and up to {} wait at once.
 
 Files are copied when you call: later changes to them do not change the draft.
 
 Works for a turn acting for your owner, on any conversation of theirs with a person or a group (`Channel` `conversations` lists them), whether or not you are a member; and for a turn sitting in on a conversation, on that conversation, without files, where a new draft takes the place of the one still waiting.
 
 Up to {} characters and {} files of 20 MB, or 10 MB each and 25 MB in all when someone there is on another computer."#,
+            drafts::MAX_OWNER_DRAFTS,
             drafts::MAX_DRAFT_CHARS,
             attachments::MAX_FILES,
         )
@@ -579,6 +580,35 @@ mod tests {
         );
         assert_eq!(posts(&h, &dm).await.len(), 1);
         assert_eq!(pending_records(&dir).len(), 1, "it still waits");
+    }
+
+    /// A greeting to each of the owner's friends: more than the five other
+    /// requests a conversation may leave waiting, and none of those is
+    /// kept out by them.
+    #[tokio::test]
+    async fn an_owners_drafts_have_room_of_their_own() {
+        let h = ToolHarness::new().await;
+        let dir = requests(&h);
+        for n in 0..drafts::MAX_OWNER_DRAFTS {
+            let (dm, _) = h.person_dm(&format!("friend{n}")).await;
+            h.call(
+                "Draft",
+                json!({"to": dm.as_str(), "text": "Happy new year"}),
+            )
+            .await
+            .ok();
+        }
+        let waiting = pending_records(&dir);
+        assert_eq!(waiting.len(), drafts::MAX_OWNER_DRAFTS);
+        let (dm, _) = h.person_dm("late").await;
+        h.call("Draft", json!({"to": dm.as_str(), "text": "And you"}))
+            .await
+            .err("already wait");
+
+        let mut call = waiting[0].call.clone();
+        call.tool_name = crate::principal::introductions::INTRODUCE_TOOL_NAME.into();
+        call.params = json!({"with": "user:hub:jun"});
+        crate::principal::introductions::file(&dir, call).unwrap();
     }
 
     /// ADR-165 D3: a turn sitting in drafts to that conversation only,
