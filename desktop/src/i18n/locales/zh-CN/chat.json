@@ -106,6 +106,17 @@
     "visitorBudget": "有人已达到可通过 {{peko}} 花费的金额，对方的对话正在等待。",
     "visitorBudgetAllow": "再允许同样多"
   },
+  "draft": {
+    "title": "{{name}} 替你写了这条消息，由你发送。只有你能看到。",
+    "to": "发给 {{name}}",
+    "toGroup": "发到“{{group}}”：{{people}}",
+    "reply": "作为回复",
+    "replyTo": "回复：{{text}}",
+    "send": "发送",
+    "edit": "编辑",
+    "open": "打开聊天",
+    "dismiss": "忽略"
+  },
   "secret": {
     "request": "{{peko}} 请求 <name/>",
     "mcpRequest": "{{peko}} 为其 MCP 服务器 <server/> 请求 <name/>",

@@ -106,6 +106,17 @@
     "visitorBudget": "누군가 {{peko}}를 통해 쓸 수 있는 금액에 도달했어요. 그 대화는 기다리는 중이에요.",
     "visitorBudgetAllow": "같은 금액 한 번 더 허용"
   },
+  "draft": {
+    "title": "{{name}}이(가) 대신 써 둔 메시지입니다. 나에게만 보입니다.",
+    "to": "받는 사람: {{name}}",
+    "toGroup": "받는 곳: “{{group}}” ({{people}})",
+    "reply": "답장으로",
+    "replyTo": "답장 대상: {{text}}",
+    "send": "보내기",
+    "edit": "수정",
+    "open": "채팅 열기",
+    "dismiss": "무시"
+  },
   "secret": {
     "request": "{{peko}}이(가) <name/>을(를) 요청합니다",
     "mcpRequest": "{{peko}}이(가) MCP 서버 <server/>용 <name/>을(를) 요청합니다",

@@ -1969,6 +1969,7 @@ pub async fn principal_decide_approval(
     id: String,
     approve: bool,
     always: bool,
+    sent_text: Option<String>,
     runtime_id: Option<String>,
 ) -> Result<String, String> {
     if let crate::state::ResolvedRuntime::HubRemote(client) = state
@@ -1979,7 +1980,7 @@ pub async fn principal_decide_approval(
     }
     let client = crate::ipc::engine().await?;
     let value = client
-        .approval_decide(&name, &id, approve, always)
+        .approval_decide(&name, &id, approve, always, sent_text.as_deref())
         .await
         .map_err(|e| format!("approval_decide failed: {e}"))?;
     if let Some(err) = runtime_error(&value) {
@@ -1990,6 +1991,29 @@ pub async fn principal_decide_approval(
         .and_then(|m| m.as_str())
         .unwrap_or_default()
         .to_string())
+}
+
+/// The messages your pekos on this computer drafted for you to send in a
+/// conversation (runtime ADR-165 D5): `[{ peko, request }]`, `request` as
+/// [`principal_approvals`] gives it. An engine too old to have drafts has
+/// none.
+#[tauri::command]
+pub async fn channel_drafts(channel_id: String) -> Result<serde_json::Value, String> {
+    let value = crate::ipc::engine()
+        .await?
+        .channel_drafts(channel_id.trim())
+        .await
+        .map_err(|e| format!("channel_drafts failed: {e}"))?;
+    if let Some(err) = runtime_error(&value) {
+        if err.contains("unknown variant") {
+            return Ok(serde_json::json!([]));
+        }
+        return Err(err);
+    }
+    Ok(value
+        .get("drafts")
+        .cloned()
+        .unwrap_or_else(|| serde_json::json!([])))
 }
 
 /// Recent turns in your DM with a peko on this computer that changed

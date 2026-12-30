@@ -63,7 +63,7 @@ builtin_manifest! {
     WORKSPACE_TOOL_NAMES: Principal, Workspace, false => ["Skill", "RoleCatalog"];
     PRINCIPAL_SERVICE_TOOL_NAMES: Principal, PrincipalServices, false => [
         "Task", "Plan", "ChannelSend", "Channel", "Contacts", "ModelList", "MCP", "ToolLog",
-        "Changes", "Access"
+        "Changes", "Access", "Draft"
     ];
     ASYNC_TOOL_NAMES: Principal, Async, false => ["Async"];
 }
@@ -302,6 +302,14 @@ pub(crate) async fn install_principal_services(
                 &dir,
                 Some(&port),
             );
+            // ADR-165: beside the peko's sessions, where its other
+            // approval requests are.
+            if let Some(local) = dir.parent() {
+                tools.push(Arc::new(crate::tools::builtin::DraftTool::new(
+                    Arc::clone(&port),
+                    local,
+                )));
+            }
             tools.push(Arc::new(crate::tools::builtin::AccessTool::new(
                 port,
                 std::path::PathBuf::from(workspace),

@@ -2979,12 +2979,15 @@ impl IpcClient {
 
     /// Mirror of `RequestPacket::ApprovalDecide`: the owner approves
     /// (`always` adds a standing rule) or denies a waiting request.
+    /// `sent_text`, with a denial, closes a drafted message the owner
+    /// edited: what they sent themself (runtime ADR-165 D4).
     pub async fn approval_decide(
         &self,
         name: &str,
         id: &str,
         approve: bool,
         always: bool,
+        sent_text: Option<&str>,
     ) -> Result<serde_json::Value> {
         ensure_daemon().await?;
         let req = serde_json::json!({
@@ -2995,6 +2998,21 @@ impl IpcClient {
             "id": id,
             "approve": approve,
             "always": always,
+            "sent_text": sent_text,
+        });
+        self.request_response(req).await
+    }
+
+    /// Mirror of `RequestPacket::ChannelDrafts`: the messages your pekos
+    /// drafted for you to send in a conversation (runtime ADR-165 D5).
+    /// Answered with `channel_drafts_result`.
+    pub async fn channel_drafts(&self, channel_id: &str) -> Result<serde_json::Value> {
+        ensure_daemon().await?;
+        let req = serde_json::json!({
+            "type": "channel_drafts",
+            "protocol_version": PROTOCOL_VERSION,
+            "request_id": 1u64,
+            "channel_id": channel_id,
         });
         self.request_response(req).await
     }

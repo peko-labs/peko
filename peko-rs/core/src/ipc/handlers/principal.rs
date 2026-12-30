@@ -302,6 +302,7 @@ impl RequestHandler for PrincipalHandler {
                 | RequestPacket::PrincipalSetupStatus { .. }
                 | RequestPacket::PrincipalSetupRun { .. }
                 | RequestPacket::ApprovalDecide { .. }
+                | RequestPacket::ChannelDrafts { .. }
                 | RequestPacket::AccessShow { .. }
                 | RequestPacket::AccessSet { .. }
                 | RequestPacket::AccessUndo { .. }
@@ -627,8 +628,9 @@ impl RequestHandler for PrincipalHandler {
                 id,
                 approve,
                 always,
+                sent_text,
             } => {
-                use crate::principal::policy_gate::{decide_request, Decision};
+                use crate::principal::policy_gate::{close_edited_draft, decide_request, Decision};
                 let decision = if approve {
                     Decision::Approve { always }
                 } else {
@@ -650,10 +652,30 @@ impl RequestHandler for PrincipalHandler {
                                   with an API key"
                             .into(),
                     },
+                    // ADR-165: a message in the owner's name is sent by the
+                    // owner, not by a service holding an HTTP key.
+                    Ok(_)
+                        if approve
+                            && crate::principal::drafts::is_draft_id(&id)
+                            && !caller.is_terminal() =>
+                    {
+                        ResponsePacket::Error {
+                            request_id,
+                            message: "[forbidden] a drafted message is sent in Peko Chat, on \
+                                      your phone, or with `peko approve` on this computer, not \
+                                      with an API key"
+                                .into(),
+                        }
+                    }
                     Ok(principal) => {
-                        match decide_request(host.principal_manager(), &principal, &id, decision)
-                            .await
-                        {
+                        let manager = host.principal_manager();
+                        let decided = match sent_text {
+                            Some(text) if !approve => {
+                                close_edited_draft(manager, &principal, &id, &text, None).await
+                            }
+                            _ => decide_request(manager, &principal, &id, decision).await,
+                        };
+                        match decided {
                             Ok(message) => ResponsePacket::ApprovalDecided {
                                 request_id,
                                 id,
@@ -666,6 +688,20 @@ impl RequestHandler for PrincipalHandler {
                             },
                         }
                     }
+                };
+                send_response(sink, response).await?;
+            }
+
+            RequestPacket::ChannelDrafts {
+                request_id,
+                channel_id,
+            } => {
+                let response = match channel_drafts(host, &channel_id, caller).await {
+                    Ok(drafts) => ResponsePacket::ChannelDraftsResult { request_id, drafts },
+                    Err(message) => ResponsePacket::Error {
+                        request_id,
+                        message,
+                    },
                 };
                 send_response(sink, response).await?;
             }
@@ -2780,6 +2816,50 @@ async fn handle_computer_request(
     Ok(body)
 }
 
+/// `channel_drafts` (ADR-165 D5): what the caller's pekos drafted for
+/// them to send in one conversation, oldest first.
+async fn channel_drafts(
+    host: &dyn PrincipalHost,
+    channel_id: &str,
+    caller: &CallerContext,
+) -> Result<Vec<crate::ipc::packet::ChannelDraft>, String> {
+    if !caller.is_local() {
+        return Err("[permission_denied] local callers only".into());
+    }
+    let manager = host.principal_manager();
+    let port = manager.channel_port().ok_or("[not_found] no channels")?;
+    let channel = peko_channel::ChannelId::parse(channel_id)
+        .ok_or_else(|| format!("invalid ChannelId: {channel_id}"))?;
+    let channel = port.forwarded(&channel).await;
+    let mut drafts = Vec::new();
+    for principal in manager.list_all().await {
+        let waiting: Vec<_> = crate::principal::policy_gate::pending_requests(&principal)
+            .into_iter()
+            .filter(crate::principal::drafts::is_draft)
+            .collect();
+        if waiting.is_empty() {
+            continue;
+        }
+        let peko = principal.config.read().await.name.clone();
+        if owner_principal(host, &peko, caller).await.is_err() {
+            continue;
+        }
+        for record in waiting {
+            let request = approval_info(manager, &record).await;
+            if request
+                .draft
+                .as_ref()
+                .is_some_and(|draft| draft.channel == channel.as_str())
+            {
+                let peko = peko.clone();
+                drafts.push(crate::ipc::packet::ChannelDraft { peko, request });
+            }
+        }
+    }
+    drafts.sort_by(|a, b| a.request.created_at.cmp(&b.request.created_at));
+    Ok(drafts)
+}
+
 /// An approval request as `approval_list` reports it.
 async fn approval_info(
     manager: &PrincipalManager,
@@ -2796,6 +2876,10 @@ async fn approval_info(
         expires_at: record.expires_at.to_rfc3339(),
         kind: crate::principal::policy_gate::request_kind(record),
         group: crate::principal::policy_gate::request_group(record),
+        draft: match manager.channel_port() {
+            Some(port) => crate::principal::drafts::shown(port.as_ref(), record).await,
+            None => None,
+        },
     }
 }
 

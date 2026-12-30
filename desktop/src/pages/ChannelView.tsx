@@ -43,7 +43,9 @@ import {
 import { useToastQueue } from "../hooks/useToastQueue";
 import { useStickToBottom } from "../hooks/useStickToBottom";
 import JumpToLatest from "../components/chat/JumpToLatest";
+import { useChannelDrafts, useDecideDraft } from "../hooks/useDrafts";
 import { usePrincipals, useYou } from "../hooks/usePrincipals";
+import type { ChannelDraft } from "../lib/api";
 import { isChannelForbidden } from "../lib/channelErrors";
 import { channelUndelivered, groupHistoryOlder, personDms, personGroups } from "../lib/api";
 import { personLabel } from "../lib/people";
@@ -55,6 +57,7 @@ import { foldReactions, showsQuote } from "../lib/reactions";
 import { channelReact } from "../lib/api";
 import { useChannelDirectory } from "../hooks/useChannelDirectory";
 import { useMessagePicking } from "../hooks/useMessagePicking";
+import DraftCard from "../components/chat/DraftCard";
 import SelectionBar from "../components/chat/SelectionBar";
 import ForwardModal from "../components/chat/ForwardModal";
 import {
@@ -309,6 +312,31 @@ export default function ChannelView() {
   // Runtime ADR-155: notes only you see, on a conversation you are in.
   const notes = useAnnotations(canPost ? channelId : undefined);
   const sitIn = useSitInMark(canPost ? channelId : undefined);
+  // Runtime ADR-165: messages your pekos wrote for you to send here.
+  const drafts = useChannelDrafts(canPost && (!runtimeId || runtimeId === "local") ? channelId : undefined);
+  const [editing, setEditing] = useState<ChannelDraft | null>(null);
+  useEffect(() => setEditing(null), [channelId]);
+  const decideDraft = useDecideDraft();
+  /** The peko learns what you sent in place of its words. When that fails the card stays, to dismiss. */
+  function edited(sent: string | null) {
+    if (editing && sent !== null) {
+      decideDraft.mutate({ name: editing.peko, id: editing.request.id, approve: false, sentText: sent });
+    }
+    setEditing(null);
+  }
+  function editDraft(row: ChannelDraft) {
+    const parent = row.request.draft?.replyTo ? posts.get(row.request.draft.replyTo) : undefined;
+    setReplying(
+      parent
+        ? {
+            msgId: row.request.draft!.replyTo!,
+            author: directory.resolve(parent.author).label,
+            text: parent.text,
+          }
+        : null,
+    );
+    setEditing(row);
+  }
   // Your peko beside this chat (§2b): the one you put here, else the one
   // reading here, else yours. Its column is open or closed as you left it.
   const beside = usePekoBeside(canPost ? channelId : undefined);
@@ -853,7 +881,26 @@ export default function ChannelView() {
           {reactError && <p className="px-4 text-xs text-danger">{reactError}</p>}
           {/* Runtime ADR-128: posts to one of your pekos held by its wake limit. */}
           {!person && <HeldWakes channelId={channelId} />}
+          {drafts.length > 0 && (
+            <div className="max-h-[50vh] space-y-2 overflow-y-auto px-4 pb-1 pt-2">
+              {drafts.map(
+                (row) =>
+                  row.request.draft && (
+                    <DraftCard
+                      key={row.request.id}
+                      peko={row.peko}
+                      request={row.request}
+                      draft={row.request.draft}
+                      quoted={posts.get(row.request.draft.replyTo ?? "")?.text}
+                      onEdit={() => editDraft(row)}
+                    />
+                  ),
+              )}
+            </div>
+          )}
           <ChannelComposer
+            editing={editing}
+            onEdited={edited}
             channelId={channelId}
             channelName={person ? personLabel(person) : groupName}
             runtimeId={runtimeId}

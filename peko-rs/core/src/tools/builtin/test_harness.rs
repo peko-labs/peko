@@ -208,6 +208,10 @@ pub(crate) fn builtin_tools(backends: &Backends, fakes: &Fakes) -> Vec<Arc<dyn T
             backends.workspace.clone(),
             backends.sessions_dir.clone(),
         )),
+        Arc::new(crate::tools::builtin::DraftTool::new(
+            backends.channels.clone(),
+            backends.sessions_dir.parent().expect("harness root"),
+        )),
         Arc::new(AskTool::new(backends.channels.clone())),
         Arc::new(AnnotateTool::new(backends.channels.clone())),
         Arc::new(FetchTool::new()),
@@ -677,6 +681,8 @@ mod tests {
                 json!({"on":"msg_0", "text":"note"}),
                 "name one with `channel`",
             ),
+            // Likewise (its success path is covered in `channel::draft`).
+            ("Draft", json!({"text":"hello"}), "name the conversation"),
             // Its success path needs a provider (covered in `web_search`).
             ("WebSearch", json!({"query":"news"}), "names none"),
             (

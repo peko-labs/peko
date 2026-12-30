@@ -334,6 +334,21 @@ export interface ApprovalRequest {
    * take them out (runtime ADR-133 D11).
    */
   group?: string | null;
+  /** `draft`: a message a peko wrote for you to send (runtime ADR-165). */
+  draft?: DraftedMessage | null;
+}
+
+/** A message a peko wrote for you to send as yourself, exactly as it would go out. */
+export interface DraftedMessage {
+  channel: string;
+  conversation: "dm" | "group";
+  /** The group's name, or the other person's. */
+  to: string;
+  /** Everyone who would receive it. */
+  recipients: string[];
+  text: string;
+  replyTo?: string | null;
+  files: ChatLogAttachment[];
 }
 
 // ─── System ───────────────────────────────────────────────────────
