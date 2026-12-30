@@ -340,6 +340,7 @@ pub(crate) fn file(dir: &Path, call: GatedCall) -> Result<ApprovalRecord> {
     let others = pending_records(dir)
         .iter()
         .filter(|r| r.call.stamp.compartment == call.stamp.compartment)
+        .filter(|r| !super::drafts::is_owners_draft(r))
         .filter(|r| publication_of(r).is_none_or(|held| held.post != post))
         .count();
     anyhow::ensure!(

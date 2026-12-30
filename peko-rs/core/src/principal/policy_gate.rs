@@ -69,7 +69,8 @@ pub struct ApprovalRecord {
 /// Most requests one conversation may have waiting for the owner. A
 /// visitor whose rule sends requests to the owner could otherwise fill
 /// the owner's screen; further calls are refused until some are decided
-/// or expire. Tasks the owner hands themselves (ADR-100) do not count.
+/// or expire. Tasks the owner hands themselves (ADR-100) and messages
+/// drafted for them on their own request (ADR-165) do not count.
 pub const MAX_PENDING_PER_CONVERSATION: usize = 5;
 
 /// ADR-120 D5: most tasks other pekos' requests may have waiting for the
@@ -357,7 +358,7 @@ impl PrincipalPolicyGate {
         } else {
             let waiting = pending_records(&dir)
                 .iter()
-                .filter(|r| !is_owner_task(&r.call))
+                .filter(|r| !is_owner_task(&r.call) && !super::drafts::is_owners_draft(r))
                 .filter(|r| r.call.stamp.compartment == call.stamp.compartment)
                 .count();
             anyhow::ensure!(

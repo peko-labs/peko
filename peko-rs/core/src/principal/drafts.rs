@@ -37,6 +37,10 @@ pub(crate) const DRAFT_KIND: &str = "draft";
 /// How a draft's id starts, so a decision on it is told from any other.
 const REQUEST_ID_PREFIX: &str = "apr_msg";
 
+/// Most drafts of an owner's own turns that wait in one conversation: a
+/// greeting to each of their friends fits.
+pub(crate) const MAX_OWNER_DRAFTS: usize = 20;
+
 /// Most characters of a draft: a message's own limit on the phone.
 pub(crate) const MAX_DRAFT_CHARS: usize = 32_000;
 
@@ -73,6 +77,12 @@ pub(crate) fn is_draft_id(id: &str) -> bool {
 /// Whether `record` is a drafted message.
 pub(crate) fn is_draft(record: &ApprovalRecord) -> bool {
     record.call.tool_name == DRAFT_TOOL_NAME
+}
+
+/// Whether `record` is a draft the owner asked for themself. These have
+/// their own limit and take no other request's place.
+pub(crate) fn is_owners_draft(record: &ApprovalRecord) -> bool {
+    is_draft(record) && record.call.stamp.is_owner()
 }
 
 /// The draft `record` holds, if it is one.
@@ -238,19 +248,25 @@ pub(crate) fn sent_instead(dir: &Path, id: &str, text: &str) -> Result<()> {
 /// that is not the owner's (one sitting in) has at most one waiting for a
 /// conversation: the new one takes the old one's place.
 pub(crate) fn file(dir: &Path, call: GatedCall) -> Result<ApprovalRecord> {
+    let owners = call.stamp.is_owner();
+    let most = if owners {
+        MAX_OWNER_DRAFTS
+    } else {
+        MAX_PENDING_PER_CONVERSATION
+    };
     let mut waiting = 0;
     for record in pending_records(dir)
         .into_iter()
         .filter(|r| r.call.stamp.compartment == call.stamp.compartment)
     {
-        if !call.stamp.is_owner() && is_draft(&record) && !record.call.stamp.is_owner() {
+        if !owners && is_draft(&record) && !record.call.stamp.is_owner() {
             settle(dir, record, ApprovalStatus::Denied)?;
-        } else {
+        } else if is_owners_draft(&record) == owners {
             waiting += 1;
         }
     }
     anyhow::ensure!(
-        waiting < MAX_PENDING_PER_CONVERSATION,
+        waiting < most,
         "{waiting} requests from this conversation already wait for your owner; no more are taken \
          until some are decided"
     );
