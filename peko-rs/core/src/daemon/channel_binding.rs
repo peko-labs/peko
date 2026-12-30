@@ -1936,9 +1936,9 @@ impl BoundTurnDriver for PeerTurnDriver {
         }
     }
 
-    /// As in a direct chat (ADR-094): copies in the folder `author`'s
-    /// files go to, a note for one that never arrived, and only the name
-    /// of one that was never put in the channel's store.
+    /// As in a direct chat (ADR-094): copies in the conversation's own
+    /// folder, a note for one that never arrived, and only the name of one
+    /// that was never put in the channel's store.
     async fn files_note(
         &self,
         channel: &ChannelId,
@@ -1954,7 +1954,7 @@ impl BoundTurnDriver for PeerTurnDriver {
         };
         let (kept, unkept): (Vec<_>, Vec<_>) =
             files.iter().cloned().partition(|f| f.sha256.is_some());
-        let dir = manager.attachments_dir(&peko, author, Some(channel)).await;
+        let dir = PrincipalManager::conversation_files_dir(&peko, port, author, channel);
         let store = port.files_dir(channel).await.ok();
         let (missing, copies) =
             attachments::received_for_turn(&peko.workspace_path, &dir, store.as_deref(), "", &kept)
