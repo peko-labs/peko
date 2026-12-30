@@ -117,6 +117,14 @@
     "open": "チャットを開く",
     "dismiss": "破棄"
   },
+  "introduction": {
+    "title": "{{peko}} が {{name}} さんを紹介しようとしています",
+    "group": "{{name}} さんに、あなたと {{peko}} が入った新しいグループ「{{group}}」へのリンクを送ります。リンクを持っている人は誰でも参加できます。",
+    "chat": "{{name}} さんにあなたの PekoHub アドレスを伝えます。相手からメッセージを送れるようになります。",
+    "writes": "{{peko}} が送るメッセージ:",
+    "allow": "紹介してもらう",
+    "refuse": "やめておく"
+  },
   "secret": {
     "request": "{{peko}} が <name/> を求めています",
     "mcpRequest": "{{peko}} が MCP サーバー <server/> 用に <name/> を求めています",

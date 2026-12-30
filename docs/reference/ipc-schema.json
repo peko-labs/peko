@@ -405,6 +405,17 @@
           "description": "`apr_…`",
           "type": "string"
         },
+        "introduction": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Introduction"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "`introduction`: who would be introduced to the owner, how, and the\npeko's words to them (ADR-165 D6). Never *always*."
+        },
         "kind": {
           "description": "`owner_task` for a task handed to the owner (ADR-100): the summary\nis its whole brief, and it is approved once, never *always*.\nAbsent for a reviewed call.",
           "type": [
@@ -7344,6 +7355,47 @@
       ],
       "type": "object"
     },
+    "Introduction": {
+      "description": "An introduction, as the request holds it.",
+      "properties": {
+        "channel": {
+          "description": "The peko's conversation with them, where the message goes.",
+          "type": "string"
+        },
+        "group": {
+          "default": "",
+          "description": "The new group's name; empty for [`Meet::Chat`].",
+          "type": "string"
+        },
+        "meet": {
+          "$ref": "#/$defs/Meet"
+        },
+        "name": {
+          "type": "string"
+        },
+        "owner": {
+          "default": "",
+          "description": "The owner's address, which [`Meet::Chat`] gives away.",
+          "type": "string"
+        },
+        "text": {
+          "description": "The peko's words to them. The link or the address follows it.",
+          "type": "string"
+        },
+        "with": {
+          "description": "Whom it is to: their address, and what they are called.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "with",
+        "name",
+        "channel",
+        "meet",
+        "text"
+      ],
+      "type": "object"
+    },
     "InviteClaims": {
       "description": "The claims embedded in an invite token. All fields are required\n(no `Option`s) — refusing a token for any missing field is part of\nthe security model: a token whose `scope` is missing entirely must\nnot silently mean \"everything\".",
       "properties": {
@@ -7394,6 +7446,21 @@
         "sidecar"
       ],
       "type": "string"
+    },
+    "Meet": {
+      "description": "How the two meet.",
+      "oneOf": [
+        {
+          "const": "chat",
+          "description": "They get the owner's address and write to them directly.",
+          "type": "string"
+        },
+        {
+          "const": "group",
+          "description": "They get a link to a new group with the owner and the peko in it.",
+          "type": "string"
+        }
+      ]
     },
     "MemberProvenance": {
       "description": "P1.2 attribution: pairs a principal DID with its hosting runtime\nid. `runtime_id: None` means the principal is local to the\nreceiving runtime; `Some(runtime_id)` means the principal is hosted\non a peer runtime that joined the channel via the cross-runtime\ninvite envelope.\n\nThe flat `ChannelMembership::members` list is the back-compat\nsurface; `MemberProvenance` is the richer shape that lets the UI\nrender local vs remote members distinctly. Pre-PR-3b consumers\nthat don't read `member_provenance` see no change to the wire\nshape — the field uses `#[serde(default)]` and skips when empty.",

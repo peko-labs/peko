@@ -43,7 +43,8 @@ pub(crate) const MAX_TEXT_CHARS: usize = 2_000;
 /// How the two meet.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-pub(crate) enum Meet {
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub enum Meet {
     /// They get the owner's address and write to them directly.
     Chat,
     /// They get a link to a new group with the owner and the peko in it.
@@ -52,7 +53,8 @@ pub(crate) enum Meet {
 
 /// An introduction, as the request holds it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub(crate) struct Introduction {
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct Introduction {
     /// Whom it is to: their address, and what they are called.
     pub with: String,
     pub name: String,

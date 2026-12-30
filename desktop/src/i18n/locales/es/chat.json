@@ -117,6 +117,14 @@
     "open": "Abrir chat",
     "dismiss": "Descartar"
   },
+  "introduction": {
+    "title": "{{peko}} quiere presentarte a {{name}}",
+    "group": "{{name}} recibe un enlace a un grupo nuevo, «{{group}}», contigo y con {{peko}}. Cualquiera que tenga el enlace puede unirse.",
+    "chat": "{{name}} recibe tu dirección de PekoHub y puede escribirte.",
+    "writes": "{{peko}} le escribe:",
+    "allow": "Presentar",
+    "refuse": "No presentar"
+  },
   "secret": {
     "request": "{{peko}} pide <name/>",
     "mcpRequest": "{{peko}} pide <name/> para su servidor MCP <server/>",
