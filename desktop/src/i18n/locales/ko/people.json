@@ -24,7 +24,8 @@
     "removeTitle": "{{name}} 님을 친구에서 삭제할까요?",
     "removeBody": "서로 친구가 아니게 되고 채팅은 닫힙니다. 지금까지 쓴 내용은 남습니다. 다시 쓰려면 한쪽이 요청하고 다른 쪽이 수락해야 합니다.",
     "closed": "{{name}} 님과 더 이상 친구가 아니어서 이 채팅은 닫혔습니다.",
-    "askAgain": "다시 친구 요청하기"
+    "askAgain": "다시 친구 요청하기",
+    "asked": "요청했습니다. {{name}} 님이 수락하면 채팅이 다시 열립니다."
   },
   "invited": "초대함",
   "accountPlaceholder": "상대의 @핸들 또는 PekoHub 계정 ID",

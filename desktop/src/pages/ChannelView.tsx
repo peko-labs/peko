@@ -310,6 +310,8 @@ export default function ChannelView() {
     void jump(msgId);
   }
   const canPost = isMember || !!person;
+  // Hub ADR-021 D2: a chat whose friendship ended is there to read.
+  const canWrite = canPost && !person?.closed;
   // Runtime ADR-155: notes only you see, on a conversation you are in.
   const notes = useAnnotations(canPost ? channelId : undefined);
   const sitIn = useSitInMark(canPost ? channelId : undefined);
@@ -727,7 +729,7 @@ export default function ChannelView() {
                       people={personNames}
                       channelId={channelId}
                       card={cardStates[i]}
-                      onAnswer={canPost ? answer : undefined}
+                      onAnswer={canWrite ? answer : undefined}
                       reactions={e.kind === "posted" && e.msg_id ? reactions.get(e.msg_id) : undefined}
                       quote={quoteAt(i)}
                       continued={continued[i]}
@@ -740,7 +742,7 @@ export default function ChannelView() {
                         e.kind === "posted" && e.reply_to ? () => jumpTo(e.reply_to!) : undefined
                       }
                       onReply={
-                        canPost && e.kind === "posted" && e.msg_id && !e.board
+                        canWrite && e.kind === "posted" && e.msg_id && !e.board
                           ? () =>
                               setReplying({
                                 msgId: e.msg_id!,
@@ -750,12 +752,12 @@ export default function ChannelView() {
                           : undefined
                       }
                       onPageSend={
-                        canPost && e.kind === "posted" && e.msg_id && !e.board
+                        canWrite && e.kind === "posted" && e.msg_id && !e.board
                           ? (text) => pageSend(e.msg_id!, text)
                           : undefined
                       }
                       onReact={
-                        canPost && e.kind === "posted" && e.msg_id && !e.board
+                        canWrite && e.kind === "posted" && e.msg_id && !e.board
                           ? (emoji, remove) => void react(e.msg_id!, emoji, remove)
                           : undefined
                       }
@@ -893,7 +895,8 @@ export default function ChannelView() {
                       request={row.request}
                       draft={row.request.draft}
                       quoted={posts.get(row.request.draft.replyTo ?? "")?.text}
-                      onEdit={person?.closed ? undefined : () => editDraft(row)}
+                      closed={!canWrite}
+                      onEdit={() => editDraft(row)}
                     />
                   ),
               )}

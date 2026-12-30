@@ -69,7 +69,8 @@ describe("a chat you are no longer friends in", () => {
     expect(screen.getByTestId("chat-closed")).toHaveTextContent("You and Bob are no longer friends");
     fireEvent.click(screen.getByRole("button", { name: "Ask to be friends again" }));
     await waitFor(() => expect(api.setFriend).toHaveBeenCalledWith("bob-id", true));
-    expect(await screen.findByRole("button", { name: "invited" })).toBeDisabled();
+    expect(await screen.findByText(/opens again once Bob accepts/)).toBeInTheDocument();
+    expect(screen.queryByRole("button")).toBeNull();
   });
 });
 

@@ -391,6 +391,7 @@ let mockIntroductions = [
   },
 ];
 /** Your friends on PekoHub (Hub ADR-021). */
+const mockEnded = new Set<string>();
 let mockFriends: FriendsList = {
   friends: [{ account: "mock-mei", name: "Mei", handle: "mei" }],
   waiting: [{ account: "mock-leo", name: null, handle: "leo" }],
@@ -1687,6 +1688,7 @@ function handle(cmd: string, args: Record<string, unknown> = {}): unknown {
       return mockFriends;
     case "set_friend": {
       const { account, friend } = args as { account: string; friend: boolean };
+      if (!friend && mockFriends.friends.some((f) => f.account === account)) mockEnded.add(account);
       const without = (rows: FriendsList["friends"]) => rows.filter((f) => f.account !== account);
       mockFriends = {
         ...mockFriends,
@@ -1702,10 +1704,17 @@ function handle(cmd: string, args: Record<string, unknown> = {}): unknown {
       mockFriends = { ...mockFriends, openToMessages: (args as { open: boolean }).open };
       return mockFriends;
     case "answer_friends":
-      mockFriends = { ...mockFriends, askAbout: [] };
+      mockFriends = {
+        ...mockFriends,
+        friends: [
+          ...mockFriends.friends,
+          ...mockFriends.askAbout.filter((f) => (args as { accounts: string[] }).accounts.includes(f.account)),
+        ],
+        askAbout: [],
+      };
       return mockFriends;
     case "person_dms":
-      return [{ ...RIN, waiting: false, closed: false }];
+      return [{ ...RIN, waiting: false, closed: mockEnded.has(RIN.account) }];
     case "dm_requests":
     case "group_invitations":
     case "person_groups":

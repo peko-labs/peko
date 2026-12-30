@@ -24,7 +24,8 @@
     "removeTitle": "{{name}} als Freund entfernen?",
     "removeBody": "Es endet für euch beide, und euer Chat wird geschlossen. Was ihr geschrieben habt, bleibt. Um wieder zu schreiben, fragt eine Person an und die andere nimmt an.",
     "closed": "Du und {{name}} seid keine Freunde mehr, deshalb ist dieser Chat geschlossen.",
-    "askAgain": "Wieder um Freundschaft bitten"
+    "askAgain": "Wieder um Freundschaft bitten",
+    "asked": "Du hast gefragt. Der Chat öffnet sich wieder, sobald {{name}} annimmt."
   },
   "invited": "eingeladen",
   "accountPlaceholder": "@Handle oder PekoHub-Konto-ID der Person",

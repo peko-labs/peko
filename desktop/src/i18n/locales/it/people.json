@@ -24,7 +24,8 @@
     "removeTitle": "Rimuovere {{name}} dagli amici?",
     "removeBody": "Finisce per entrambi e la chat si chiude. Quello che avete scritto resta. Per scrivere di nuovo, uno chiede e l’altro accetta.",
     "closed": "Tu e {{name}} non siete più amici, quindi questa chat è chiusa.",
-    "askAgain": "Chiedi di tornare amici"
+    "askAgain": "Chiedi di tornare amici",
+    "asked": "Richiesta inviata. La chat si riapre quando {{name}} accetta."
   },
   "invited": "invitato",
   "accountPlaceholder": "Il suo @handle o ID account PekoHub",

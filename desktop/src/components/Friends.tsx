@@ -75,14 +75,18 @@ export function ClosedChat({ account, name }: { account: string; name: string })
       data-testid="chat-closed"
     >
       <p>{t("people.friends.closed", { name })}</p>
-      <button
-        type="button"
-        disabled={asked || change.isPending}
-        onClick={() => change.mutate({ account, friend: true })}
-        className="btn-secondary btn-sm mt-2"
-      >
-        {t(asked ? "people.invited" : "people.friends.askAgain")}
-      </button>
+      {asked ? (
+        <p className="mt-1 text-fg-soft">{t("people.friends.asked", { name })}</p>
+      ) : (
+        <button
+          type="button"
+          disabled={change.isPending}
+          onClick={() => change.mutate({ account, friend: true })}
+          className="btn-secondary btn-sm mt-2"
+        >
+          {t("people.friends.askAgain")}
+        </button>
+      )}
       {change.error && <div className="mt-2 text-danger">{said(change.error)}</div>}
     </div>
   );

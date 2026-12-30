@@ -24,7 +24,8 @@
     "removeTitle": "Remover {{name}} dos amigos?",
     "removeBody": "Encerra para os dois e fecha a conversa. O que vocês escreveram fica. Para escrever de novo, um pede e o outro aceita.",
     "closed": "Você e {{name}} não são mais amigos, por isso esta conversa está fechada.",
-    "askAgain": "Pedir para ser amigos de novo"
+    "askAgain": "Pedir para ser amigos de novo",
+    "asked": "Pedido enviado. A conversa abre de novo quando {{name}} aceitar."
   },
   "invited": "convidado",
   "accountPlaceholder": "O @identificador ou ID da conta PekoHub da pessoa",

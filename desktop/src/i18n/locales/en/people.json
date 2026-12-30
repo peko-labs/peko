@@ -24,7 +24,8 @@
     "removeTitle": "Remove {{name}} as a friend?",
     "removeBody": "It ends for both of you, and your chat closes. What you wrote stays. To write again, one of you asks and the other accepts.",
     "closed": "You and {{name}} are no longer friends, so this chat is closed.",
-    "askAgain": "Ask to be friends again"
+    "askAgain": "Ask to be friends again",
+    "asked": "You asked. The chat opens again once {{name}} accepts."
   },
   "invited": "invited",
   "accountPlaceholder": "Their @handle or PekoHub account ID",

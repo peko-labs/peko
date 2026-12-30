@@ -24,7 +24,8 @@
     "removeTitle": "将{{name}}从好友中移除？",
     "removeBody": "双方都不再是好友，聊天也会关闭。写过的内容会保留。要再次聊天，需要一方请求、另一方接受。",
     "closed": "你和{{name}}已不是好友，这个聊天已关闭。",
-    "askAgain": "再次请求成为好友"
+    "askAgain": "再次请求成为好友",
+    "asked": "已发出请求。{{name}}接受后，聊天会重新打开。"
   },
   "invited": "已邀请",
   "accountPlaceholder": "对方的 @用户名 或 PekoHub 账户 ID",

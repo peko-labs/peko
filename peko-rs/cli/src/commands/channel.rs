@@ -1440,7 +1440,11 @@ fn person_dm_lines(dms: &[peko_core::ipc::packet::PersonDmSummary]) -> Vec<Strin
     dms.iter()
         .map(|dm| {
             let name = dm.name.as_deref().unwrap_or("unnamed person");
-            let waiting = if dm.waiting { "  (waiting)" } else { "" };
+            let waiting = match (dm.closed, dm.waiting) {
+                (true, _) => "  (closed)",
+                (false, true) => "  (waiting)",
+                (false, false) => "",
+            };
             format!("{name}  {}  {}{waiting}", dm.peer, dm.channel)
         })
         .collect()
@@ -1892,16 +1896,18 @@ mod response_tests {
             channel_command(&["peko", "channel", "dms", "--json"]),
             ChannelCommands::Dms { json: true }
         ));
-        let dm = |hash: &str, account: &str, name: Option<&str>, waiting| PersonDmSummary {
+        let dm = |hash: &str, account: &str, name: Option<&str>, waiting, closed| PersonDmSummary {
             channel: ChannelId::parse(&format!("dm_{}", hash.repeat(32))).unwrap(),
             peer: format!("user:hub:{account}"),
             name: name.map(str::to_string),
             waiting,
+            closed,
         };
         assert_eq!(
             person_dm_lines(&[
-                dm("a1", "9a2f", Some("Maya Lin"), false),
-                dm("b2", "7777", None, true),
+                dm("a1", "9a2f", Some("Maya Lin"), false, false),
+                dm("b2", "7777", None, true, false),
+                dm("c3", "8888", Some("Bo"), false, true),
             ]),
             vec![
                 format!("Maya Lin  user:hub:9a2f  dm_{}", "a1".repeat(32)),
@@ -1909,6 +1915,7 @@ mod response_tests {
                     "unnamed person  user:hub:7777  dm_{}  (waiting)",
                     "b2".repeat(32)
                 ),
+                format!("Bo  user:hub:8888  dm_{}  (closed)", "c3".repeat(32)),
             ]
         );
     }

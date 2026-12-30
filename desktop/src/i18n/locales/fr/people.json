@@ -24,7 +24,8 @@
     "removeTitle": "Retirer {{name}} de vos amis ?",
     "removeBody": "Cela y met fin pour vous deux et ferme votre discussion. Ce que vous avez écrit reste. Pour écrire à nouveau, l’un demande et l’autre accepte.",
     "closed": "{{name}} et vous n’êtes plus amis : cette discussion est fermée.",
-    "askAgain": "Redemander à être amis"
+    "askAgain": "Redemander à être amis",
+    "asked": "Demande envoyée. La discussion rouvrira quand {{name}} aura accepté."
   },
   "invited": "invité",
   "accountPlaceholder": "Son @identifiant ou son ID de compte PekoHub",
