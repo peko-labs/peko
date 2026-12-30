@@ -292,7 +292,7 @@ pub(crate) async fn about_note(
 /// How much `channel` holds and how much of it is new to the owner. Asked
 /// "what did I miss?", a turn that was not told read the last screenful of
 /// a long group and took it for all there was.
-async fn unread_lines(port: &dyn ChannelPort, channel: &ChannelId) -> Vec<String> {
+pub(crate) async fn unread_lines(port: &dyn ChannelPort, channel: &ChannelId) -> Vec<String> {
     let Ok(events) = port
         .peek_with_ids(channel, &peko_channel::Checkpoint::default())
         .await

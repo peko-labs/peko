@@ -375,7 +375,7 @@ mention token; a person signed in to PekoHub also has a `handle` (ADR-124), uniq
 where names repeat. `resolve` accepts a scoped local or Hub reference (`peko:` and
 `principal:` name the same actor), a name (`ada` / `@ada`) or a person's handle
 (`@maya`) of an actor the run sees — one match is the answer, several are an error listing the candidates, an
-owner run also finds the principals hosted here and the people in its owner's own conversations, with those conversations in `owner_conversations` (ADR-165) — or a peko by its owner's PekoHub
+owner run also finds the principals hosted here and the people in its owner's own conversations, with those conversations in `owner_conversations`, and a group of the owner's by its name (ADR-165) — or a peko by its owner's PekoHub
 handle (`@frank/ada`): a peko the run sees whose directory `ownerHandle` matches,
 else (owner runs) PekoHub by handle, which answers for public pekos, the caller's
 owner's own, and pekos of people in a registered group with the caller's owner
@@ -513,7 +513,7 @@ Read or search channel events with backward/forward pagination, or wait for the 
 | `watch` | boolean | no | false |
 | `reply_to` | string | no | — |
 
-Accepts dm_<hash>, chan_<id> or group:<slug>; caller membership is required, except as below. limit defaults to 50, capped at 1000 for reads and 200 for searches. Nonempty query or author activates search mode. `since`, `before` and `reply_to` take a post's line `id` or its `msg_id`; one that names no message there is refused. Reactions are not events here and do not count toward limit; each post carries the ones on it. since overrides before for reads, and is where a search stops. Returns events oldest-to-newest with has_more and next_cursor, `hidden` when posts by stopped visitors were left out, and `note` when the peko's own turn or a helper of it is at work on that conversation, read from another one.
+Accepts dm_<hash>, chan_<id> or group:<slug>; caller membership is required, except as below. limit defaults to 50, capped at 1000 for reads and 200 for searches. Nonempty query or author activates search mode. `since`, `before` and `reply_to` take a post's line `id` or its `msg_id`; one that names no message there is refused. Reactions are not events here and do not count toward limit; each post carries the ones on it. since overrides before for reads, and is where a search stops. Returns events oldest-to-newest with has_more and next_cursor, `hidden` when posts by stopped visitors were left out, and `note` when the peko's own turn or a helper of it is at work on that conversation, read from another one. On an owner run, a conversation the owner is a member of also carries `for_your_owner`: how many messages it holds, how many others wrote since the owner last did, and how many the owner has not read, with the first of those.
 
 Reaction posts (ADR-126) are not returned as events; each post carries
 `reactions`, every emoji on it with who put it there (`[{emoji, by}]`), omitted

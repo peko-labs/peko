@@ -23,6 +23,9 @@ All notable changes to Peko.
   nothing goes out in your name without that. It finds the people you chat with
   by name, also those it has never talked with itself. A peko that sits in on a
   chat can suggest an answer there the same way.
+- **"What did I miss?" covers everything you haven't read.** Your peko is told
+  how many messages in a chat are new to you and where they start, so it no
+  longer stops at the last page of a long group.
 - **Your phone can show what your pekos keep beside a chat**: their notes on
   messages, and which peko sits in, which it can also switch on or off. You can
   ask your peko about a chat or a message from there too. This needs a version of
@@ -71,6 +74,13 @@ All notable changes to Peko.
 
 ### Fixed
 
+- **Someone new has a name at once.** A person who wrote to your peko for the
+  first time could appear as `user:hub:…`, to you and to the peko, for up to an
+  hour. Peko now asks PekoHub for their name as soon as they write.
+- **What a peko promised to come back to still comes after a long task.** When
+  one task kept a chat busy for about half an hour, the peko could stop looking
+  for due follow-ups, and for messages other pekos had left it, for good. It
+  goes on looking now, and a peko this happened to starts again by itself.
 - **A peko sitting in on a chat handles each message once.** After the model was
   away for a while, or the engine restarted in the middle of a turn, it went
   through the same message a second time. It also stops sitting in once it joins
@@ -97,6 +107,9 @@ All notable changes to Peko.
 - **A used-up ChatGPT plan makes a peko wait, not give up.** When the plan's limit was
   reached, the message was dropped as a failure. It is now kept and answered once the
   plan has room again, as with other providers' limits.
+- **"When did I tell you that?" gets the right day and time.** A peko looking back
+  through a conversation saw UTC times, so in Japan a message from just after
+  midnight was said to be from the evening before.
 - **"Remind me tomorrow at 8pm" comes tomorrow at 8pm.** A peko sometimes counted
   the hours until then itself, got them wrong, and still said "tomorrow".
 - **A removed peko's chat no longer stays on the phone.** A message written there
@@ -233,6 +246,13 @@ All notable changes to Peko.
 - **A photo sent on a weak signal arrives whole.** When a phone repeated a piece of a
   file while the first try was still on its way, the peko kept that piece twice and the
   picture was damaged.
+- **A peko sees a photo or a file you send in a group.** Asked "@mio how much is
+  that each?" with a photo of the receipt, it answered that it saw no photo: only
+  the words reached it. It now gets the file as in a direct chat, also when you
+  send the photo first and ask after, or reply to a message that has one.
+- **Ask a peko for another face and it picks one.** It now knows the 35 built-in
+  faces by name ("be the hedgehog"), and that a photo of yours is set on its
+  computer. It used to send you to a setting the phone app does not have.
 
 ## [0.22.1] - 2026-12-28
 

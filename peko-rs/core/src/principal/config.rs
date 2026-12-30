@@ -1035,6 +1035,19 @@ mod avatar_tests {
         assert!(super::AVATAR_PRESETS.contains(&super::random_avatar_preset().as_str()));
     }
 
+    /// A peko asked for another face picks one it can name.
+    #[test]
+    fn the_guide_names_every_preset() {
+        let page = include_str!("../resources/skills/peko/pages/changing-yourself.md");
+        let faces = page.split("`garden:<name>`: ").nth(1).unwrap();
+        let faces: Vec<_> = faces.split_once(". ").unwrap().0.split(", ").collect();
+        let presets: Vec<_> = super::AVATAR_PRESETS
+            .iter()
+            .map(|p| p.trim_start_matches("garden:"))
+            .collect();
+        assert_eq!(faces, presets);
+    }
+
     /// The list matches the pictures the desktop ships, when built beside it.
     #[test]
     fn presets_match_the_desktop_bundle() {

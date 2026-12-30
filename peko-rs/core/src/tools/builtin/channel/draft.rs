@@ -65,7 +65,7 @@ impl Tool for DraftTool {
 
     fn description(&self) -> String {
         format!(
-            r#"Write a message for your owner to send, as themself, in one of their conversations with people: a direct message or a group. You do not send it. Your owner sees it in that conversation and in yours with them, with its text, its files and who would get it, and sends, edits or dismisses it. Nobody else sees a draft. Once sent, it is an ordinary message of your owner's; nothing in it says that you wrote it.
+            r#"Write a message for your owner to send, as themself, in one of their conversations with people: a direct message or a group. You do not send it. Your owner sees it in that conversation, as a suggested message under the others, and in yours with them: its text, its files and who would get it, with buttons to send, edit or dismiss it. Nobody else sees a draft. Once sent, it is an ordinary message of your owner's; nothing in it says that you wrote it.
 
 This call returns when the draft is stored, before your owner has decided: at that point nothing has been sent. You are told in your conversation with your owner what they decided. A draft lapses after 24 hours.
 
@@ -85,11 +85,11 @@ Up to {} characters and {} files of 20 MB, or 10 MB each and 25 MB in all when s
             "properties": {
                 "to": {
                     "type": "string",
-                    "description": "The conversation's id (`dm_…`, `chan_…` or `group:<slug>`). Default: this turn's own conversation."
+                    "description": "The conversation's id (`dm_…`, `chan_…` or `group:<slug>`). Default: this turn's own conversation, which cannot be your owner's chat with you."
                 },
                 "text": {
                     "type": "string",
-                    "description": "The message, in your owner's voice. Needed unless there are files."
+                    "description": "The message, in your owner's voice. All of it goes to the recipients as written; nothing in it is only for your owner. Needed unless there are files."
                 },
                 "files": {
                     "type": "array",
@@ -353,13 +353,13 @@ mod tests {
                 Some("jun"),
                 None,
                 None,
-                Some("Jun"),
+                Some("Jun Aoki 青木淳"),
                 peko_channel::Registration::Registered,
             )
             .await
             .unwrap();
         let owner = Caller::default();
-        for reference in ["Jun", "user:hub:jun"] {
+        for reference in ["Jun Aoki 青木淳", "jun", "青木", "user:hub:jun"] {
             let found = h
                 .call_as(
                     &owner,
@@ -388,6 +388,47 @@ mod tests {
             .await
             .err(dm.as_str());
 
+        // Two people share a word of their names: both are named, neither is taken.
+        let (_, other) = h.person_dm("jun2").await;
+        h.store
+            .register_actor(
+                &other,
+                Some("jun2"),
+                None,
+                None,
+                Some("Jun Baba"),
+                peko_channel::Registration::Registered,
+            )
+            .await
+            .unwrap();
+        for (reference, said) in [("Jun", "user:hub:jun2"), ("Ju", "No one called Ju ")] {
+            let args = json!({"action": "resolve", "reference": reference});
+            h.call_as(&owner, "Contacts", args).await.err(said);
+        }
+
+        // A group of the owner's is found by its name.
+        let group = h.channel("prin_other", "Ogawayama trip").await;
+        h.channels
+            .invite(
+                &group,
+                &peko_subject::PrincipalId("prin_other".into()),
+                &peko_subject::ActorRef::User("local".into()),
+            )
+            .await
+            .unwrap();
+        let listed = h
+            .call_as(&owner, "Contacts", json!({"action": "list"}))
+            .await
+            .ok();
+        assert_eq!(listed["owner_groups"][0]["name"], "Ogawayama trip");
+        let args = json!({"action": "resolve", "reference": "ogawayama"});
+        let found = h.call_as(&owner, "Contacts", args).await.ok();
+        assert_eq!(
+            found["owner_conversations"][0]["channel"],
+            group.as_str(),
+            "{found}"
+        );
+
         // Someone else's turn learns neither.
         h.call_as(
             &visitor_in(&dm),
@@ -397,6 +438,31 @@ mod tests {
         .await
         .err("");
         assert!(posts(&h, &dm).await.is_empty());
+    }
+
+    /// A page of a conversation says how much of it the owner has not read.
+    #[tokio::test]
+    async fn a_read_for_the_owner_says_how_much_is_new_to_them() {
+        let h = ToolHarness::new().await;
+        let (dm, jun) = h.person_dm("jun").await;
+        let first = h.post_as(&dm, &jun, "pay by Friday").await;
+        h.post_as(&dm, &jun, "ok?").await;
+        let page = json!({"channel": dm.as_str(), "limit": 1});
+        let read = h
+            .call_as(&Caller::default(), "ChannelRead", page.clone())
+            .await
+            .ok();
+        let lines = read["for_your_owner"].to_string();
+        assert!(
+            lines.contains(&format!("has not read: 2; the first is {first}")),
+            "{read}"
+        );
+        h.write("ACCESS.toml", "[visitors]\ntools = []\n");
+        let mut sitting = visitor_in(&dm);
+        sitting.session = "sess-harness-read-sit-in".into();
+        crate::principal::sit_in::register(PRINCIPAL, &sitting.session, dm.as_str());
+        let read = h.call_as(&sitting, "ChannelRead", page).await.ok();
+        assert!(read["for_your_owner"].is_null(), "{read}");
     }
 
     /// ADR-165 D4: dismissed is told as not sent; edited, with what the
