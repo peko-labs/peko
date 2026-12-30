@@ -32,6 +32,8 @@ use crate::tunnel::TunnelMessage;
 const MAX_POST_CHARS: usize = 32_000;
 /// Most posts one `read` returns.
 const MAX_READ: usize = 100;
+/// Most notes one `notes` answer carries (ADR-155 D1).
+const MAX_NOTES: usize = 200;
 /// ADR-108 D8: the most of a file a phone is given at once.
 const FILE_CHUNK_BYTES: usize = 256 * 1024;
 /// The most of a file a phone sends at once: signed and encoded, it
@@ -72,6 +74,9 @@ const REQUEST_ANSWERS: &[&str] = &["accept", "decline", "block"];
 const MAX_PERSON_NAME_CHARS: usize = 80;
 /// Longest group name a phone may give (as a roster chain allows).
 const MAX_GROUP_NAME_CHARS: usize = 128;
+
+/// The most faces a group's icon shows, as on the desktop.
+const GROUP_FACES: usize = 4;
 
 /// What the daemon keeps for phones and the device list.
 pub(crate) struct DeviceRuntime {
@@ -175,6 +180,20 @@ fn said(text: String, attachments: &[peko_protocol::channel::Attachment]) -> Str
         (1, false) => first.name.clone(),
         (n, true) => format!("{n} photos"),
         (n, false) => format!("{n} files"),
+    }
+}
+
+/// Who sits in on a conversation, as a phone reads it (ADR-155 D4).
+fn sit_in_row(answer: ResponsePacket) -> Result<Value, String> {
+    match answer {
+        ResponsePacket::ChannelSitInResult {
+            peko, on, brief, ..
+        } => Ok(json!({
+            "on": on,
+            "peko": peko.map(|p| json!({ "id": p.local_id, "name": p.name })),
+            "brief": brief,
+        })),
+        _ => Err("unexpected answer".into()),
     }
 }
 
@@ -330,6 +349,9 @@ impl AppState {
             "read" => self.verb_read(args).await,
             "post" => self.verb_post(device, args).await,
             "react" => self.verb_react(args).await,
+            "notes" => self.verb_notes(args).await,
+            "note" => self.verb_note(args).await,
+            "sit_in" => self.verb_sit_in(args).await,
             "file" => self.verb_file(args).await,
             "upload" => self.verb_upload(device, args).await,
             "mark_read" => {
@@ -650,6 +672,36 @@ impl AppState {
         config.identity.avatar.clone()
     }
 
+    /// Whose faces make a group's icon, as the desktop picks them
+    /// (`groupFaces`): the first others on its member list, and the person
+    /// while a place is left. Empty when the list can't be read.
+    async fn group_faces(&self, channel: &ChannelId) -> Vec<Value> {
+        let asked = RequestPacket::ChannelInfo {
+            request_id: 1,
+            channel: channel.as_str().to_string(),
+        };
+        let Ok(ResponsePacket::ChannelInfoResult { mut people, .. }) =
+            self.as_local_user(asked).await
+        else {
+            return Vec::new();
+        };
+        // Stable: the others keep their order.
+        people.sort_by_key(|p| p.you);
+        let mut faces = Vec::new();
+        for person in people.into_iter().take(GROUP_FACES) {
+            let mut face = json!({
+                "address": person.address,
+                "name": person.display_name.or(person.name),
+            });
+            if let Ok(actor) = ActorRef::from_str(&person.address) {
+                let info = self.channel_port.actor_info(&actor).await;
+                put(&mut face, "avatar", self.hosted_avatar(&info).await);
+            }
+            faces.push(face);
+        }
+        faces
+    }
+
     async fn verb_conversations(&self) -> Result<Value, String> {
         let store = self.store();
         let working = self.working_channels().await;
@@ -718,6 +770,10 @@ impl AppState {
                 "working": working.contains(channel.as_str()),
                 "failure": failures.get(channel.as_str()),
             });
+            // ADR-155 D4: a chat a peko reads shows it wherever it is listed.
+            if let Ok(Some(sitting)) = store.sit_in(&channel).await {
+                row["sit_in"] = json!(sitting.on.as_str());
+            }
             if let Some(waiting) = person_dms.get(channel.as_str()) {
                 row["waiting"] = json!(waiting);
             }
@@ -756,6 +812,7 @@ impl AppState {
                 }
                 ConversationKind::Group => {
                     row["name"] = json!(store.channel_name(&channel).await.unwrap_or_default());
+                    row["faces"] = json!(self.group_faces(&channel).await);
                 }
             }
             // A conversation nobody has written in yet is as new as the
@@ -1603,6 +1660,123 @@ impl AppState {
         Ok(json!({ "channel": channel.as_str(), "to": to, "reactions": reactions.on(to) }))
     }
 
+    /// ADR-155 D1, D4: what this computer keeps beside `channel` for its
+    /// person: the notes on its messages (all, or those on the posts `on`
+    /// names; the newest [`MAX_NOTES`]), which peko sits in, and which of
+    /// the person's pekos could.
+    async fn verb_notes(&self, args: &Value) -> Result<Value, String> {
+        let channel = self.person_channel(arg_str(args, "channel")?).await?;
+        let all = self
+            .channel_port
+            .annotations(&channel)
+            .await
+            .map_err(|e| e.to_string())?;
+        let on: Option<HashSet<&str>> = args
+            .get("on")
+            .and_then(Value::as_array)
+            .map(|ids| ids.iter().filter_map(Value::as_str).collect());
+        let mut notes: Vec<_> = all
+            .annotations
+            .into_iter()
+            .filter(|note| on.as_ref().is_none_or(|on| on.contains(note.on.as_str())))
+            .collect();
+        let extra = notes.len().saturating_sub(MAX_NOTES);
+        notes.drain(..extra);
+        let mut pekos = Vec::new();
+        for (name, principal) in self.owned_pekos().await {
+            pekos.push(json!({ "id": principal.id.0, "name": name }));
+        }
+        let sit_in = self
+            .as_local_user(RequestPacket::ChannelSitIn {
+                request_id: 1,
+                channel_id: channel.as_str().into(),
+            })
+            .await?;
+        Ok(json!({
+            "channel": channel.as_str(),
+            "rev": all.rev,
+            "notes": notes,
+            "sit_in": sit_in_row(sit_in)?,
+            "pekos": pekos,
+        }))
+    }
+
+    /// ADR-155 D1: the person writes a note on a message (`on`, `text`),
+    /// or removes one (`remove`: its `id`).
+    async fn verb_note(&self, args: &Value) -> Result<Value, String> {
+        let channel = self.person_channel(arg_str(args, "channel")?).await?;
+        let given = |key: &str| args.get(key).and_then(Value::as_str).map(str::to_string);
+        let remove = given("remove");
+        match self
+            .as_local_user(RequestPacket::ChannelAnnotate {
+                request_id: 1,
+                channel_id: channel.as_str().into(),
+                on: given("on").filter(|_| remove.is_none()),
+                label: None,
+                text: given("text").filter(|_| remove.is_none()),
+                remove: remove.is_some(),
+                id: remove,
+            })
+            .await?
+        {
+            ResponsePacket::ChannelAnnotated {
+                rev, annotation, ..
+            } => Ok(json!({ "channel": channel.as_str(), "rev": rev, "note": annotation })),
+            _ => Err("unexpected answer".into()),
+        }
+    }
+
+    /// ADR-155 D4: the person has one of their pekos sit in on `channel`,
+    /// changes it, or ends it (`on`: `others`, `all` or `off`).
+    async fn verb_sit_in(&self, args: &Value) -> Result<Value, String> {
+        let channel = self.person_channel(arg_str(args, "channel")?).await?;
+        let given = |key: &str| args.get(key).and_then(Value::as_str).map(str::to_string);
+        let set = self
+            .as_local_user(RequestPacket::ChannelSitInSet {
+                request_id: 1,
+                channel_id: channel.as_str().into(),
+                principal: given("peko"),
+                on: arg_str(args, "on")?.into(),
+                brief: given("brief"),
+            })
+            .await?;
+        Ok(json!({ "channel": channel.as_str(), "sit_in": sit_in_row(set)? }))
+    }
+
+    /// ADR-155 D3: what a post to one's own peko is about, as the turn
+    /// reads it. Refused before anything is posted.
+    async fn about_from_phone(
+        &self,
+        channel: &ChannelId,
+        about: &peko_protocol::channel::About,
+    ) -> Result<String, String> {
+        let owned = self.owned_pekos().await;
+        let mut own = None;
+        for id in self.human_dm_recipients(channel).await {
+            if let Some(peko) = self.principal_manager.get(id).await {
+                if owned.iter().any(|(_, mine)| mine.id == peko.id) {
+                    own = Some(peko);
+                }
+            }
+        }
+        let Some(peko) = own else {
+            return Err(
+                "[bad_request] only your own peko on this computer can be pointed at another \
+                 conversation"
+                    .into(),
+            );
+        };
+        crate::principal::owner_conversations::about_note(
+            self.channel_port.as_ref(),
+            &peko.id.0,
+            &about.channel_id,
+            about.msg_id.as_deref(),
+            Some(&peko.workspace_path),
+        )
+        .await
+        .map_err(|reason| format!("[bad_request] {reason}"))
+    }
+
     /// ADR-108 D8: one piece of a file a post in the person's
     /// conversation carries. The file is named by its post and its place
     /// on it, never by a path.
@@ -1614,13 +1788,20 @@ impl AppState {
         let number = |key: &str| args.get(key).and_then(Value::as_u64).unwrap_or(0);
         let (index, offset) = (number("index") as usize, number("offset"));
         let store = self.store();
-        let Some(ChannelEvent::Posted { attachments, .. }) = store
-            .post_by_id(&channel, msg_id)
-            .await
-            .map_err(|e| e.to_string())?
-        else {
-            return Err("[not_found] that post is not in the conversation".into());
-        };
+        let attachments = if crate::principal::drafts::is_draft_id(msg_id) {
+            // ADR-165: what the person looks at before they send it.
+            self.draft_files(&channel, msg_id).await
+        } else {
+            match store
+                .post_by_id(&channel, msg_id)
+                .await
+                .map_err(|e| e.to_string())?
+            {
+                Some(ChannelEvent::Posted { attachments, .. }) => Some(attachments),
+                _ => None,
+            }
+        }
+        .ok_or("[not_found] that post is not in the conversation")?;
         let attachment = attachments
             .get(index)
             .ok_or("[not_found] that post has no such file")?;
@@ -1653,6 +1834,35 @@ impl AppState {
             "done": offset + data.len() as u64 >= size,
             "data": base64::engine::general_purpose::STANDARD.encode(&data),
         }))
+    }
+
+    /// The files of the draft `id` one of the person's pekos wrote for
+    /// `channel`, while it waits for them.
+    async fn draft_files(
+        &self,
+        channel: &ChannelId,
+        id: &str,
+    ) -> Option<Vec<peko_protocol::channel::Attachment>> {
+        for (_, principal) in self.owned_pekos().await {
+            for record in crate::principal::policy_gate::pending_requests_for_owner(
+                &self.principal_manager,
+                &principal,
+                None,
+            )
+            .await
+            {
+                if record.id != id {
+                    continue;
+                }
+                let draft = crate::principal::drafts::draft_of(&record)?;
+                let to = self
+                    .channel_port
+                    .forwarded(&ChannelId::parse(&draft.channel)?)
+                    .await;
+                return (to == *channel).then_some(draft.files);
+            }
+        }
+        None
     }
 
     /// A peko hosted here keeps a copy of the files of its conversations
@@ -1904,6 +2114,17 @@ impl AppState {
                 )
             }
         };
+        let about = match args.get("about") {
+            None | Some(Value::Null) => None,
+            Some(value) => Some(
+                serde_json::from_value::<peko_protocol::channel::About>(value.clone())
+                    .map_err(|e| format!("[bad_request] `about`: {e}"))?,
+            ),
+        };
+        let about_note = match &about {
+            Some(about) => Some(self.about_from_phone(&channel, about).await?),
+            None => None,
+        };
         let files = self.uploaded_files(device, &channel, named).await?;
         let mut msg = match args.get("reply_to").and_then(Value::as_str) {
             Some(parent) => {
@@ -1919,6 +2140,7 @@ impl AppState {
         msg.msg_id = Some(msg_id.clone());
         msg.attachments = files.clone();
         msg.answers = answers;
+        msg.about = about;
         let me = me();
         self.channel_port
             .post(&channel, &me, msg)
@@ -1944,8 +2166,16 @@ impl AppState {
                 .get("reply_to")
                 .and_then(Value::as_str)
                 .map(str::to_string);
-            self.human_dm_post(channel.clone(), me, text.to_string(), files, None, reply_to)
-                .await;
+            self.human_dm_post(
+                channel.clone(),
+                me,
+                text.to_string(),
+                files,
+                None,
+                reply_to,
+                about_note,
+            )
+            .await;
         }
         Ok(json!({ "channel": channel.as_str(), "msg_id": msg_id, "repeated": false }))
     }
@@ -2077,6 +2307,8 @@ impl AppState {
                     "created_at": record.created_at.to_rfc3339(),
                     "expires_at": record.expires_at.to_rfc3339(),
                     "kind": crate::principal::policy_gate::request_kind(&record),
+                    "draft": crate::principal::drafts::draft_of(&record),
+                    "introduction": crate::principal::introductions::introduction_of(&record),
                 }));
             }
         }
@@ -2122,7 +2354,7 @@ impl AppState {
         device: &DeviceRecord,
         args: &Value,
     ) -> Result<Value, String> {
-        use crate::principal::policy_gate::{decide_request_via, Decision};
+        use crate::principal::policy_gate::{close_edited_draft, decide_request_via, Decision};
         let id = arg_str(args, "id")?;
         let approve = args
             .get("approve")
@@ -2160,6 +2392,14 @@ impl AppState {
             .into_iter()
             .find(|(owned, _)| owned == name)
             .ok_or("[forbidden] Only the peko's owner decides its approval requests.")?;
+        // ADR-165 D4: a draft the person edited and sent from the phone.
+        if let (false, Some(text)) = (approve, args.get("sent_text").and_then(Value::as_str)) {
+            let message =
+                close_edited_draft(&self.principal_manager, &principal, id, text, Some(&via))
+                    .await
+                    .map_err(|e| format!("{e}"))?;
+            return Ok(json!({ "message": message }));
+        }
         let decision = if approve {
             Decision::Approve { always }
         } else {
@@ -2761,6 +3001,16 @@ impl AppState {
             .await;
     }
 
+    /// ADR-155: a watching phone reads a chat's notes, and who sits in,
+    /// again. What a note says is not in the event.
+    async fn on_beside_changed(&self, channel: ChannelId) {
+        if self.person_channel(channel.as_str()).await.is_err() {
+            return;
+        }
+        self.emit_device_event(json!({ "kind": "notes", "channel": channel.as_str() }))
+            .await;
+    }
+
     /// Runs and approval requests have no signal of their own: look at
     /// them, and tell phones what changed since the last look.
     async fn poll_for_devices(
@@ -3046,6 +3296,9 @@ impl AppState {
                         }
                         Ok(StoreSignal::InvitationAnswered { channel }) => {
                             state.on_invitation_answered(channel).await;
+                        }
+                        Ok(StoreSignal::BesideChanged { channel }) => {
+                            state.on_beside_changed(channel).await;
                         }
                         // Events were missed: a watching phone reads again.
                         Err(RecvError::Lagged(_)) => {
@@ -3862,6 +4115,118 @@ mod tests {
             .await
             .unwrap();
         assert!(page["events"][0].get("reactions").is_none(), "{page}");
+    }
+
+    /// ADR-155: a phone reads and writes the notes on a message, sees and
+    /// ends sitting in, and is told when they change. None of it is in the
+    /// conversation.
+    #[tokio::test]
+    async fn a_phone_reads_and_writes_what_is_kept_beside_a_chat() {
+        let mut rig = Rig::new().await;
+        let (group, peko) = rig.group().await;
+        let first = rig.peer_posts(&group, &peko, "Shall we book Lisbon?").await;
+        let second = rig.peer_posts(&group, &peko, "Or Porto?").await;
+        rig.ask("watch", json!({})).await.unwrap();
+        tokio::time::sleep(POLL * 3).await;
+        rig.sent();
+
+        let made = rig
+            .ask(
+                "note",
+                json!({ "channel": group.as_str(), "on": first, "text": "Ask Bea first" }),
+            )
+            .await
+            .unwrap();
+        let id = made["note"]["id"].as_str().unwrap().to_string();
+        let runtime = rig.runtime.clone();
+        let told = rig.sent_within(POLL * 3).await.iter().any(|m| match m {
+            TunnelMessage::TunnelDeviceEvent { signature, .. } => {
+                let event: DeviceEventPayload = TestDevice::read(&runtime, signature).unwrap();
+                event.event == json!({ "kind": "notes", "channel": group.as_str() })
+            }
+            _ => false,
+        });
+        assert!(told, "a watching phone is told, without the note's words");
+
+        let all = rig
+            .ask("notes", json!({ "channel": group.as_str() }))
+            .await
+            .unwrap();
+        assert_eq!(all["notes"][0]["text"], "Ask Bea first");
+        assert_eq!(all["notes"][0]["on"], first.as_str());
+        assert_eq!(all["sit_in"]["on"], "off");
+        let other = rig
+            .ask(
+                "notes",
+                json!({ "channel": group.as_str(), "on": [second.as_str()] }),
+            )
+            .await
+            .unwrap();
+        assert_eq!(other["notes"], json!([]));
+
+        // A note is no post.
+        let page = rig
+            .ask("read", json!({ "channel": group.as_str() }))
+            .await
+            .unwrap();
+        assert_eq!(page["events"].as_array().unwrap().len(), 2);
+        rig.ask("note", json!({ "channel": group.as_str(), "remove": id }))
+            .await
+            .unwrap();
+        let all = rig
+            .ask("notes", json!({ "channel": group.as_str() }))
+            .await
+            .unwrap();
+        assert_eq!(all["notes"], json!([]));
+
+        // A peko that is not the person's cannot sit in, and is not one to
+        // point at a chat; neither posts anything.
+        let refused = rig
+            .ask(
+                "sit_in",
+                json!({ "channel": group.as_str(), "peko": "prin_mochi", "on": "others" }),
+            )
+            .await
+            .unwrap_err();
+        assert!(refused.starts_with("[not_found]"), "{refused}");
+        let refused = rig
+            .ask(
+                "post",
+                json!({
+                    "channel": group.as_str(), "text": "what is this?", "client_msg_id": "a1",
+                    "about": { "channel_id": group.as_str(), "msg_id": first },
+                }),
+            )
+            .await
+            .unwrap_err();
+        assert!(refused.contains("only your own peko"), "{refused}");
+
+        // Sitting in shows in the list, and the phone can end it.
+        rig.app
+            .store()
+            .set_sit_in(
+                &group,
+                Some(peko_channel::SitIn {
+                    principal: "prin_ada".into(),
+                    on: Default::default(),
+                    brief: String::new(),
+                    session: None,
+                    cursor: 0,
+                    since: "2026-12-30T00:00:00Z".into(),
+                }),
+            )
+            .await
+            .unwrap();
+        let sits = |listed: &Value| listed["conversations"][0]["sit_in"].clone();
+        let listed = rig.ask("conversations", json!({})).await.unwrap();
+        assert_eq!(sits(&listed), "others");
+        let ended = rig
+            .ask("sit_in", json!({ "channel": group.as_str(), "on": "off" }))
+            .await
+            .unwrap();
+        assert_eq!(ended["sit_in"]["on"], "off");
+        let listed = rig.ask("conversations", json!({})).await.unwrap();
+        assert_eq!(sits(&listed), Value::Null);
     }
 
     /// A phone reads an edited post with its newest text and when that
@@ -4891,6 +5256,22 @@ mod tests {
             .map(|m| m.get("avatar").and_then(Value::as_str))
             .collect();
         assert_eq!(faces.iter().flatten().collect::<Vec<_>>(), [&"garden:fern"]);
+
+        // The list of chats says whose faces make the group's icon: the
+        // others first, then the person.
+        let list = rig.ask("conversations", json!({})).await.unwrap();
+        let row = list["conversations"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|c| c["channel"] == channel.as_str())
+            .unwrap();
+        let faces = row["faces"].as_array().unwrap();
+        assert_eq!(faces.len(), 2, "{row}");
+        assert_eq!(faces[0]["address"], mochi);
+        assert_eq!(faces[0]["name"], "Mochi");
+        assert_eq!(faces[0]["avatar"], "garden:fern");
+        assert_eq!(faces[1]["address"], members[0]["address"]);
 
         // What makes the person's own peko answer, and nobody else's row.
         let wake = |info: &Value, of: &str| {
@@ -6509,50 +6890,12 @@ mod tests {
 
     #[tokio::test]
     async fn a_phone_decides_an_approval_request_as_the_owner() {
-        use crate::principal::config::{
-            PrincipalConfig, PrincipalGovernanceConfig, PrincipalIdentityConfig,
-            PrincipalIntentConfig, PrincipalRoutingConfig,
-        };
         use crate::principal::policy_gate::{pending_requests, PrincipalPolicyGate};
         use crate::security::judge::{GatedCall, PolicyGate as _};
         use peko_tools_core::{ActingFor, Compartment, Origin, Trust};
 
         let mut rig = Rig::new().await;
-        let roles = rig.app.data_dir.join("pekos").join("mochi").join("roles");
-        tokio::fs::create_dir_all(&roles).await.unwrap();
-        tokio::fs::write(
-            roles.join("primary.md"),
-            "---\ndescription: \"Test\"\n---\n\nYou are mochi.\n",
-        )
-        .await
-        .unwrap();
-        let peko = rig
-            .app
-            .principal_manager()
-            .create(PrincipalConfig {
-                actor_key: None,
-                name: "mochi".into(),
-                id: None,
-                did: None,
-                owner: me(),
-                identity: PrincipalIdentityConfig {
-                    display_name: Some("mochi".into()),
-                    description: None,
-                    avatar: None,
-                },
-                intent: PrincipalIntentConfig::default(),
-                governance: PrincipalGovernanceConfig::default(),
-                routing: PrincipalRoutingConfig::default(),
-                exposure: peko_auth::Exposure::LocalOnly,
-                status: None,
-                boot_state: None,
-                permissions: Vec::new(),
-                preferred_model_id: None,
-                quota: None,
-                bootstrap: None,
-            })
-            .await
-            .unwrap();
+        let peko = mochi(&rig).await;
         let gate = PrincipalPolicyGate::new(Arc::downgrade(rig.app.principal_manager()));
         let mut call = GatedCall {
             call_id: Some("call_gated".into()),
@@ -6667,6 +7010,297 @@ mod tests {
             .unwrap();
         let here = sink.0.into_inner().unwrap().pop().expect("one response");
         assert_eq!(here["approvals"][0]["actor_name"], "Maya", "{here}");
+    }
+
+    /// A peko of the person's, `mochi`.
+    async fn mochi(rig: &Rig) -> Arc<crate::principal::Principal> {
+        use crate::principal::config::{
+            PrincipalConfig, PrincipalGovernanceConfig, PrincipalIdentityConfig,
+            PrincipalIntentConfig, PrincipalRoutingConfig,
+        };
+        let roles = rig.app.data_dir.join("pekos").join("mochi").join("roles");
+        tokio::fs::create_dir_all(&roles).await.unwrap();
+        tokio::fs::write(
+            roles.join("primary.md"),
+            "---\ndescription: \"Test\"\n---\n\nYou are mochi.\n",
+        )
+        .await
+        .unwrap();
+        rig.app
+            .principal_manager()
+            .create(PrincipalConfig {
+                actor_key: None,
+                name: "mochi".into(),
+                id: None,
+                did: None,
+                owner: me(),
+                identity: PrincipalIdentityConfig {
+                    display_name: Some("mochi".into()),
+                    description: None,
+                    avatar: None,
+                },
+                intent: PrincipalIntentConfig::default(),
+                governance: PrincipalGovernanceConfig::default(),
+                routing: PrincipalRoutingConfig::default(),
+                exposure: peko_auth::Exposure::LocalOnly,
+                status: None,
+                boot_state: None,
+                permissions: Vec::new(),
+                preferred_model_id: None,
+                quota: None,
+                bootstrap: None,
+            })
+            .await
+            .unwrap()
+    }
+
+    /// ADR-165 D6: the phone shows who would be introduced, and decides it.
+    /// Without PekoHub no link can be made: nothing is sent, that is said,
+    /// and the request is spent.
+    #[tokio::test]
+    async fn a_phone_decides_an_introduction() {
+        use crate::principal::introductions;
+        use peko_channel::ChannelPort as _;
+
+        const LENA: &str = "user:hub:3f0f3c55-0a53-4f0e-9f0e-1a2b3c4d5e6f";
+        let mut rig = Rig::new().await;
+        let peko = mochi(&rig).await;
+        let port = Arc::clone(&rig.app.tunnel_channel_port);
+        let dm = port
+            .ensure_dm(&peko.id, &LENA.parse().unwrap(), "/lena")
+            .await
+            .unwrap();
+        let sessions = peko.memory.sessions_dir();
+        let dir = sessions.parent().unwrap().join("approvals");
+        let file = || {
+            let params = json!({
+                "with": LENA, "name": "Lena", "channel": dm.as_str(), "meet": "group",
+                "group": "Lessons", "owner": "", "text": "Kai says yes.",
+            });
+            let call = crate::security::judge::GatedCall {
+                call_id: None,
+                principal_id: peko.id.0.clone(),
+                principal_name: Some("mochi".into()),
+                session_id: None,
+                agent_id: None,
+                workspace: None,
+                stamp: peko_tools_core::ActingFor::runtime(),
+                tool_name: introductions::INTRODUCE_TOOL_NAME.into(),
+                params,
+            };
+            introductions::file(&dir, call).unwrap().id
+        };
+
+        let id = file();
+        let listed = rig.ask("approvals", json!({})).await.unwrap();
+        let row = &listed["approvals"][0];
+        assert_eq!(row["kind"], "introduction", "{row}");
+        assert_eq!(row["introduction"]["name"], "Lena", "{row}");
+        assert_eq!(row["introduction"]["group"], "Lessons", "{row}");
+        let decide =
+            |id: &str, approve: bool| json!({"peko": "mochi", "id": id, "approve": approve});
+        rig.ask("approval_decide", decide(&id, false))
+            .await
+            .unwrap();
+        rig.ask("approval_decide", decide(&id, true))
+            .await
+            .unwrap_err();
+
+        let id = file();
+        let said = rig
+            .ask("approval_decide", decide(&id, true))
+            .await
+            .unwrap()
+            .to_string();
+        assert!(said.contains("not finished"), "{said}");
+        rig.ask("approval_decide", decide(&id, true))
+            .await
+            .unwrap_err();
+        let listed = rig.ask("approvals", json!({})).await.unwrap();
+        assert_eq!(listed["approvals"], json!([]));
+        let events = port
+            .peek_with_ids(&dm, &peko_channel::Checkpoint::zero())
+            .await
+            .unwrap();
+        assert!(
+            !events
+                .iter()
+                .any(|(_, e)| matches!(e, peko_channel::ChannelEvent::Posted { .. })),
+            "nothing reached Lena"
+        );
+    }
+
+    /// ADR-165: what a peko wrote for the person shows on the phone and in
+    /// its chat, is sent from either as the person's own message, once, and
+    /// never "always"; one they changed is closed with what they sent.
+    #[tokio::test]
+    async fn a_phone_sends_what_a_peko_drafted() {
+        use crate::ipc::handlers::RequestHandler as _;
+        use crate::principal::drafts;
+        use peko_channel::ChannelPort as _;
+
+        const KAI: &str = "3f0f3c55-0a53-4f0e-9f0e-1a2b3c4d5e6f";
+        struct Sink(Mutex<Vec<Value>>);
+        #[async_trait::async_trait]
+        impl crate::ipc::response_sink::ResponseSink for Sink {
+            async fn send_bytes(&self, bytes: &[u8]) -> std::io::Result<()> {
+                self.0
+                    .lock()
+                    .unwrap()
+                    .push(serde_json::from_slice(bytes).map_err(std::io::Error::other)?);
+                Ok(())
+            }
+        }
+        async fn in_chat(rig: &Rig, channel: &str) -> Vec<Value> {
+            let sink = Sink(Mutex::default());
+            crate::ipc::handlers::principal::PrincipalHandler::new(Arc::new(rig.app.clone()))
+                .handle(
+                    crate::ipc::packet::RequestPacket::ChannelDrafts {
+                        request_id: 1,
+                        channel_id: channel.into(),
+                    },
+                    &peko_auth::caller::CallerContext::local(),
+                    &sink,
+                    &crate::ipc::server::PeerAddr::Ip("127.0.0.1:0".parse().unwrap()),
+                )
+                .await
+                .unwrap();
+            let said = sink.0.into_inner().unwrap().pop().expect("one response");
+            said["drafts"]
+                .as_array()
+                .cloned()
+                .unwrap_or_else(|| panic!("{said}"))
+        }
+
+        let mut rig = Rig::new().await;
+        let peko = mochi(&rig).await;
+        let opened = rig
+            .ask("open_dm", json!({ "account": KAI, "name": "Kai" }))
+            .await
+            .unwrap();
+        let dm = opened["channel"].as_str().unwrap().to_string();
+        let channel = peko_channel::ChannelId::parse(&dm).unwrap();
+        let dir = peko
+            .memory
+            .sessions_dir()
+            .parent()
+            .unwrap()
+            .join("approvals");
+        let port = Arc::clone(&rig.app.tunnel_channel_port);
+        let write = |text: &'static str, files: Vec<String>| {
+            let (port, dir, channel, id) = (
+                Arc::clone(&port),
+                dir.clone(),
+                channel.clone(),
+                peko.id.0.clone(),
+            );
+            async move {
+                let wanted = drafts::Wanted {
+                    text,
+                    reply_to: None,
+                    files: &files,
+                };
+                let draft = drafts::prepare(port.as_ref(), &channel, wanted)
+                    .await
+                    .unwrap();
+                let call = crate::security::judge::GatedCall {
+                    call_id: None,
+                    principal_id: id,
+                    principal_name: Some("mochi".into()),
+                    session_id: None,
+                    agent_id: None,
+                    workspace: None,
+                    stamp: peko_tools_core::ActingFor::runtime(),
+                    tool_name: drafts::DRAFT_TOOL_NAME.into(),
+                    params: serde_json::to_value(&draft).unwrap(),
+                };
+                drafts::file(&dir, call).unwrap().id
+            }
+        };
+
+        let id = write("On my way", Vec::new()).await;
+        let listed = rig.ask("approvals", json!({})).await.unwrap();
+        let row = &listed["approvals"][0];
+        assert_eq!(
+            (row["kind"].as_str(), row["draft"]["text"].as_str()),
+            (Some("draft"), Some("On my way")),
+            "{row}"
+        );
+        assert_eq!(row["draft"]["recipients"], json!(["Kai"]), "{row}");
+        let here = in_chat(&rig, &dm).await;
+        assert_eq!(here.len(), 1);
+        assert_eq!(
+            (here[0]["peko"].as_str(), here[0]["request"]["id"].as_str()),
+            (Some("mochi"), Some(id.as_str()))
+        );
+
+        let decide = |id: &str, more: Value| {
+            let mut args = json!({ "peko": "mochi", "id": id });
+            args.as_object_mut()
+                .unwrap()
+                .extend(more.as_object().unwrap().clone());
+            args
+        };
+        let always = decide(&id, json!({ "approve": true, "always": true }));
+        assert!(rig.ask("approval_decide", always).await.is_err());
+        let yes = decide(&id, json!({ "approve": true }));
+        rig.ask("approval_decide", yes.clone()).await.unwrap();
+        assert!(rig.ask("approval_decide", yes).await.is_err());
+        assert!(in_chat(&rig, &dm).await.is_empty());
+
+        // Changed on the phone: closed, and nothing more is posted by it.
+        let id = write("At seven", Vec::new()).await;
+        let changed = decide(&id, json!({ "approve": false, "sent_text": "At eight" }));
+        let said = rig.ask("approval_decide", changed).await.unwrap();
+        assert!(
+            said["message"].as_str().unwrap().contains("At eight"),
+            "{said}"
+        );
+        assert!(in_chat(&rig, &dm).await.is_empty());
+
+        let posts: Vec<_> = port
+            .peek_with_ids(&channel, &peko_channel::Checkpoint::zero())
+            .await
+            .unwrap()
+            .into_iter()
+            .filter_map(|(_, event)| match event {
+                peko_channel::ChannelEvent::Posted { text, author, .. } => Some((text, author)),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(posts.len(), 1, "{posts:?}");
+        assert_eq!(posts[0].0, "On my way");
+        assert!(posts[0].1.starts_with("user:"), "{posts:?}");
+
+        // Its files are looked at before they are sent, and only while it waits.
+        let folder = tempfile::tempdir().unwrap();
+        let photo = folder.path().join("hut.jpg");
+        std::fs::write(&photo, b"a picture").unwrap();
+        let id = write("The hut", vec![photo.display().to_string()]).await;
+        let look = |channel: &str| json!({ "channel": channel, "msg_id": id, "index": 0 });
+        let piece = rig.ask("file", look(&dm)).await.unwrap();
+        assert_eq!(
+            (piece["name"].as_str(), piece["data"].as_str()),
+            (Some("hut.jpg"), Some("YSBwaWN0dXJl")),
+            "{piece}"
+        );
+        let other = rig
+            .ask(
+                "open_dm",
+                json!({ "account": "4f0f3c55-0a53-4f0e-9f0e-1a2b3c4d5e6f", "name": "Mika" }),
+            )
+            .await
+            .unwrap();
+        let other = other["channel"].as_str().unwrap();
+        for (channel, id) in [(other, id.as_str()), (dm.as_str(), "apr_msg000000000000")] {
+            let args = json!({ "channel": channel, "msg_id": id, "index": 0 });
+            let refused = rig.ask("file", args).await.unwrap_err();
+            assert!(refused.starts_with("[not_found]"), "{refused}");
+        }
+        rig.ask("approval_decide", decide(&id, json!({ "approve": false })))
+            .await
+            .unwrap();
+        assert!(rig.ask("file", look(&dm)).await.is_err());
     }
 
     #[tokio::test]

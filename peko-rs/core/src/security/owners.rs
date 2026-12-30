@@ -151,6 +151,13 @@ pub fn note_remote(hub_id: &str, owner: &ActorRef, runtime: &str) {
     }
 }
 
+/// The owner of a peko on another computer, as the directory last said.
+#[must_use]
+pub fn owner_of_remote(hub_id: &str) -> Option<String> {
+    let table = remotes().read().expect("remotes");
+    table.get(hub_id).map(|remote| remote.owner.clone())
+}
+
 /// Whether `actor` is another peko of `me`'s owner: hosted here, or on
 /// another computer of the owner's that this one approved (ADR-109), by
 /// `same_actor` (the runtime's identity comparison, ADR-081 D1).

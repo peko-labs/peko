@@ -12,6 +12,19 @@ export function findPerson(
   return people.find((p) => p.address === actor || p.aliases.includes(actor)) ?? null;
 }
 
+/** The most faces a group's icon shows. */
+export const GROUP_FACES = 4;
+
+/**
+ * Whose faces stand for a group: the first four others on its member
+ * list, which newcomers join at the end, so the icon stays as it is. You take a place
+ * only while there is one left.
+ */
+export function groupFaces(people: ChannelPerson[] | undefined): ChannelPerson[] {
+  const all = people ?? [];
+  return [...all.filter((p) => !p.you), ...all.filter((p) => p.you)].slice(0, GROUP_FACES);
+}
+
 /** Names of the group's pekos one can `@mention`, here or on other computers. */
 export function mentionablePekos(people: ChannelPerson[] | undefined): string[] {
   const names: string[] = [];

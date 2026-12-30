@@ -575,6 +575,7 @@ async fn apply_inbound_event(host: Arc<dyn TunnelHost>, inbound: InboundEvent) {
                 attachments.clone(),
                 model.clone(),
                 reply_to.clone(),
+                None,
             )
             .await;
         }

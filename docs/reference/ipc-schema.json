@@ -379,6 +379,17 @@
           "description": "RFC 3339.",
           "type": "string"
         },
+        "draft": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Draft"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "`draft`: the message as it would be sent (ADR-165 D2). Approving\nsends it as the owner; it is never *always*."
+        },
         "expires_at": {
           "description": "RFC 3339; undecided requests lapse then.",
           "type": "string"
@@ -393,6 +404,17 @@
         "id": {
           "description": "`apr_…`",
           "type": "string"
+        },
+        "introduction": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Introduction"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "`introduction`: who would be introduced to the owner, how, and the\npeko's words to them (ADR-165 D6). Never *always*."
         },
         "kind": {
           "description": "`owner_task` for a task handed to the owner (ADR-100): the summary\nis its whole brief, and it is approved once, never *always*.\nAbsent for a reviewed call.",
@@ -2873,6 +2895,13 @@
               "minimum": 0,
               "type": "integer"
             },
+            "sent_text": {
+              "description": "A `draft` the owner edited: the text they sent themself\n(ADR-165 D4), with `approve: false`. The peko reads it.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
             "type": {
               "const": "approval_decide",
               "type": "string"
@@ -2884,6 +2913,29 @@
             "name",
             "id",
             "approve"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "The messages your pekos drafted for you to send in `channel_id`,\noldest first (ADR-165 D5). The owner only, local callers only;\ndecided with `approval_decide`. Answered with\n`ChannelDraftsResult`.",
+          "properties": {
+            "channel_id": {
+              "type": "string"
+            },
+            "request_id": {
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": {
+              "const": "channel_drafts",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "request_id",
+            "channel_id"
           ],
           "type": "object"
         },
@@ -6179,6 +6231,23 @@
       ],
       "type": "object"
     },
+    "ChannelDraft": {
+      "description": "One of `ChannelDraftsResult`'s rows: whose draft, and the request.",
+      "properties": {
+        "peko": {
+          "description": "The peko's name, for `approval_decide`.",
+          "type": "string"
+        },
+        "request": {
+          "$ref": "#/$defs/ApprovalInfo"
+        }
+      },
+      "required": [
+        "peko",
+        "request"
+      ],
+      "type": "object"
+    },
     "ChannelEvent": {
       "description": "Causal-ordered event log for one channel.\n\nWire shape (one example per variant):\n\n```json\n{\"kind\":\"created\",\"channel\":\"chan_a1b2c3d4\",\"creator\":\"prin_xyz\",\"name\":\"design-sync\",\"at\":\"2026-08-05T12:00:00Z\"}\n{\"kind\":\"posted\",\"channel\":\"chan_a1b2c3d4\",\"author\":\"prin_xyz\",\"parent\":null,\"text\":\"hi\",\"at\":\"2026-08-05T12:01:00Z\"}\n{\"kind\":\"posted\",\"channel\":\"chan_a1b2c3d4\",\"author\":\"prin_qrs\",\"parent\":\"node_xyz12345\",\"text\":\"reply\",\"at\":\"2026-08-05T12:02:00Z\"}\n{\"kind\":\"member_joined\",\"channel\":\"chan_a1b2c3d4\",\"member\":\"prin_qrs\",\"at\":\"2026-08-05T12:00:30Z\"}\n{\"kind\":\"member_left\",\"channel\":\"chan_a1b2c3d4\",\"member\":\"prin_qrs\",\"at\":\"2026-08-05T12:30:00Z\"}\n```\n\n`parent` carries a `peko_plan::NodeId` opaque-string reference to the\nmessage being replied to; `null` for root posts (the adapter enforces\nat-most-one parent — see `peko_channel::plan_channel`).",
       "oneOf": [
@@ -7026,6 +7095,62 @@
       ],
       "type": "object"
     },
+    "Draft": {
+      "description": "A drafted message, as the request holds it and the apps show it.",
+      "properties": {
+        "channel": {
+          "description": "The conversation it is for.",
+          "type": "string"
+        },
+        "conversation": {
+          "description": "`dm` or `group`.",
+          "type": "string"
+        },
+        "files": {
+          "description": "Its files, in the conversation's file store on this computer.",
+          "items": {
+            "$ref": "#/$defs/Attachment"
+          },
+          "type": "array"
+        },
+        "recipients": {
+          "description": "Everyone who would receive it, by name.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "reply_to": {
+          "description": "The `msg_id` of the message it replies to.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "sent_instead": {
+          "description": "Once the owner edited it: the text they sent in its place.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "text": {
+          "default": "",
+          "type": "string"
+        },
+        "to": {
+          "description": "The group's name, or the other person's.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "channel",
+        "conversation",
+        "to",
+        "recipients"
+      ],
+      "type": "object"
+    },
     "ExecutableDefinition": {
       "description": "A command-bearing manifest, retained verbatim so binds, arguments, and\nmalformed definitions remain visible without executing or loading them.",
       "properties": {
@@ -7263,6 +7388,47 @@
       ],
       "type": "object"
     },
+    "Introduction": {
+      "description": "An introduction, as the request holds it.",
+      "properties": {
+        "channel": {
+          "description": "The peko's conversation with them, where the message goes.",
+          "type": "string"
+        },
+        "group": {
+          "default": "",
+          "description": "The new group's name; empty for [`Meet::Chat`].",
+          "type": "string"
+        },
+        "meet": {
+          "$ref": "#/$defs/Meet"
+        },
+        "name": {
+          "type": "string"
+        },
+        "owner": {
+          "default": "",
+          "description": "The owner's address, which [`Meet::Chat`] gives away.",
+          "type": "string"
+        },
+        "text": {
+          "description": "The peko's words to them. The link or the address follows it.",
+          "type": "string"
+        },
+        "with": {
+          "description": "Whom it is to: their address, and what they are called.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "with",
+        "name",
+        "channel",
+        "meet",
+        "text"
+      ],
+      "type": "object"
+    },
     "InviteClaims": {
       "description": "The claims embedded in an invite token. All fields are required\n(no `Option`s) — refusing a token for any missing field is part of\nthe security model: a token whose `scope` is missing entirely must\nnot silently mean \"everything\".",
       "properties": {
@@ -7313,6 +7479,21 @@
         "sidecar"
       ],
       "type": "string"
+    },
+    "Meet": {
+      "description": "How the two meet.",
+      "oneOf": [
+        {
+          "const": "chat",
+          "description": "They get the owner's address and write to them directly.",
+          "type": "string"
+        },
+        {
+          "const": "group",
+          "description": "They get a link to a new group with the owner and the peko in it.",
+          "type": "string"
+        }
+      ]
     },
     "MemberProvenance": {
       "description": "P1.2 attribution: pairs a principal DID with its hosting runtime\nid. `runtime_id: None` means the principal is local to the\nreceiving runtime; `Some(runtime_id)` means the principal is hosted\non a peer runtime that joined the channel via the cross-runtime\ninvite envelope.\n\nThe flat `ChannelMembership::members` list is the back-compat\nsurface; `MemberProvenance` is the richer shape that lets the UI\nrender local vs remote members distinctly. Pre-PR-3b consumers\nthat don't read `member_provenance` see no change to the wire\nshape — the field uses `#[serde(default)]` and skips when empty.",
@@ -11423,6 +11604,13 @@
               "minimum": 0,
               "type": "integer"
             },
+            "sent_text": {
+              "description": "A `draft` the owner edited: the text they sent themself\n(ADR-165 D4), with `approve: false`. The peko reads it.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
             "type": {
               "const": "approval_decide",
               "type": "string"
@@ -11437,6 +11625,30 @@
           ],
           "type": "object",
           "x-stability": "stable"
+        },
+        {
+          "description": "The messages your pekos drafted for you to send in `channel_id`,\noldest first (ADR-165 D5). The owner only, local callers only;\ndecided with `approval_decide`. Answered with\n`ChannelDraftsResult`.",
+          "properties": {
+            "channel_id": {
+              "type": "string"
+            },
+            "request_id": {
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": {
+              "const": "channel_drafts",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "request_id",
+            "channel_id"
+          ],
+          "type": "object",
+          "x-stability": "internal"
         },
         {
           "description": "A peko's secrets and the secret requests waiting for its owner\n(ADR-116 D3): names only, never values. Owner only, local callers\nonly. Answered with `SecretList`.",
@@ -18686,6 +18898,33 @@
           ],
           "type": "object",
           "x-stability": "stable"
+        },
+        {
+          "description": "Response to `ChannelDrafts` (ADR-165 D5).",
+          "properties": {
+            "drafts": {
+              "items": {
+                "$ref": "#/$defs/ChannelDraft"
+              },
+              "type": "array"
+            },
+            "request_id": {
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": {
+              "const": "channel_drafts_result",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "request_id",
+            "drafts"
+          ],
+          "type": "object",
+          "x-stability": "internal"
         },
         {
           "description": "What the owner's decision did (`message`: e.g. \"Approved apr_…\nRunning it for … now\").",

@@ -119,6 +119,25 @@
     "visitorBudget": "有人已達到可透過 {{peko}} 花費的金額，對方的對話正在等待。",
     "visitorBudgetAllow": "再允許同樣多"
   },
+  "draft": {
+    "title": "{{name}} 替你寫了這則訊息，由你傳送。只有你看得到。",
+    "to": "傳給 {{name}}",
+    "toGroup": "傳到「{{group}}」：{{people}}",
+    "reply": "作為回覆",
+    "replyTo": "回覆：{{text}}",
+    "send": "傳送",
+    "edit": "編輯",
+    "open": "開啟聊天",
+    "dismiss": "略過"
+  },
+  "introduction": {
+    "title": "{{peko}} 想把 {{name}} 介紹給你",
+    "group": "{{name}} 會收到新群組「{{group}}」的連結，你和 {{peko}} 都在群組裡。任何有連結的人都可以加入。",
+    "chat": "{{name}} 會收到你的 PekoHub 地址，可以傳訊息給你。",
+    "writes": "{{peko}} 會寫給對方：",
+    "allow": "介紹",
+    "refuse": "不介紹"
+  },
   "secret": {
     "request": "{{peko}} 請求 <name/>",
     "mcpRequest": "{{peko}} 為其 MCP 伺服器 <server/> 請求 <name/>",

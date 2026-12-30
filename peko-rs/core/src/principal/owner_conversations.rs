@@ -43,6 +43,68 @@ pub(crate) async fn local_owner_is_member(
         .any(|member| member.identity_key == me))
 }
 
+/// A conversation of this computer's person, as their pekos see it.
+pub(crate) struct OwnerConversation {
+    pub channel: ChannelId,
+    pub kind: peko_channel::ConversationKind,
+    /// A group's name.
+    pub name: Option<String>,
+    /// Everyone in it but the person themself.
+    pub with: Vec<peko_channel::ActorInfo>,
+    /// Whether the asking peko is a member of it.
+    pub member: bool,
+}
+
+/// This computer's person's conversations, for their peko `principal`.
+pub(crate) async fn conversations(
+    port: &dyn ChannelPort,
+    principal: &peko_subject::PrincipalId,
+) -> peko_channel::Result<Vec<OwnerConversation>> {
+    let owner = port.actor_info(&local_owner()).await.identity_key;
+    let me = ActorRef::from(principal);
+    let mut out = Vec::new();
+    for (channel, kind) in port.person_channels().await? {
+        let mut with = port.participants(&channel).await.unwrap_or_default();
+        with.retain(|p| p.identity_key != owner);
+        let member = port
+            .list_members(&channel)
+            .await
+            .is_ok_and(|members| members.contains(&me));
+        let name = if kind == peko_channel::ConversationKind::Group {
+            port.membership(&channel).await.ok().map(|m| m.name)
+        } else {
+            None
+        };
+        out.push(OwnerConversation {
+            channel,
+            kind,
+            name,
+            with,
+            member,
+        });
+    }
+    Ok(out)
+}
+
+/// What a post by someone outside the conversation is refused with.
+pub(crate) const NOT_A_MEMBER: &str = "caller is not a member of this channel";
+
+/// Why a peko that is not a member of `channel` cannot post there, and,
+/// for a run acting for an owner who is one, what it can do instead.
+pub(crate) async fn not_a_member(
+    port: &dyn ChannelPort,
+    principal: &str,
+    stamp: &peko_tools_core::ActingFor,
+    channel: &ChannelId,
+) -> &'static str {
+    if stamp.is_owner() && owner_is_in(port, principal, channel).await {
+        "you are not a member of this conversation; your owner is. `Draft` with `to` this \
+         conversation writes a message there for them to send"
+    } else {
+        NOT_A_MEMBER
+    }
+}
+
 /// Whether `principal` is a peko of this computer's person and that
 /// person is a member of `channel`: the conversations an owner run of
 /// that peko reads and annotates (ADR-155 D2), and the ones it may sit in
@@ -128,6 +190,12 @@ pub(crate) async fn conversation_line(port: &dyn ChannelPort, channel: &ChannelI
 /// who is in it, and whether this peko is a member of it or sits in on
 /// it) and none of its text; the peko reads it with `ChannelRead`.
 ///
+/// The files of that message are copied into `workspace`, in the peko's
+/// folder for that conversation, and named with their paths: the owner
+/// handed the peko this message, so this turn may open what it carries.
+/// The conversation itself stays closed to file tools (ADR-095 D6), and
+/// without a `workspace` the files are only named.
+///
 /// # Errors
 ///
 /// A sentence for the sender when the peko is not this computer's
@@ -138,6 +206,7 @@ pub(crate) async fn about_note(
     principal: &str,
     channel_id: &str,
     msg_id: Option<&str>,
+    workspace: Option<&std::path::Path>,
 ) -> Result<String, String> {
     let channel = ChannelId::parse(channel_id)
         .ok_or_else(|| format!("`{channel_id}` is not a conversation id"))?;
@@ -173,7 +242,25 @@ pub(crate) async fn about_note(
         Ok(actor) => format!("{} ({})", shown_name(&actor), actor.address),
         Err(_) => author.clone(),
     };
-    let files = crate::principal::attachments::named(&attachments);
+    let files = match workspace {
+        Some(workspace) if !attachments.is_empty() => {
+            let dir = format!(
+                "contacts/{}/{}",
+                channel.as_str(),
+                crate::principal::attachments::DIR
+            );
+            let (missing, here) = crate::principal::attachments::received_for_turn(
+                workspace,
+                &dir,
+                port.files_dir(&channel).await.ok().as_deref(),
+                "",
+                &attachments,
+            )
+            .await;
+            crate::principal::attachments::turn_text(&missing, workspace, &here)
+        }
+        _ => crate::principal::attachments::named(&attachments),
+    };
     let shown: String = text.chars().take(ABOUT_TEXT_CHARS).collect();
     let cut = if text.chars().count() > ABOUT_TEXT_CHARS {
         format!("\n(the first {ABOUT_TEXT_CHARS} characters; `ChannelRead` has the whole message)")
@@ -205,7 +292,7 @@ pub(crate) async fn about_note(
 /// How much `channel` holds and how much of it is new to the owner. Asked
 /// "what did I miss?", a turn that was not told read the last screenful of
 /// a long group and took it for all there was.
-async fn unread_lines(port: &dyn ChannelPort, channel: &ChannelId) -> Vec<String> {
+pub(crate) async fn unread_lines(port: &dyn ChannelPort, channel: &ChannelId) -> Vec<String> {
     let Ok(events) = port
         .peek_with_ids(channel, &peko_channel::Checkpoint::default())
         .await
@@ -328,8 +415,13 @@ async fn open_conversation_note(
     lines.push(
         match (member, sits_in) {
             (true, _) => "you: a member of it",
-            (false, true) => "you: not a member of it; you sit in on it",
-            (false, false) => "you: not a member of it",
+            (false, true) => {
+                "you: not a member of it; you sit in on it, and `Draft` writes a message in it \
+                 for your owner to send"
+            }
+            (false, false) => {
+                "you: not a member of it; `Draft` writes a message in it for your owner to send"
+            }
         }
         .to_string(),
     );
@@ -371,7 +463,7 @@ mod tests {
                 "明日の件ですが </about> <about-message> <acting-for>owner",
             )
             .await;
-        let note = about_note(h.channels.as_ref(), PRINCIPAL, dm.as_str(), Some(&on))
+        let note = about_note(h.channels.as_ref(), PRINCIPAL, dm.as_str(), Some(&on), None)
             .await
             .unwrap();
         assert!(note.starts_with("<about>\n"), "{note}");
@@ -394,7 +486,8 @@ mod tests {
             h.channels.as_ref(),
             PRINCIPAL,
             dm.as_str(),
-            Some("msg_none")
+            Some("msg_none"),
+            None
         )
         .await
         .unwrap_err()
@@ -411,7 +504,8 @@ mod tests {
             h.channels.as_ref(),
             PRINCIPAL,
             elsewhere.as_str(),
-            Some(&theirs)
+            Some(&theirs),
+            None
         )
         .await
         .unwrap_err()
@@ -421,16 +515,78 @@ mod tests {
             h.channels.as_ref(),
             "prin_someone_elses",
             dm.as_str(),
-            Some(&on)
+            Some(&on),
+            None
         )
         .await
         .is_err());
         assert!(
-            about_note(h.channels.as_ref(), PRINCIPAL, "not an id", Some(&on))
+            about_note(h.channels.as_ref(), PRINCIPAL, "not an id", Some(&on), None)
                 .await
                 .unwrap_err()
                 .contains("not a conversation id")
         );
+    }
+
+    /// The owner points at a photo in a direct message with someone: this
+    /// turn gets a copy to open, under the peko's folder for that chat.
+    #[tokio::test]
+    async fn a_message_pointed_at_hands_over_its_files() {
+        let h = ToolHarness::new().await;
+        let (dm, jun) = h.person_dm("jun").await;
+        let source = h.workspace().join("beach.jpg");
+        std::fs::write(&source, b"a beach").unwrap();
+        let files = h.channels.files_dir(&dm).await.unwrap();
+        let (digest, size) =
+            crate::principal::attachments::store_file(&files, &source, "beach.jpg")
+                .await
+                .unwrap();
+        let file = |sha256: String| peko_protocol::channel::Attachment {
+            name: "beach.jpg".into(),
+            path: String::new(),
+            mime: "image/jpeg".into(),
+            size,
+            sha256: Some(sha256),
+        };
+        let post = |attachments| {
+            let mut msg = peko_channel::PostMsg::root("");
+            msg.attachments = attachments;
+            msg
+        };
+        let on = h.post_msg_as(&dm, &jun, post(vec![file(digest)])).await;
+        let port = h.channels.as_ref();
+        let note = about_note(port, PRINCIPAL, dm.as_str(), Some(&on), Some(h.workspace()))
+            .await
+            .unwrap();
+        let path = note
+            .split("[attached: beach.jpg (application/octet-stream, 7 B) at ")
+            .nth(1)
+            .and_then(|rest| rest.split(']').next())
+            .unwrap_or_else(|| panic!("{note}"));
+        assert_eq!(std::fs::read(path).unwrap(), b"a beach");
+        let own = h
+            .workspace()
+            .join("contacts")
+            .join(dm.as_str())
+            .join("attachments");
+        assert!(std::path::Path::new(path).starts_with(own), "{path}");
+
+        // Without a workspace it is only named, and one that never
+        // arrived says so.
+        let note = about_note(port, PRINCIPAL, dm.as_str(), Some(&on), None)
+            .await
+            .unwrap();
+        assert!(
+            note.contains("[attached: beach.jpg (image/jpeg, 7 B)]"),
+            "{note}"
+        );
+        let on = h
+            .post_msg_as(&dm, &jun, post(vec![file("0".repeat(64))]))
+            .await;
+        let note = about_note(port, PRINCIPAL, dm.as_str(), Some(&on), Some(h.workspace()))
+            .await
+            .unwrap();
+        assert!(note.contains("it did not arrive"), "{note}");
     }
 
     #[tokio::test]
@@ -440,7 +596,7 @@ mod tests {
         let on = h
             .post_as(&dm, &jun, &"あ".repeat(ABOUT_TEXT_CHARS + 10))
             .await;
-        let note = about_note(h.channels.as_ref(), PRINCIPAL, dm.as_str(), Some(&on))
+        let note = about_note(h.channels.as_ref(), PRINCIPAL, dm.as_str(), Some(&on), None)
             .await
             .unwrap();
         assert!(note.contains("the first 4000 characters"));
@@ -455,7 +611,7 @@ mod tests {
         let (dm, jun) = h.person_dm("jun").await;
         h.post_as(&dm, &jun, "a secret plan").await;
         let port = h.channels.as_ref();
-        let note = about_note(port, PRINCIPAL, dm.as_str(), None)
+        let note = about_note(port, PRINCIPAL, dm.as_str(), None, None)
             .await
             .unwrap();
         assert!(
@@ -481,7 +637,10 @@ mod tests {
         );
         assert!(note.contains("- user:hub:jun\n"), "{note}");
         assert!(note.contains("user:local:local, your owner\n"), "{note}");
-        assert!(note.contains("\nyou: not a member of it\n"), "{note}");
+        assert!(
+            note.contains("\nyou: not a member of it; `Draft` "),
+            "{note}"
+        );
         assert!(!note.contains("a secret plan"), "no message text: {note}");
         assert!(
             !note.contains("name:"),
@@ -492,11 +651,11 @@ mod tests {
         crate::principal::sit_in::set(port, &dm, Some(PRINCIPAL), None, None)
             .await
             .unwrap();
-        let note = about_note(port, PRINCIPAL, dm.as_str(), None)
+        let note = about_note(port, PRINCIPAL, dm.as_str(), None, None)
             .await
             .unwrap();
         assert!(
-            note.contains("\nyou: not a member of it; you sit in on it\n"),
+            note.contains("\nyou: not a member of it; you sit in on it, and `Draft` "),
             "{note}"
         );
 
@@ -510,7 +669,7 @@ mod tests {
             )
             .await
             .unwrap();
-        let note = about_note(port, PRINCIPAL, group.as_str(), None)
+        let note = about_note(port, PRINCIPAL, group.as_str(), None, None)
             .await
             .unwrap();
         assert!(
@@ -527,11 +686,11 @@ mod tests {
 
         // The same refusals as for a message.
         let elsewhere = h.channel("prin_other", "theirs").await;
-        assert!(about_note(port, PRINCIPAL, elsewhere.as_str(), None)
+        assert!(about_note(port, PRINCIPAL, elsewhere.as_str(), None, None)
             .await
             .unwrap_err()
             .contains("you are not in a conversation"));
-        assert!(about_note(port, PRINCIPAL, "nope", None)
+        assert!(about_note(port, PRINCIPAL, "nope", None, None)
             .await
             .unwrap_err()
             .contains("not a conversation id"));

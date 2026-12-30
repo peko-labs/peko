@@ -119,6 +119,25 @@
     "visitorBudget": "누군가 {{peko}}를 통해 쓸 수 있는 금액에 도달했어요. 그 대화는 기다리는 중이에요.",
     "visitorBudgetAllow": "같은 금액 한 번 더 허용"
   },
+  "draft": {
+    "title": "{{name}}이(가) 대신 써 둔 메시지입니다. 나에게만 보입니다.",
+    "to": "받는 사람: {{name}}",
+    "toGroup": "받는 곳: “{{group}}” ({{people}})",
+    "reply": "답장으로",
+    "replyTo": "답장 대상: {{text}}",
+    "send": "보내기",
+    "edit": "수정",
+    "open": "채팅 열기",
+    "dismiss": "무시"
+  },
+  "introduction": {
+    "title": "{{peko}}이(가) {{name}} 님을 소개하려고 합니다",
+    "group": "{{name}} 님에게 나와 {{peko}}이(가) 있는 새 그룹 “{{group}}”의 링크를 보냅니다. 링크가 있으면 누구나 참여할 수 있습니다.",
+    "chat": "{{name}} 님에게 내 PekoHub 주소를 알려 줍니다. 상대가 나에게 메시지를 보낼 수 있습니다.",
+    "writes": "{{peko}}이(가) 보낼 메시지:",
+    "allow": "소개받기",
+    "refuse": "소개받지 않기"
+  },
   "secret": {
     "request": "{{peko}}이(가) <name/>을(를) 요청합니다",
     "mcpRequest": "{{peko}}이(가) MCP 서버 <server/>용 <name/>을(를) 요청합니다",

@@ -14,12 +14,36 @@ All notable changes to Peko.
   entries there, and see every entry. Your peko can read the results. It works
   on the phone from its next version, through your computer, and everyone in the
   group needs this version.
+- **A peko sees whose peko it is writing to.** Looking up another peko, or
+  sending it a message, now says whether it works for the same owner or for
+  someone else, and for whom.
+- **Your peko can introduce someone to you.** When a person who wrote to your
+  peko suits you, it asks: you see who they are, what they would get and what it
+  will write to them. On your yes, Peko makes a group with the three of you and
+  sends them the link, or gives them your address for a direct chat. Before, a
+  peko could not bring you together, and sometimes said that it had.
 - **Your peko can edit a message it sent.** It can write "looking into it" and
   later change that message to what it found, in your chat or in a group; when
   background work ends, it is shown its last message there so it can. The
   message shows the new text and is marked "Edited"; an edit sends no
   notification. The phone app shows this from its next version; until then, and
   on computers with an older Peko, the new text may arrive as one more line.
+- **Your peko can write a message for you to send.** Ask it to tell Bob something
+  or to send a friend a picture, and it drafts the message in that chat, files
+  included. You see all of it and who would get it, and you send or dismiss it:
+  nothing goes out in your name without that. It finds the people you chat with
+  by name, also those it has never talked with itself. A peko that sits in on a
+  chat can suggest an answer there the same way.
+- **"What did I miss?" covers everything you haven't read.** Your peko is told
+  how many messages in a chat are new to you and where they start, so it no
+  longer stops at the last page of a long group.
+- **Your phone can show what your pekos keep beside a chat**: their notes on
+  messages, and which peko sits in, which it can also switch on or off. You can
+  ask your peko about a chat or a message from there too. This needs a version of
+  the phone app that has these controls.
+- **Ask your peko about a photo or a file in one of your chats.** Point it at the
+  message in Peko Chat and it can open what the message carries. Before, it only
+  saw the words. Files in your chats with people stay closed to it otherwise.
 - **Your peko can search the web.** The new `WebSearch` tool answers a question
   with the pages it rests on, using the search that comes with your peko's own
   model: Claude, or OpenAI's Responses API with a key or a ChatGPT plan. There is
@@ -50,6 +74,14 @@ All notable changes to Peko.
 
 ### Changed
 
+- **Long chats fill up more slowly.** At every turn your peko was sent again who
+  it is, how its words reach the conversation and who is in it, because one line
+  beside them had changed. Now only what changed is sent, and the reminder to
+  answer you before long work is short after the first time.
+- **A run your peko hands work to starts with far less to read.** It gets the
+  tools such work uses in full and the others as a name and a sentence; calling
+  one of those brings its full description. It also reads its task once, not
+  twice.
 - **A new peko says hello within seconds.** It used to greet you only once it had
   set itself up, a minute or two later, and not at all if you had written by
   then. `peko-host` no longer writes "Hello!" in your friend's name to get a
@@ -58,6 +90,10 @@ All notable changes to Peko.
 - **A peko starts on what you ask for** instead of asking "Want me to go ahead?".
   It still asks first when the work would spend money, reach other people or be
   hard to take back, or when it would have to guess what you want.
+
+- **A group's icon shows who is in it.** Up to four of its members' faces stand
+  together where its initials were, in the chat list, the group's header and
+  everywhere else it appears. The phone app shows them from its next version.
 
 ### Fixed
 
@@ -233,6 +269,13 @@ All notable changes to Peko.
 - **A photo sent on a weak signal arrives whole.** When a phone repeated a piece of a
   file while the first try was still on its way, the peko kept that piece twice and the
   picture was damaged.
+- **A peko sees a photo or a file you send in a group.** Asked "@mio how much is
+  that each?" with a photo of the receipt, it answered that it saw no photo: only
+  the words reached it. It now gets the file as in a direct chat, also when you
+  send the photo first and ask after, or reply to a message that has one.
+- **Ask a peko for another face and it picks one.** It now knows the 35 built-in
+  faces by name ("be the hedgehog"), and that a photo of yours is set on its
+  computer. It used to send you to a setting the phone app does not have.
 
 ## [0.22.1] - 2026-12-28
 

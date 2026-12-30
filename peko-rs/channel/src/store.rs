@@ -830,6 +830,9 @@ pub enum StoreSignal {
     /// declined. Accepting appends nothing: they were a member of the
     /// signed roster since the invitation.
     InvitationAnswered { channel: ChannelId },
+    /// What this computer keeps beside `channel` for its person changed: a
+    /// note on a message, or who sits in (ADR-155 D1, D4).
+    BesideChanged { channel: ChannelId },
 }
 
 /// What moving the person's read mark did (ADR-108 D5).
@@ -3596,7 +3599,14 @@ impl ChannelStore {
             .put(write, &chrono::Utc::now().to_rfc3339())
             .map_err(ChannelError::Adapter)?;
         all.save(&chan_dir).await?;
+        self.beside_changed(channel);
         Ok(stored)
+    }
+
+    fn beside_changed(&self, channel: &ChannelId) {
+        let _ = self.all_events.send(StoreSignal::BesideChanged {
+            channel: channel.clone(),
+        });
     }
 
     /// Remove one annotation; the one removed, if there was one.
@@ -3612,6 +3622,7 @@ impl ChannelStore {
         let removed = all.remove(which).map_err(ChannelError::Adapter)?;
         if removed.is_some() {
             all.save(&chan_dir).await?;
+            self.beside_changed(channel);
         }
         Ok(removed)
     }
@@ -3636,9 +3647,11 @@ impl ChannelStore {
         let chan_dir = self.channel_dir_for_marks(channel).await?;
         let _guard = lock_beside(&crate::sit_in::SitIn::path_in(&chan_dir)).await?;
         match state {
-            Some(state) => state.save(&chan_dir).await,
-            None => crate::sit_in::SitIn::clear(&chan_dir).await,
+            Some(state) => state.save(&chan_dir).await?,
+            None => crate::sit_in::SitIn::clear(&chan_dir).await?,
         }
+        self.beside_changed(channel);
+        Ok(())
     }
 
     /// Move the sit-in cursor of `channel` forward to `cursor`, and record

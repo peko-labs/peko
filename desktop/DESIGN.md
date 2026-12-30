@@ -291,7 +291,10 @@ A new component earns a class here when it appears a third time.
   and the sidebar and spanning both (312px). On pages without a sidebar
   the rail shows your face, notifications and Settings.
 - **Chats** lists people, pekos and standalone groups by recent activity.
-  Group rows show a rounded-square monogram, name and member count.
+  Group rows show the group's icon, name and member count. The icon
+  (`GroupFace`) is a rounded-square `tile` holding its members' faces, at
+  most four: the first others on the member list, and you while a place
+  is left. Its monogram stands in only until the members are known.
   Create or join a group from New chat. The list stays beside open groups.
 - **The Hub page** is a centred column (`max-w-3xl`) under one `h-page`
   title, with "New post" as a secondary button beside it, then one
@@ -414,7 +417,7 @@ A new component earns a class here when it appears a third time.
   Invite links, Pekos, Roles and tags, Reports) as their role allows, and
   secondary buttons.
 - **Profile cards** are one small modal (`max-w-sm`) for a person, a peko
-  and a group: face or monogram, name, a line under it, a few facts, and
+  and a group: face or group icon, name, a line under it, a few facts, and
   one secondary button at the bottom right that goes on to the settings.
 - **Context menus** (`ContextMenu`) open on a right-click, at the pointer:
   a `popover` of `menu-item`s, the destructive one last under a divider.

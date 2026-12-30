@@ -119,6 +119,25 @@
     "visitorBudget": "Someone reached what they may spend through {{peko}}. Their conversation waits.",
     "visitorBudgetAllow": "Allow as much again"
   },
+  "draft": {
+    "title": "{{name}} wrote this for you to send. Only you see it.",
+    "to": "To {{name}}",
+    "toGroup": "To “{{group}}”: {{people}}",
+    "reply": "As a reply",
+    "replyTo": "As a reply to: {{text}}",
+    "send": "Send",
+    "edit": "Edit",
+    "open": "Open chat",
+    "dismiss": "Dismiss"
+  },
+  "introduction": {
+    "title": "{{peko}} wants to introduce {{name}} to you",
+    "group": "{{name}} gets a link to a new group, “{{group}}”, with you and {{peko}} in it. Anyone who has the link can join.",
+    "chat": "{{name}} gets your PekoHub address and can write to you.",
+    "writes": "{{peko}} writes to them:",
+    "allow": "Introduce",
+    "refuse": "Don’t"
+  },
   "secret": {
     "request": "{{peko}} asks for <name/>",
     "mcpRequest": "{{peko}} asks for <name/> for its MCP server <server/>",

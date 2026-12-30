@@ -533,7 +533,7 @@ impl AgentDirectory for HubAgentDirectoryClient {
 /// PekoHub names a person owner by their account ID alone (`{kind: "user",
 /// id}`), which decodes as a bare route: as an address it is the account,
 /// `user:hub:<id>`.
-fn hub_owner(owner: &ActorRef) -> ActorRef {
+pub(crate) fn hub_owner(owner: &ActorRef) -> ActorRef {
     match owner {
         ActorRef::User(route) if !route.is_hub() => {
             ActorRef::User(peko_subject::Route::hub(route.id().to_string()))

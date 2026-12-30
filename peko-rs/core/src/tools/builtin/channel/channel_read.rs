@@ -287,7 +287,7 @@ Returns `{channel, kind, participants, wake, events, has_more, next_cursor}` (`h
             "properties": {
                 "channel": {
                     "type": "string",
-                    "description": "The conversation's id: dm_…, chan_… or group:<slug>"
+                    "description": "The conversation's id: dm_…, chan_… or group:<slug>. `Contacts` gives the ids: `list` your own conversations and your owner's groups by name, `resolve` where your owner talks with someone."
                 },
                 "limit": {
                     "type": "integer",
@@ -785,6 +785,19 @@ Returns `{channel, kind, participants, wake, events, has_more, next_cursor}` (`h
             }
         }
 
+        // How much of a conversation this page of it is, for the owner: a
+        // turn asked what they missed read the last 60 of 180 messages.
+        let port = self.port.as_ref();
+        let for_your_owner = if stamp.is_owner()
+            && stamp.compartment.channel() != Some(channel_id.as_str())
+            && crate::principal::owner_conversations::owner_is_in(port, &principal_str, &channel_id)
+                .await
+        {
+            crate::principal::owner_conversations::unread_lines(port, &channel_id).await
+        } else {
+            Vec::new()
+        };
+
         let binding = self
             .port
             .binding_for(&channel_id, &peko_subject::PrincipalId(principal_str))
@@ -819,6 +832,9 @@ Returns `{channel, kind, participants, wake, events, has_more, next_cursor}` (`h
         });
         if let Some(hidden) = hidden {
             out["hidden"] = json!(hidden);
+        }
+        if !for_your_owner.is_empty() {
+            out["for_your_owner"] = json!(for_your_owner);
         }
         // A round read a request in the seconds its conversation took it
         // up, and started the same helpers again (2026-12-29).

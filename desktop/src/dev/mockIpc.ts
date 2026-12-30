@@ -345,13 +345,80 @@ function mockRow(peko: string, sender: string, text: string, about: unknown) {
 const channels = [
   { channelId: "chan_launch", name: "launch-plan", kind: "group" },
   { channelId: "chan_reading", name: "reading-club", kind: "group" },
+  { channelId: "chan_weekend", name: "weekend", kind: "group" },
 ];
+const inGroup = (name: string) => ({
+  address: `principal:local:prin_${name}`, aliases: [], kind: "principal", name, you: false, here: true,
+});
+const personInGroup = (name: string) => ({
+  address: `user:hub:${name.toLowerCase()}-account`, aliases: [], kind: "user", name, you: false, here: false,
+});
+/** Who is in a group besides you: the two pekos unless it says otherwise. */
+const mockMembers: Record<string, ReturnType<typeof inGroup>[]> = {
+  chan_reading: [inGroup("aria"), personInGroup("Rin"), personInGroup("Tom"), inGroup("bolt"), personInGroup("Yuki")],
+  chan_weekend: [inGroup("sage")],
+};
 
 /** A person you chat with: the mock's one DM with no peko in it. */
 /** How often other pekos woke one of yours in a group (runtime ADR-128). */
 const mockWakes = { perHour: "60", perDay: "300", spentHour: 12, spentDay: 40, held: 0, freeAt: null };
 
 const RIN = { channelId: "dm_rin", peer: "user:hub:rin-account", account: "rin-account", name: "Rin" };
+/** Messages a peko wrote for you to send (runtime ADR-165): one to Rin, one to a group. */
+const mockDraft = (id: string, peko: string, draft: Record<string, unknown>) => ({
+  peko,
+  request: {
+    id,
+    actor: "user:local",
+    trust: "trusted",
+    summary: String(draft.text),
+    reason: "",
+    created_at: ago(1),
+    expires_at: ago(-1400),
+    kind: "draft",
+    draft,
+  },
+});
+/** Someone who wrote to a peko, to be introduced to you (runtime ADR-165 D6). */
+let mockIntroductions = [
+  {
+    peko: "bolt",
+    request: {
+      id: "apr_intro1",
+      actor: "user:local",
+      trust: "trusted",
+      summary: "",
+      reason: "",
+      created_at: ago(1),
+      expires_at: ago(-1400),
+      kind: "introduction",
+      introduction: {
+        with: "user:hub:lena-account",
+        name: "Lena",
+        meet: "group",
+        group: "Climbing on Sunday",
+        text: "Hi Lena, Sunday at ten works. Here is a group with all of us, so you can settle where to meet.",
+      },
+    },
+  },
+];
+let mockDrafts = [
+  mockDraft("apr_msg1", "aria", {
+    channel: RIN.channelId,
+    conversation: "dm",
+    to: "Rin",
+    recipients: ["Rin"],
+    text: "Here is the booking for the hut. We should be at the trailhead by eight, so let's take the 6:10 train.",
+    files: [{ name: "hut-booking.pdf", path: "/tmp/hut-booking.pdf", mime: "application/pdf", size: 48_200 }],
+  }),
+  mockDraft("apr_msg2", "aria", {
+    channel: "chan_launch",
+    conversation: "group",
+    to: "launch-plan",
+    recipients: ["Ben", "Rin", "bolt"],
+    text: "I'm running ten minutes late. Please start without me.",
+  }),
+];
 const rinPost = (author: string, text: string, mins: number, id: string) => ({
   kind: "posted",
   channel: RIN.channelId,
@@ -1251,8 +1318,18 @@ function handle(cmd: string, args: Record<string, unknown> = {}): unknown {
       return [];
     case "principal_answer_secret":
       return args.decline ? "Declined." : "Saved.";
+    // One message a peko wrote for you to send (runtime ADR-165).
     case "principal_approvals":
-      return [];
+      return [
+        ...mockDrafts.filter((d) => d.peko === args.name).map((d) => d.request),
+        ...mockIntroductions.filter((d) => d.peko === args.name).map((d) => d.request),
+      ];
+    case "channel_drafts":
+      return mockDrafts.filter((d) => d.request.draft.channel === args.channelId);
+    case "principal_decide_approval":
+      mockDrafts = mockDrafts.filter((d) => d.request.id !== args.id);
+      mockIntroductions = mockIntroductions.filter((d) => d.request.id !== args.id);
+      return "";
     case "channel_list":
       return channels.map((c) => ({ channelId: c.channelId, runtimeId: "local" }));
     case "channel_undelivered":
@@ -1272,7 +1349,7 @@ function handle(cmd: string, args: Record<string, unknown> = {}): unknown {
         channelId: c.channelId,
         kind: "group",
         name: c.name,
-        members: ["user:local", "principal:local:prin_aria", "principal:local:prin_bolt"],
+        members: ["user:local", ...(mockMembers[c.channelId] ?? [inGroup("aria"), inGroup("bolt")]).map((m) => m.address)],
         pekos: [
           { name: "aria", localId: "prin_aria", wake: "mention" },
           { name: "bolt", localId: "prin_bolt", wake: "human" },
@@ -1287,8 +1364,7 @@ function handle(cmd: string, args: Record<string, unknown> = {}): unknown {
         },
         people: [
           { address: "user:local", aliases: [], kind: "user", name: "mira", you: true, here: true },
-          { address: "principal:local:prin_aria", aliases: [], kind: "principal", name: "aria", you: false, here: true },
-          { address: "principal:local:prin_bolt", aliases: [], kind: "principal", name: "bolt", you: false, here: true },
+          ...(mockMembers[c.channelId] ?? [inGroup("aria"), inGroup("bolt")]),
         ],
         createdAt: ago(600),
       };
@@ -1379,7 +1455,10 @@ function handle(cmd: string, args: Record<string, unknown> = {}): unknown {
       ];
     // The mock is signed out of PekoHub: no one's face or profile from there.
     case "hub_people":
-      return [];
+      // Rin has a face on PekoHub; anyone else is their initials.
+      return (args.ids as string[]).includes(RIN.account)
+        ? [{ id: RIN.account, handle: "rin", displayName: RIN.name, preset: "garden:daisy", picture: null }]
+        : [];
     case "hub_person": {
       const person = MOCK_PEOPLE.find((p) => p.handle === String(args.handle).replace(/^@/, ""));
       return person

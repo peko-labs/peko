@@ -208,6 +208,14 @@ pub(crate) fn builtin_tools(backends: &Backends, fakes: &Fakes) -> Vec<Arc<dyn T
             backends.workspace.clone(),
             backends.sessions_dir.clone(),
         )),
+        Arc::new(crate::tools::builtin::DraftTool::new(
+            backends.channels.clone(),
+            backends.sessions_dir.parent().expect("harness root"),
+        )),
+        Arc::new(crate::tools::builtin::IntroduceTool::new(
+            backends.channels.clone(),
+            backends.sessions_dir.parent().expect("harness root"),
+        )),
         Arc::new(AskTool::new(backends.channels.clone())),
         Arc::new(AnnotateTool::new(backends.channels.clone())),
         Arc::new(FetchTool::new()),
@@ -397,9 +405,20 @@ impl ToolHarness {
         author: &peko_subject::ActorRef,
         text: &str,
     ) -> String {
+        self.post_msg_as(channel, author, peko_channel::PostMsg::root(text))
+            .await
+    }
+
+    /// Post `msg` to `channel` as `author`; the post's `msg_id`.
+    pub(crate) async fn post_msg_as(
+        &self,
+        channel: &ChannelId,
+        author: &peko_subject::ActorRef,
+        msg: peko_channel::PostMsg,
+    ) -> String {
         match self
             .store
-            .post_with_event(channel, author, peko_channel::PostMsg::root(text))
+            .post_with_event(channel, author, msg)
             .await
             .expect("post")
             .1
@@ -665,6 +684,14 @@ mod tests {
                 "Annotate",
                 json!({"on":"msg_0", "text":"note"}),
                 "name one with `channel`",
+            ),
+            // Likewise (its success path is covered in `channel::draft`).
+            ("Draft", json!({"text":"hello"}), "name the conversation"),
+            // Its success path is covered in `channel::introduce`.
+            (
+                "Introduce",
+                json!({"with":"user:hub:nobody", "meet":"chat", "text":"hello"}),
+                "Introduce: ",
             ),
             // Its success path needs a provider (covered in `web_search`).
             ("WebSearch", json!({"query":"news"}), "names none"),

@@ -106,6 +106,12 @@ pub trait AgentView: Send + Sync + 'static {
         false
     }
 
+    /// Whether this is a delegated run, which starts with most tools in
+    /// short ([`crate::short_tools`]).
+    fn starts_with_short_tools(&self) -> bool {
+        false
+    }
+
     /// Whom this run acts for (ADR-078). Rendered into the `identity`
     /// section and forwarded with every tool call. `None` only in
     /// standalone contexts; the dispatcher then treats calls as

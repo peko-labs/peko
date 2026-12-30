@@ -1511,6 +1511,10 @@ impl peko_engine::AgentView for Agent {
         crate::agents::unposted_turns::is_unposted(session)
     }
 
+    fn starts_with_short_tools(&self) -> bool {
+        self.config.delegated
+    }
+
     fn acting_for(&self) -> Option<&peko_tools_core::ActingFor> {
         Agent::acting_for(self)
     }

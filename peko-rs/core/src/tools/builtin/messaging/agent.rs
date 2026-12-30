@@ -364,7 +364,7 @@ Refused: your own session or one above it, and compact or `overwrite` on a sessi
                 "prompt": {
                     "type": "string",
                     "minLength": 1,
-                    "description": "The task"
+                    "description": "The task. A new run sees none of your conversation: what the person said about the task, such as how long it takes or what to leave out, reaches it only from here"
                 },
                 "role": {
                     "type": "string",

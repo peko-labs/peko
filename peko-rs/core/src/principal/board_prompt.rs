@@ -1,7 +1,7 @@
 //! A group's board in its conversation turns (ADR-101 D3, D6).
 //!
 //! Every turn in a group-bound session reads the board before it speaks:
-//! a `{{session_context}}` section lists the items being worked, open,
+//! a `session activity` section lists the items being worked, open,
 //! blocked, and recently done, this peko's first, capped at
 //! [`BOARD_MAX_ITEMS`] items and [`BOARD_MAX_BYTES`]. Nothing renders
 //! when the board is empty.
@@ -29,14 +29,14 @@ pub const BOARD_MAX_ITEMS: usize = 40;
 /// Hard cap on the section (whole lines dropped, then a pointer).
 pub const BOARD_MAX_BYTES: usize = 2 * 1024;
 
-/// Renders the bound group's board into `{{session_context}}`.
+/// Renders the bound group's board into `session activity`.
 #[derive(Debug)]
 pub(crate) struct BoardSessionContextHandler;
 
 #[async_trait::async_trait]
 impl crate::tools::prompt_sections::PromptSectionProvider for BoardSessionContextHandler {
     fn section(&self) -> &'static str {
-        "session_context"
+        peko_engine::prompt::renderer::SESSION_ACTIVITY_SECTION
     }
 
     fn priority(&self) -> i32 {
