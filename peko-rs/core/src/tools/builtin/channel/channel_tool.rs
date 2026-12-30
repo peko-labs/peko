@@ -79,7 +79,7 @@ impl ChannelTool {
                         "description":"Optional id slug: the group becomes group:<slug>."},
                     "members": members,
                     "text":{"type":"string", "minLength":1,
-                        "description":"With one other person: your message to them, sent with the link."}
+                        "description":"Needed with one other person: your message to them, sent with the link."}
                 }, "required":["name"], "additionalProperties":false}),
             ),
             (
@@ -293,12 +293,16 @@ impl ChannelTool {
         };
         let name = params["name"].as_str().unwrap_or_default();
         let text = params["text"].as_str().unwrap_or_default().trim();
+        anyhow::ensure!(
+            !text.is_empty(),
+            "Channel: create: nothing was created. `text` is missing: your message to {person}, \
+             which goes with the group's link once your owner allows it"
+        );
         let wanted = Wanted {
             with: &person.to_string(),
             meet: Meet::Group,
             group: name,
-            // The link alone would not say what it is to.
-            text: if text.is_empty() { name } else { text },
+            text,
         };
         let requests = crate::principal::policy_gate::approvals_dir(principal);
         let mut asked = ask_owner(self.port.as_ref(), &requests, &owner, wanted, ctx)

@@ -548,7 +548,7 @@ A principal manages its groups (ADR-082, ADR-092) and the role it runs in each c
 
 In an owner run, `create` whose `members` are one person and no one else besides
 the owner makes nothing: it files the same request as [`Introduce`](#introduce)
-with `meet: group` (ADR-165 D6), with `text` (else the group's name) as the
+with `meet: group` (ADR-165 D6), with `text` (needed then) as the
 message to that person, and returns `{created: false, introduction, waits_for,
 with, name, expires_at, note}`. `slug` is not used then. The peko must already
 have a direct conversation with that person.

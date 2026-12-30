@@ -195,6 +195,13 @@ async fn a_group_with_a_person_waits_for_the_owner() {
         .ensure_dm(&fx.caller.id, &lena.parse().unwrap(), "/lena")
         .await
         .unwrap();
+    // A bare link would not say what it is to.
+    let mut silent = group();
+    silent.as_object_mut().unwrap().remove("text");
+    let err = fx.call(silent).await.unwrap_err().to_string();
+    assert!(err.contains("`text` is missing"), "{err}");
+    assert!(pending_records(&dir).is_empty());
+
     let before = fx.port.list_for_principal(&fx.caller.id).await.unwrap();
     let asked = fx.call(group()).await.unwrap();
     assert_eq!(asked["created"], false);
