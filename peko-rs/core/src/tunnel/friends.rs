@@ -230,7 +230,9 @@ impl TunnelChannelPort {
                 .chain(&list.waiting)
                 .map(|row| address(&row.account))
                 .collect();
+            let mut talks = false;
             for dm in self.person_dm_summaries(&account).await {
+                talks |= !dm.waiting;
                 if !dm.waiting
                     && !named.contains(&dm.peer)
                     && !unsent.contains_key(&dm.peer)
@@ -241,6 +243,13 @@ impl TunnelChannelPort {
                         name: dm.name,
                         handle: None,
                     });
+                }
+            }
+            // Everyone they talk to is accounted for, so the question is
+            // over: a friend who ends it later must not bring it up.
+            if talks && list.ask_about.is_empty() {
+                if let Err(e) = change(door, json!({"contactsAsked": true})).await {
+                    debug!("the question about contacts stays open: {e:#}");
                 }
             }
         }

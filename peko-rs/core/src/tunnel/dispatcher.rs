@@ -11492,6 +11492,18 @@ mod tests {
                 format!("PUT /v1/me/friends/{alice}")
             ]
         );
+        // Alice talks to nobody but her friend Bob: her question is over, and
+        // his ending it does not ask her about him.
+        let hers = FriendsHub::default();
+        *hers.list.lock().unwrap() = serde_json::json!({
+            "friends": [{"id": bob, "handle": "bob", "displayName": "Bob"}],
+            "waiting": [], "openToMessages": false, "contactsAsked": false,
+        });
+        port(&a).friends_through(&hers).await.unwrap();
+        assert_eq!(hers.calls(), ["PATCH /v1/me/friends"]);
+        hers.list.lock().unwrap()["friends"] = serde_json::json!([]);
+        let list = port(&a).friends_through(&hers).await.unwrap();
+        assert!(list.ask_about.is_empty(), "{list:?}");
         // Nor on his other computer.
         let list = port(&b2).friends_through(&hub).await.unwrap();
         assert!(list.ask_about.is_empty());

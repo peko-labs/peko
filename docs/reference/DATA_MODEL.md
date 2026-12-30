@@ -3900,7 +3900,7 @@ decision per person) and is sent when the tunnel is up. IPC `channel_friends`,
 `channel_friends_answer {accounts}` each answer `channel_friends_result {friends,
 waiting, open_to_messages, ask_about}`, rows `{account, name?, handle?}`. `ask_about`:
 people with a DM here who are on neither list, until the person has answered on any
-of their computers; PekoHub is told only of those they choose.
+of their computers, or nobody was left to ask about; PekoHub is told only of those they choose.
 
 The asker opens each DM it lacks whose id is the person's pair with
 that peko, then catches it up from the peko's host.
