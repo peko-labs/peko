@@ -7272,6 +7272,13 @@
           },
           "type": "array"
         },
+        "members": {
+          "description": "The same people by identity, for a group: who joined since is not\namong them.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
         "recipients": {
           "description": "Everyone who would receive it, by name.",
           "items": {
