@@ -2,10 +2,12 @@
 # own in desktop/src-tauri/.cargo/audit.toml.
 [advisories]
 ignore = [
-    # zbus 4: one odd message can cut a program off from D-Bus. Linux only,
-    # where the engine keeps keys in the desktop's keyring; only programs of
-    # the same session can send it. keyring 3 is the last user: drop this line
-    # with the move to zbus-secret-service-keyring-store 2, which takes the
-    # fixed zbus 6.
+    # zbus 4 and zvariant 4: one odd message can cut a program off from D-Bus,
+    # use up its memory or make it panic. Linux only, where the engine keeps
+    # keys in the desktop's keyring; only programs of the same session can send
+    # it. keyring 3 is the last user: drop these lines with the move to
+    # zbus-secret-service-keyring-store 2, which takes the fixed zbus 6.
     "RUSTSEC-2026-0724",
+    "RUSTSEC-2026-0740",
+    "RUSTSEC-2026-0741",
 ]

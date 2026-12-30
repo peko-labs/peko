@@ -100,11 +100,13 @@ use peko_channel::{
     SubscriptionConfig, WakePolicy,
 };
 use peko_observability::Observability;
+use peko_protocol::channel::Attachment;
 use peko_session::manager::SessionManager;
 use peko_session::SteeringMessage;
 use peko_subject::{ActorRef, PrincipalId};
 
 use crate::daemon::state::StreamingRunHandle;
+use crate::principal::attachments;
 use crate::principal::child_turns::{final_text_posted, with_final_text_posted, PeerChildTurns};
 use crate::principal::group_wakes::{
     compiled_message, HeldPost, Room, WakeBook, PEKO_STARTED_NOTE, UNPOSTED_REMINDER,
@@ -187,6 +189,19 @@ pub(crate) trait BoundTurnDriver: Send + Sync + 'static {
     ) -> Option<peko_tools_core::ActingFor> {
         let _ = (session_id, author);
         None
+    }
+
+    /// What a turn `author` starts reads about `files`, posted on
+    /// `channel`: one note per file. [`PeerTurnDriver`] gives the peko its
+    /// own copies and names where they are; the default only names them.
+    async fn files_note(
+        &self,
+        channel: &ChannelId,
+        author: &ActorRef,
+        files: &[Attachment],
+    ) -> String {
+        let _ = (channel, author);
+        attachments::named(files)
     }
 }
 
@@ -770,15 +785,13 @@ impl ResponderInner {
                 break;
             }
             chained += 1;
-            match self
-                .driver
-                .drive_turn(
-                    session_id,
-                    crate::async_exec::executor::wake::WAKE_TURN_MARKER,
-                    None,
-                )
-                .await
-            {
+            let note = super::session_leftovers::wake_note(
+                self.port.as_ref(),
+                Some(self.channel.clone()),
+                &self.principal,
+            )
+            .await;
+            match self.driver.drive_turn(session_id, &note, None).await {
                 Ok(reply) => self.post_root(session_id, &reply).await,
                 Err(e) => {
                     warn!(
@@ -1556,8 +1569,71 @@ impl GroupWakeResponder {
         Ok(())
     }
 
-    /// The turn input for `event` (ADR-126 D6).
+    /// The turn input for `event`: its text, then a note for each file
+    /// that came with it.
     async fn input(&self, event: &ChannelEvent) -> String {
+        let text = self.input_text(event).await;
+        let ChannelEvent::Posted { author, .. } = event else {
+            return text;
+        };
+        let Ok(author) = author.parse::<ActorRef>() else {
+            return text;
+        };
+        let Some((lead, files)) = self.files_of(event).await else {
+            return text;
+        };
+        let inner = &self.inner;
+        let note = inner
+            .driver
+            .files_note(&inner.channel, &author, &files)
+            .await;
+        format!("{text}\n\n{lead}{note}")
+    }
+
+    /// The files `event` is about, and what to say before them: its own,
+    /// else those of the message it replies to, else those of the message
+    /// just before it, since a phone often sends the photo first and the
+    /// question after. Never this peko's own, or a stopped member's.
+    async fn files_of(&self, event: &ChannelEvent) -> Option<(&'static str, Vec<Attachment>)> {
+        let ChannelEvent::Posted {
+            attachments,
+            reply_to,
+            msg_id,
+            ..
+        } = event
+        else {
+            return None;
+        };
+        if !attachments.is_empty() {
+            return Some(("", attachments.clone()));
+        }
+        let (port, channel) = (&self.inner.port, &self.inner.channel);
+        let (lead, other) = if let Some(parent) = reply_to {
+            let (_, post) = port.find_post(channel, parent).await.ok()??;
+            ("With the message this replies to:\n", post)
+        } else {
+            let id = msg_id.as_deref()?;
+            let page = port.peek_tail(channel, 20, None).await.ok()?;
+            let is_event = |ev: &ChannelEvent| matches!(ev, ChannelEvent::Posted { msg_id: Some(m), .. } if m == id);
+            let mut earlier = page.events.into_iter().rev().map(|(_, ev)| ev);
+            earlier.find(is_event)?;
+            let before = earlier.find(ChannelEvent::is_message)?;
+            ("With the message just before it:\n", before)
+        };
+        let ChannelEvent::Posted {
+            author,
+            attachments,
+            ..
+        } = &other
+        else {
+            return None;
+        };
+        (!attachments.is_empty() && !self.is_me(author) && !self.from_stopped(&other))
+            .then(|| (lead, attachments.clone()))
+    }
+
+    /// The words of the turn input for `event` (ADR-126 D6).
+    async fn input_text(&self, event: &ChannelEvent) -> String {
         let stopped = self.stopped_keys();
         let (port, channel) = (self.inner.port.as_ref(), &self.inner.channel);
         if let ChannelEvent::Posted {
@@ -1723,6 +1799,9 @@ pub(crate) struct PeerTurnDriver {
     /// handle.
     runs: Option<StreamingRuns>,
     principal_name: String,
+    /// The peko and its manager, for its copies of posted files. `None`
+    /// in tests: a turn is told a file's name only.
+    peko: Option<(Arc<PrincipalManager>, PrincipalId)>,
 }
 
 impl PeerTurnDriver {
@@ -1735,7 +1814,14 @@ impl PeerTurnDriver {
             turns,
             runs,
             principal_name,
+            peko: None,
         }
+    }
+
+    /// Give the peko its own copies of the files posted to it.
+    fn with_files(mut self, manager: Arc<PrincipalManager>, peko: PrincipalId) -> Self {
+        self.peko = Some((manager, peko));
+        self
     }
 }
 
@@ -1848,6 +1934,33 @@ impl BoundTurnDriver for PeerTurnDriver {
             Err(_) if cancel.is_cancelled() => Err(anyhow::anyhow!("stopped by user")),
             Err(e) => Err(e),
         }
+    }
+
+    /// As in a direct chat (ADR-094): copies in the conversation's own
+    /// folder, a note for one that never arrived, and only the name of one
+    /// that was never put in the channel's store.
+    async fn files_note(
+        &self,
+        channel: &ChannelId,
+        author: &ActorRef,
+        files: &[Attachment],
+    ) -> String {
+        let Some((manager, id)) = self.peko.as_ref() else {
+            return attachments::named(files);
+        };
+        let (Some(peko), Some(port)) = (manager.get(id.clone()).await, self.turns.channel_port())
+        else {
+            return attachments::named(files);
+        };
+        let (kept, unkept): (Vec<_>, Vec<_>) =
+            files.iter().cloned().partition(|f| f.sha256.is_some());
+        let dir = PrincipalManager::conversation_files_dir(&peko, port, author, channel);
+        let store = port.files_dir(channel).await.ok();
+        let (missing, copies) =
+            attachments::received_for_turn(&peko.workspace_path, &dir, store.as_deref(), "", &kept)
+                .await;
+        let note = attachments::turn_text(&missing, &peko.workspace_path, &copies);
+        attachments::with_named(&note, &unkept)
     }
 
     /// The daemon-shared steering inbox the turns drain, so
@@ -2541,11 +2654,14 @@ impl ChannelBindingSupervisor {
                 .with_channel_port(Some(Arc::clone(&self.port)))
                 .with_usage_log(Some(Arc::clone(self.principal_manager.usage_log()))),
         );
-        let turn_driver = Arc::new(PeerTurnDriver::new(
-            Arc::clone(&turns),
-            self.streaming_runs.clone(),
-            principal_name,
-        ));
+        let turn_driver = Arc::new(
+            PeerTurnDriver::new(
+                Arc::clone(&turns),
+                self.streaming_runs.clone(),
+                principal_name,
+            )
+            .with_files(Arc::clone(&self.principal_manager), principal.id.clone()),
+        );
         // ADR-049 Phase 3: the group-child resolver shares the
         // principal's session manager; provisioning is keyed by the
         // channel at resolve time.
@@ -5471,6 +5587,62 @@ mod tests {
             calls[0].1
         );
         assert!(!calls[1].1.contains("just before it"), "{}", calls[1].1);
+    }
+
+    /// A turn in a group is told of the files it is about: those of the
+    /// post itself, else of the message it answers, else of the message
+    /// just before it; never the peko's own.
+    #[tokio::test]
+    async fn a_group_turn_is_told_of_the_files_it_is_about() {
+        let photo = |name: &str| Attachment {
+            name: name.into(),
+            path: String::new(),
+            mime: "image/jpeg".into(),
+            size: 2048,
+            sha256: Some("a".repeat(64)),
+        };
+        let driver = CollisionStubDriver::steady("ok");
+        let calls = Arc::clone(&driver.calls);
+        let (responder, store, channel, me, _peer, _tmp) = peko_group(driver).await;
+        let alice = ActorRef::User("alice".into());
+        let mine = ActorRef::from(&me);
+        let tag = tag(&store, &me).await;
+        let ask = |text: &str| PostMsg::root(format!("{tag} {text}"));
+
+        let own = ask("how much?").with_attachments(vec![photo("receipt.jpg")]);
+        post_and_consider(&store, &responder, &me, &channel, &alice, own).await;
+        assert!(eventually(|| async { calls.lock().unwrap().len() == 1 }).await);
+
+        // The photo first, without words, then the question.
+        let bare = PostMsg::root("").with_attachments(vec![photo("menu.jpg")]);
+        let line = store.post(&channel, &alice, bare).await.unwrap();
+        post_and_consider(&store, &responder, &me, &channel, &alice, ask("and this?")).await;
+        assert!(eventually(|| async { calls.lock().unwrap().len() == 2 }).await);
+
+        let reply = PostMsg::reply(line, format!("{tag} what is it?"));
+        post_and_consider(&store, &responder, &me, &channel, &alice, reply).await;
+        assert!(eventually(|| async { calls.lock().unwrap().len() == 3 }).await);
+
+        let chart = PostMsg::root("here").with_attachments(vec![photo("chart.jpg")]);
+        store.post(&channel, &mine, chart).await.unwrap();
+        post_and_consider(&store, &responder, &me, &channel, &alice, ask("thanks")).await;
+        assert!(eventually(|| async { calls.lock().unwrap().len() == 4 }).await);
+
+        let calls = calls.lock().unwrap();
+        let ends = |n: usize, end: &str| assert!(calls[n].1.ends_with(end), "{}", calls[n].1);
+        ends(
+            0,
+            "how much?\n\n[attached: receipt.jpg (image/jpeg, 2.0 KB)]",
+        );
+        ends(
+            1,
+            "and this?\n\nWith the message just before it:\n[attached: menu.jpg (image/jpeg, 2.0 KB)]",
+        );
+        ends(
+            2,
+            "what is it?\n\nWith the message this replies to:\n[attached: menu.jpg (image/jpeg, 2.0 KB)]",
+        );
+        ends(3, "thanks");
     }
 
     /// ADR-126 D6: a reply's turn input quotes the message from this

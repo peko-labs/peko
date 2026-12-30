@@ -46,6 +46,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 
 use crate::extensions::framework::core::ExtensionServices;
+use crate::principal::owner_conversations::{self, NOT_A_MEMBER};
 use crate::principal::Principal;
 use crate::tunnel::cross_runtime::CrossRuntimeA2aCtx;
 use crate::tunnel::hub_directory::{AgentResolution, ResolvedExposure};
@@ -655,7 +656,7 @@ impl Tool for ChannelSendTool {
 
     fn description(&self) -> String {
         r#"Post a message. It goes out at once and you keep working. Without `to` it goes to the conversation your turn is in.
-- `to` a person or peko, by address: your direct message with them (`dm_channel` in the result). A peko answers there in a turn of its own, usually within minutes: read the answer later with ChannelRead, or wait with its `watch`. With a person you must already have a conversation; their answer arrives there.
+- `to` a person or peko, by address: your direct message with them (`dm_channel` in the result). A peko answers there in a turn of its own, usually within minutes: read the answer later with ChannelRead, or wait with its `watch`. With a person you must already have a conversation; their answer arrives there. To write to someone in a conversation only your owner is in, use `Draft`.
 - `to` a conversation you are a member of: a post there; `parent` makes it a reply. In a group a post reaches a peko when it mentions it (`@<name>`) or replies to one of its posts, and its answer reaches you the same way. A post that addresses no one starts no turn.
 - In a group turn another peko's post started, your final message is posted nowhere: only what you send with this tool reaches the group.
 - `edit` with `text` gives a message you posted a new text. It shows there as edited and notifies no one.
@@ -832,7 +833,8 @@ Result: `id` of the post, usable as `parent`; `delivery: queued` means the other
 /// message: it is posted here too.
 const FINAL_POSTED_NOTE: &str =
     "Posted: they have it. Your final message is posted here too, as one more message: write only \
-     what this one did not say, or exactly NO_REPLY.";
+     what this one did not say, or exactly NO_REPLY. When you know more, `edit` with this `id` \
+     changes this message instead of adding one, without a notification.";
 /// ... it is posted nowhere (another peko started this group turn).
 const FINAL_UNPOSTED_NOTE: &str = "Posted. Your final message is not posted in this turn. \
      Everyone in the group has read the post you answered, the person who asked first too: send \
@@ -1276,6 +1278,17 @@ impl ChannelSendTool {
                 self.remember_elsewhere(ctx, &principal_str, person, text, &post)
                     .await;
             }
+        }
+        if result.get("error") == Some(&json!(NOT_A_MEMBER)) {
+            result["error"] = json!(
+                owner_conversations::not_a_member(
+                    self.port.as_ref(),
+                    &principal_str,
+                    &stamp,
+                    &channel_id,
+                )
+                .await
+            );
         }
         if let Some(out) = result.as_object_mut() {
             out.entry("to".to_string())
@@ -1835,6 +1848,31 @@ impl ChannelSendTool {
         }
     }
 
+    /// The direct message the peko's owner has with `person`, for a run
+    /// acting for them.
+    async fn owners_dm_with(
+        &self,
+        principal_str: &str,
+        stamp: &peko_tools_core::ActingFor,
+        person: &ActorRef,
+    ) -> Option<peko_channel::ChannelId> {
+        let port = self.port.as_ref();
+        if !stamp.is_owner() || !owner_conversations::belongs_to_local_owner(port, principal_str) {
+            return None;
+        }
+        let person = port.actor_info(person).await.identity_key;
+        let me = PrincipalId(principal_str.to_string());
+        owner_conversations::conversations(port, &me)
+            .await
+            .ok()?
+            .into_iter()
+            .find(|c| {
+                c.kind == peko_channel::ConversationKind::Dm
+                    && c.with.iter().any(|p| p.identity_key == person)
+            })
+            .map(|c| c.channel)
+    }
+
     /// Bare / Group branch: fire-and-forget post. `principal_str`
     /// comes from `ToolContext::principal_id`; membership is enforced
     /// inside [`ChannelPort::post`] (the F37 funnel does not
@@ -1895,7 +1933,7 @@ impl ChannelSendTool {
                 dm_channel: None,
                 delivery: None,
                 note: None,
-                error: Some("caller is not a member of this channel".to_string()),
+                error: Some(NOT_A_MEMBER.to_string()),
             })
             .expect("ChannelSendResult must serialize to JSON")),
             Err(ChannelError::NotFound(_)) => Ok(serde_json::to_value(ChannelSendResult {
@@ -2111,9 +2149,20 @@ impl ChannelSendTool {
                      setup, or when they first write."
                         .to_string()
                 } else {
+                    let through_owner = self
+                        .owners_dm_with(principal_str, &stamp, &target)
+                        .await
+                        .map(|dm| {
+                            format!(
+                                " Your owner has one with them, {}: `Draft` with that as `to` \
+                                 writes a message there for your owner to send.",
+                                dm.as_str()
+                            )
+                        })
+                        .unwrap_or_default();
                     format!(
                         "ChannelSend: you have no conversation with {} yet; nothing was posted. \
-                         One opens when they write to you, or in a group you share.",
+                         One opens when they write to you, or in a group you share.{through_owner}",
                         channel_id.as_str()
                     )
                 };

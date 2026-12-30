@@ -575,6 +575,7 @@ async fn apply_inbound_event(host: Arc<dyn TunnelHost>, inbound: InboundEvent) {
                 attachments.clone(),
                 model.clone(),
                 reply_to.clone(),
+                None,
             )
             .await;
         }
@@ -2648,16 +2649,19 @@ impl TunnelDispatcher {
         request_id: String,
         handle: TunnelHandle,
     ) -> anyhow::Result<()> {
-        let Some((result, seq)) = stream_turn(
+        let turn = stream_turn(
             principal_manager,
             principal.id.clone(),
-            caller,
+            caller.clone(),
             message,
             &handle,
             &request_id,
         )
-        .await
-        else {
+        .await;
+        // After the turn: the first one opens their conversation, and with
+        // it their entry among the people known here.
+        self.host.person_wrote(&caller);
+        let Some((result, seq)) = turn else {
             return Ok(());
         };
         let streamed_any = seq > 0;
@@ -4080,6 +4084,9 @@ impl TunnelDispatcher {
                  (request_id={request_id}, channel_id={channel_id}, creator={creator}): {e}"
             );
             return Ok(());
+        }
+        if let Ok(person @ ActorRef::User(_)) = creator.parse::<ActorRef>() {
+            self.host.person_wrote(&person);
         }
         adopt_start(&port, &channel_typed, payload.created_at.as_deref()).await;
         port.mark_applied(&request_id).await;
@@ -6940,6 +6947,9 @@ mod tests {
                         )
                         .await;
                     let _ = socket.shutdown().await;
+                    // Closing with some of the request unread resets the
+                    // connection, and the client may lose the answer.
+                    let _ = tokio::io::copy(&mut socket, &mut tokio::io::sink()).await;
                 });
             }
         });

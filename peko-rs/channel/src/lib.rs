@@ -110,8 +110,9 @@ pub use port::{
 pub use port::{
     global_channel_port, render_answers, set_global_channel_port, validate_answers, validate_ask,
     validate_options, ChannelError, ChannelPort, ChannelQuery, Checkpoint, CreateOpts,
-    NoopChannelPort, PostMsg, RemoteMember, Result, SearchPage, TailPage, Tier, MAX_ANSWER_CHARS,
-    MAX_OPTIONS, MAX_OPTION_CHARS, MAX_QUESTIONS, MAX_QUESTION_CHARS, MIN_OPTIONS,
+    NoopChannelPort, PostMsg, RemoteMember, Result, SearchPage, TailPage, Tier, INVITE_LINK_DAYS,
+    MAX_ANSWER_CHARS, MAX_OPTIONS, MAX_OPTION_CHARS, MAX_QUESTIONS, MAX_QUESTION_CHARS,
+    MIN_OPTIONS,
 };
 pub use reactions::{Reaction, Reactions, StandingReaction};
 pub use read_marks::ChannelReadMarks;

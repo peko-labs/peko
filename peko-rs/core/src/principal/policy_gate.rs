@@ -77,7 +77,7 @@ pub const MAX_PENDING_PER_CONVERSATION: usize = 5;
 /// busy group from filling their queue.
 pub const MAX_PEER_TASKS_PER_GROUP: usize = 3;
 
-fn approvals_dir(principal: &Principal) -> PathBuf {
+pub(crate) fn approvals_dir(principal: &Principal) -> PathBuf {
     // `<local>/sessions` is the sessions dir; approvals sit beside it.
     let sessions = principal.memory.sessions_dir();
     sessions.parent().map_or_else(
@@ -91,12 +91,12 @@ fn record_path(dir: &Path, id: &str) -> Option<PathBuf> {
     valid.then(|| dir.join(format!("{id}.json")))
 }
 
-fn load_record(dir: &Path, id: &str) -> Option<ApprovalRecord> {
+pub(super) fn load_record(dir: &Path, id: &str) -> Option<ApprovalRecord> {
     let path = record_path(dir, id)?;
     serde_json::from_slice(&std::fs::read(path).ok()?).ok()
 }
 
-fn save_record(dir: &Path, record: &ApprovalRecord) -> Result<()> {
+pub(super) fn save_record(dir: &Path, record: &ApprovalRecord) -> Result<()> {
     std::fs::create_dir_all(dir).with_context(|| format!("create {}", dir.display()))?;
     let path = record_path(dir, &record.id).context("invalid approval id")?;
     let tmp = path.with_extension("json.tmp");
@@ -111,7 +111,7 @@ const APPROVAL_KEPT_DAYS: i64 = 30;
 
 /// The requests waiting in `dir`, oldest first. Removes the files of
 /// those that expired more than [`APPROVAL_KEPT_DAYS`] ago.
-fn pending_records(dir: &Path) -> Vec<ApprovalRecord> {
+pub(crate) fn pending_records(dir: &Path) -> Vec<ApprovalRecord> {
     let Ok(entries) = std::fs::read_dir(dir) else {
         return Vec::new();
     };
@@ -2067,6 +2067,12 @@ async fn decide_key_change(
 /// One line on what a request asks: the tool and its target.
 #[must_use]
 pub fn request_summary(record: &ApprovalRecord) -> String {
+    if let Some(draft) = super::drafts::draft_of(record) {
+        return super::drafts::summary(&draft);
+    }
+    if let Some(intro) = super::introductions::introduction_of(record) {
+        return super::introductions::summary(&intro);
+    }
     match record.call.tool_name.as_str() {
         "Page" => return "Change a public page".into(),
         RESET_REQUEST => {
@@ -2184,6 +2190,10 @@ pub fn request_group(record: &ApprovalRecord) -> Option<String> {
 pub fn request_kind(record: &ApprovalRecord) -> Option<String> {
     match record.call.tool_name.as_str() {
         "Page" => return Some("page".into()),
+        super::drafts::DRAFT_TOOL_NAME => return Some(super::drafts::DRAFT_KIND.into()),
+        super::introductions::INTRODUCE_TOOL_NAME => {
+            return Some(super::introductions::INTRODUCTION_KIND.into())
+        }
         RESET_REQUEST => return Some("devices_reset".into()),
         OWNER_CHANGE_REQUEST => return Some("owner_change".into()),
         KEY_CHANGE_REQUEST => return Some("key_change".into()),
@@ -2204,6 +2214,55 @@ pub fn request_kind(record: &ApprovalRecord) -> Option<String> {
         _ => {}
     }
     is_owner_task(&record.call).then(|| "owner_task".to_string())
+}
+
+/// The owner edited the drafted message `id` and sent `text` themself
+/// (ADR-165 D4): keep it, and close the draft.
+pub async fn close_edited_draft(
+    manager: &Arc<PrincipalManager>,
+    principal: &Arc<Principal>,
+    id: &str,
+    text: &str,
+    via: Option<&str>,
+) -> Result<String> {
+    super::drafts::sent_instead(&approvals_dir(principal), id, text)?;
+    decide_request_via(manager, principal, id, Decision::Deny, via).await
+}
+
+/// A new group for `intro`, with the owner and the peko in it, and a link
+/// that lets the other person in.
+async fn introduction_link(
+    manager: &Arc<PrincipalManager>,
+    principal: &Arc<Principal>,
+    intro: super::introductions::Introduction,
+) -> Result<String> {
+    let port = manager.channel_port().context("no conversations here")?;
+    let channel = port
+        .create(
+            &principal.id,
+            peko_channel::CreateOpts::runtime(&intro.group),
+        )
+        .await
+        .map_err(|e| anyhow::anyhow!("the group could not be made: {e}"))?;
+    manager.ensure_group_binding(principal, &channel).await?;
+    manager.ensure_channel_subscriber(&principal.id, &channel);
+    let owner = principal.config.read().await.owner.clone();
+    let owner = port.actor_info(&owner).await.subject();
+    port.invite(&channel, &principal.id, &owner)
+        .await
+        .map_err(|e| anyhow::anyhow!("you could not be added to the new group: {e}"))?;
+    port.register_group(
+        &channel,
+        &principal.id,
+        peko_channel::GroupVisibility::InviteOnly,
+    )
+    .await
+    .map_err(|e| anyhow::anyhow!("the group was made, but PekoHub did not take it: {e}"))?;
+    let (link, _) = port
+        .group_invite_link(&channel, &principal.id, peko_channel::INVITE_LINK_DAYS)
+        .await
+        .map_err(|e| anyhow::anyhow!("the group was made, but not its link: {e}"))?;
+    Ok(link)
 }
 
 /// Apply the owner's decision on request `id` and say what happened.
@@ -2249,8 +2308,10 @@ pub async fn decide_request_via(
     let dir = approvals_dir(principal);
     // ADR-100 D2: work run as the owner is approved one brief at a time.
     if matches!(decision, Decision::Approve { always: true })
-        && load_record(&dir, id)
-            .is_some_and(|r| is_owner_task(&r.call) || r.call.tool_name == "Page")
+        && (super::drafts::is_draft_id(id)
+            || super::introductions::is_introduction_id(id)
+            || load_record(&dir, id)
+                .is_some_and(|r| is_owner_task(&r.call) || r.call.tool_name == "Page"))
     {
         anyhow::bail!(
             "Request {id} runs as you, so it is approved once, never always; approve it \
@@ -2269,6 +2330,35 @@ pub async fn decide_request_via(
         .map_err(|e| anyhow::anyhow!("Not approved for good: {e}."))?;
     }
     let reply = match decision {
+        // ADR-165 D4: nothing is replayed; the runtime posts what was shown.
+        _ if super::drafts::is_draft_id(id) => {
+            let record = if decision == Decision::Deny {
+                decide(&dir, id, ApprovalStatus::Denied)?
+            } else {
+                let port = manager.channel_port().context("no conversations here")?;
+                super::drafts::send(&dir, port.as_ref(), id).await?
+            };
+            let outcome = super::drafts::outcome(&record).unwrap_or_default();
+            // The owner's conversation is told below; a turn that sat in
+            // elsewhere is told where it works.
+            if !record.call.stamp.is_owner() {
+                notify_requester(manager, &record, &outcome).await;
+            }
+            outcome
+        }
+        // ADR-165 D6: the runtime makes the introduction itself.
+        _ if super::introductions::is_introduction_id(id) => {
+            let record = if decision == Decision::Deny {
+                decide(&dir, id, ApprovalStatus::Denied)?
+            } else {
+                let port = manager.channel_port().context("no conversations here")?;
+                super::introductions::carry_out(&dir, port.as_ref(), &principal.id, id, |intro| {
+                    introduction_link(manager, principal, intro)
+                })
+                .await?
+            };
+            super::introductions::outcome(&record).unwrap_or_default()
+        }
         Decision::Deny => {
             let record = decide(&dir, id, ApprovalStatus::Denied)?;
             notify_requester(manager, &record, "The owner declined this request.").await;
@@ -2373,6 +2463,12 @@ async fn notify_owner_decided(principal: &Principal, record: &ApprovalRecord) {
 
 /// The note [`notify_owner_decided`] leaves; `None` while pending.
 fn decision_note(record: &ApprovalRecord) -> Option<String> {
+    if super::drafts::is_draft(record) {
+        return super::drafts::outcome(record);
+    }
+    if super::introductions::is_introduction_id(&record.id) {
+        return super::introductions::outcome(record);
+    }
     let what = if is_owner_task(&record.call) {
         let brief = owner_task_brief(&record.call);
         let first = brief.lines().next().unwrap_or_default();

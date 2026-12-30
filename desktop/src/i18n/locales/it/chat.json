@@ -106,6 +106,25 @@
     "visitorBudget": "Qualcuno ha raggiunto quanto può spendere tramite {{peko}}. La sua conversazione aspetta.",
     "visitorBudgetAllow": "Permetti altrettanto"
   },
+  "draft": {
+    "title": "{{name}} ha scritto questo perché lo invii tu. Lo vedi solo tu.",
+    "to": "A {{name}}",
+    "toGroup": "A “{{group}}”: {{people}}",
+    "reply": "Come risposta",
+    "replyTo": "In risposta a: {{text}}",
+    "send": "Invia",
+    "edit": "Modifica",
+    "open": "Apri chat",
+    "dismiss": "Ignora"
+  },
+  "introduction": {
+    "title": "{{peko}} vuole presentarti {{name}}",
+    "group": "{{name}} riceve un link a un nuovo gruppo, “{{group}}”, con te e {{peko}}. Chiunque abbia il link può entrare.",
+    "chat": "{{name}} riceve il tuo indirizzo PekoHub e può scriverti.",
+    "writes": "{{peko}} scrive:",
+    "allow": "Presenta",
+    "refuse": "Non presentare"
+  },
   "secret": {
     "request": "{{peko}} chiede <name/>",
     "mcpRequest": "{{peko}} chiede <name/> per il suo server MCP <server/>",

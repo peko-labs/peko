@@ -988,6 +988,7 @@ impl AppState {
                                     None,
                                     None,
                                     None,
+                                    None,
                                 )
                                 .await
                             {
@@ -2050,6 +2051,17 @@ impl crate::tunnel::TunnelHost for AppState {
         crate::daemon::community::nudge(community, peko);
     }
 
+    fn person_wrote(&self, person: &ActorRef) {
+        let resolver = self.path_resolver.clone();
+        let vault = Arc::clone(&self.vault);
+        let person = person.clone();
+        tokio::spawn(async move {
+            if let Err(e) = crate::tunnel::people::learn_name(&resolver, vault, &person).await {
+                tracing::debug!("could not learn a person's name: {e:#}");
+            }
+        });
+    }
+
     async fn hub_matches_arrived(&self, principal: &peko_subject::PrincipalId) {
         let Some(engine) = &self.cron_engine else {
             return;
@@ -2507,16 +2519,18 @@ impl crate::tunnel::TunnelHost for AppState {
         attachments: Vec<peko_protocol::channel::Attachment>,
         model: Option<String>,
         reply_to: Option<String>,
+        about: Option<String>,
     ) {
         for principal in self.human_dm_recipients(&channel).await {
             let manager = Arc::clone(&self.principal_manager);
-            let (channel, author, text, attachments, model, reply_to) = (
+            let (channel, author, text, attachments, model, reply_to, about) = (
                 channel.clone(),
                 author.clone(),
                 text.clone(),
                 attachments.clone(),
                 model.clone(),
                 reply_to.clone(),
+                about.clone(),
             );
             // Registered like a turn started on this computer, so the
             // person's stop reaches it and it shows as working.
@@ -2540,6 +2554,7 @@ impl crate::tunnel::TunnelHost for AppState {
                         &attachments,
                         model,
                         reply_to.as_deref(),
+                        about.as_deref(),
                         Some(&stoppable),
                     )
                     .await
