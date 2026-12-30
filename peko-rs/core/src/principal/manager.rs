@@ -2327,6 +2327,7 @@ impl PrincipalManager {
         files: &[peko_protocol::channel::Attachment],
         model: Option<String>,
         reply_to: Option<&str>,
+        about: Option<&str>,
         stoppable: Option<&RunRegistrar>,
     ) -> anyhow::Result<()> {
         let principal = self
@@ -2393,6 +2394,11 @@ impl PrincipalManager {
         )
         .await;
         let message = verdict.noted(&message);
+        // ADR-155 D3: what its owner pointed at, as this computer read it.
+        let message = match about {
+            Some(about) => format!("{message}\n\n{about}"),
+            None => message,
+        };
         let message = message.as_str();
         let peer = port.actor_info(author).await.subject();
         let (owner, agent_name) = {

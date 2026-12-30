@@ -530,6 +530,15 @@ and for chats with people (ADR-108 D14, ADR-095 D6) `requests` →
 `{ channel, name }` (ADR-150 D8, ADR-108 D15) creates a group the person
 owns, with no peko in it, as `channel_create` without a creator does; the
 computer holds it and signs its roster, the phone holds no copy.
+What the computer keeps beside a chat for its person (ADR-155):
+`notes { channel, on?: [msg_id] }` → `{ channel, rev, notes, sit_in: { on:
+others | all | off, peko?: { id, name }, brief }, pekos: [{ id, name }] }`,
+`note { channel, on, text }` or `note { channel, remove: <id> }` →
+`{ channel, rev, note? }`, and `sit_in { channel, on, peko?, brief? }` →
+`{ channel, sit_in }`. A change sends a watching phone `{ kind: "notes",
+channel }`, and a chat a peko sits in on has `sit_in` in `conversations`.
+`post` takes `about: { channel_id, msg_id? }` in a chat with the person's own
+peko on this computer: its turn is shown what was pointed at.
 For a group's controls and profile cards (ADR-108 D16):
 `group_info { channel }` → `{ channel, name, created_at?, members:
 [{ address, kind, name?, display_name?, handle?, you, role: owner
