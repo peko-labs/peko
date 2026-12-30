@@ -125,6 +125,9 @@ All notable changes to Peko.
   away for a while, or the engine restarted in the middle of a turn, it went
   through the same message a second time. It also stops sitting in once it joins
   the group, where it used to read every message twice.
+- **A peko knows its groups by name.** The list of its conversations gave a
+  group's members but not its name, so a group with only you in it looked like
+  any other chat with you, and one peko wrote a note into the wrong one.
 - **A peko sitting in sees that a photo or a file was sent**, also one without
   words. It still cannot open it. What it tells you is marked in Peko Chat with
   the chat it is about.

@@ -2200,7 +2200,13 @@ impl crate::tools::prompt_sections::PromptSectionProvider for PeersSessionContex
                 .map(&actor_line)
                 .collect::<Vec<_>>()
                 .join("; ");
-            lines.push(format!("- `{channel}`: {names}"));
+            // A group is told by its name as well as its members: without it,
+            // a group with only the owner looks like the owner's own chat.
+            let group = match port.group_info(&channel).await {
+                Ok(Some(group)) => format!(" group {:?}", group.name),
+                _ => String::new(),
+            };
+            lines.push(format!("- `{channel}`{group}: {names}"));
         }
         if lines.is_empty() {
             return None;
@@ -2277,6 +2283,16 @@ mod tests {
         let out = render(Some(peko_tools_core::ActingFor::runtime())).await;
         assert!(out.contains(guest_dm.as_str()), "{out}");
         assert!(out.contains(friend_dm.as_str()), "{out}");
+
+        // A group says that it is one, and which.
+        let group = port
+            .create(&id, peko_channel::CreateOpts::runtime("Climbing \"club\""))
+            .await
+            .unwrap();
+        let out = render(Some(peko_tools_core::ActingFor::runtime())).await;
+        let line = format!("- `{group}` group \"Climbing \\\"club\\\"\": ");
+        assert!(out.contains(&line), "{out}");
+        assert!(out.contains(&format!("- `{guest_dm}`: ")), "{out}");
     }
 
     #[tokio::test]
