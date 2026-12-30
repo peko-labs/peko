@@ -11715,7 +11715,9 @@ mod tests {
         }
         write(&a, "again").await.unwrap();
         route!();
-        assert_eq!(texts(&b1, &chat).await.last().unwrap(), "again");
+        // What she wrote meanwhile is fetched behind it, so either may be last.
+        let held = texts(&b1, &chat).await;
+        assert!(held.iter().any(|text| text == "again"), "{held:?}");
 
         // Nor on his other computer.
         let list = port(&b2).friends_through(&hub).await.unwrap();
