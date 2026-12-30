@@ -341,6 +341,43 @@ mod tests {
         assert!(pending_records(&dir).is_empty());
     }
 
+    /// The card names who would get it: someone who joined the group since
+    /// does not, and the draft still waits.
+    #[tokio::test]
+    async fn a_group_someone_joined_since_is_not_written_to() {
+        let h = ToolHarness::new().await;
+        let creator = peko_subject::PrincipalId("prin_other".into());
+        let group = h.channel(&creator.0, "Trip").await;
+        let add = |who: &str| {
+            let who = peko_subject::ActorRef::User(who.into());
+            let (channels, creator, group) = (h.channels.clone(), creator.clone(), group.clone());
+            async move { channels.invite(&group, &creator, &who).await.unwrap() }
+        };
+        add("local").await;
+        let owner = Caller::default();
+        let dir = requests(&h);
+        let words = json!({"to": group.as_str(), "text": "We meet at nine."});
+        let before = h.call_as(&owner, "Draft", words.clone()).await.ok();
+        add("hub:ken").await;
+        let refused = drafts::send(&dir, h.channels.as_ref(), before["draft"].as_str().unwrap())
+            .await
+            .unwrap_err()
+            .to_string();
+        assert!(
+            refused.contains("ken joined since you were shown this"),
+            "{refused}"
+        );
+        assert!(posts(&h, &group).await.is_empty());
+        assert_eq!(pending_records(&dir).len(), 1, "the owner still decides");
+
+        // One made now names them, and goes out.
+        let after = h.call_as(&owner, "Draft", words).await.ok();
+        drafts::send(&dir, h.channels.as_ref(), after["draft"].as_str().unwrap())
+            .await
+            .unwrap();
+        assert_eq!(posts(&h, &group).await.len(), 1);
+    }
+
     /// A person only the owner talks with is found by name, with where to
     /// write, and a post that cannot go there says how it can: the peko
     /// that was told neither said it could not reach them.

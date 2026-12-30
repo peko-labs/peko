@@ -44,9 +44,10 @@ All notable changes to Peko.
 - **Your peko can write a message for you to send.** Ask it to tell Bob something
   or to send a friend a picture, and it drafts the message in that chat, files
   included. You see all of it and who would get it, and you send or dismiss it:
-  nothing goes out in your name without that. It finds the people you chat with
-  by name, also those it has never talked with itself, and up to 20 can wait, so a
-  greeting to each of your friends is one request. A peko that sits in on a
+  nothing goes out in your name without that, nor to someone who joined the
+  group after you were shown it. It finds the people you chat with by name, also
+  those it has never talked with itself, and up to 20 can wait, so a greeting to
+  each of your friends is one request. A peko that sits in on a
   chat can suggest an answer there the same way.
 - **"What did I miss?" covers everything you haven't read.** Your peko is told
   how many messages in a chat are new to you and where they start, so it no
