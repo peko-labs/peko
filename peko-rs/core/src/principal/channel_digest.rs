@@ -1,4 +1,4 @@
-//! Unread channel summary for the `{{session_context}}` tail section.
+//! Unread channel summary for the `session activity` tail section.
 //!
 //! Only humans and cron start runs (ADR-072): a post from another
 //! principal never wakes this one, and a group post wakes it only when a
@@ -80,7 +80,7 @@ const DIGEST_PREVIEW_MAX_CHARS: usize = 80;
 const DIGEST_MAX_BYTES: usize = 2 * 1024;
 
 /// Render the principal's unread channel activity into the
-/// `{{session_context}}` section.
+/// `session activity` section.
 ///
 /// Registered once on the daemon-global core; per-principal state is
 /// resolved per invoke from the hook context's workspace + principal
@@ -93,7 +93,7 @@ pub(crate) struct ChannelDigestSessionContextHandler;
 #[async_trait::async_trait]
 impl crate::tools::prompt_sections::PromptSectionProvider for ChannelDigestSessionContextHandler {
     fn section(&self) -> &'static str {
-        "session_context"
+        peko_engine::prompt::renderer::SESSION_ACTIVITY_SECTION
     }
 
     fn priority(&self) -> i32 {

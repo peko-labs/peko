@@ -5,6 +5,12 @@ describes the compiled Tool implementations; the emitted descriptions and
 JSON Schemas in source are the executable contract. MCP and workspace tools
 have their own names and schemas and are outside this inventory.
 
+A delegated run (an `Agent` spawn that is not a conversation turn) has every
+tool in its catalog too, but starts with the less used ones in short form: the name
+and the first sentence of the description. Its first call to one runs nothing and
+says so; the full definition is there from the next request on. Which tools start
+in full is in [short_tools.rs](../../peko-rs/engine/src/short_tools.rs).
+
 Every registered tool appears in the native wire catalog (ADR-066), except the
 ones the ADR-078 trust floor refuses the run (`Plan`, `Bash`, `Secret`, `Changes`, `Browser`, `Computer`, `Machines`, `Hub` and `Page` below owner)
 and, for an untrusted run, the ones the owner's `ACCESS.toml` does not list
@@ -63,14 +69,14 @@ values, and parameter names retain their existing spelling.
 ## Registration and lifetimes
 
 [installation.rs](../../peko-rs/core/src/tools/installation.rs) owns the factories,
-installation phases, and the 36-name inventory. The complete inventory derives from its manifest.
+installation phases, and the 38-name inventory. The complete inventory derives from its manifest.
 
 | Lifetime | Tools | Installation |
 |---|---|---|
 | Runtime defaults | Read/Write/Edit/Glob/Grep/Bash, Cron, ChannelRead, Attach, Suggest, Ask, Annotate, Fetch, Secret, Browser, Computer, Machines, Hub, Page | Runtime startup; fill missing defaults without replacing configured instances |
 | Daemon services | ModelCall, WebSearch, Workflow, caller-aware Session and Agent | After PrincipalManager and daemon services exist |
 | Principal workspace | Skill, RoleCatalog | Once per principal; RoleCatalog scans current role files on invocation |
-| Principal services | Task, Plan, ChannelSend, Contacts, ModelList, Async, MCP, ToolLog | When their session storage, plan, caller identity/channel, or inbox bindings become available |
+| Principal services | Task, Plan, ChannelSend, Draft, Introduce, Contacts, ModelList, Async, MCP, ToolLog | When their session storage, plan, caller identity/channel, or inbox bindings become available |
 | Run bindings | Agent, Session | Private catalog overlay for caller execution dependencies |
 
 Each run inherits live runtime/principal registrations through its overlay.
@@ -375,7 +381,7 @@ mention token; a person signed in to PekoHub also has a `handle` (ADR-124), uniq
 where names repeat. `resolve` accepts a scoped local or Hub reference (`peko:` and
 `principal:` name the same actor), a name (`ada` / `@ada`) or a person's handle
 (`@maya`) of an actor the run sees — one match is the answer, several are an error listing the candidates, an
-owner run also finds the principals hosted here — or a peko by its owner's PekoHub
+owner run also finds the principals hosted here and the people in its owner's own conversations, with those conversations in `owner_conversations`, and a group of the owner's by its name (ADR-165) — or a peko by its owner's PekoHub
 handle (`@frank/ada`): a peko the run sees whose directory `ownerHandle` matches,
 else (owner runs) PekoHub by handle, which answers for public pekos, the caller's
 owner's own, and pekos of people in a registered group with the caller's owner
@@ -389,6 +395,10 @@ immutable actor (a local actor of another runtime, or a Hub contact not yet
 re-resolved here) is listed with `reachable: false` and cannot be addressed until
 resolved again. Another caller must perform its own lookup, even if the runtime
 already knows the actor.
+For a peko, `resolve` also says whose it is in `owner`: `your owner`, the owner's
+PekoHub handle (`@frank`), or `someone else` when no handle is known; it is left out
+or null when the directory does not name the owner. A `ChannelSend` to a peko says
+the same in its `note`.
 User and visitor resolution is limited to current participants of the caller's channels.
 Malformed directory identities are rejected before storage writes. Unknown arguments,
 missing references, and references supplied to `list` are rejected.
@@ -513,7 +523,7 @@ Read or search channel events with backward/forward pagination, or wait for the 
 | `watch` | boolean | no | false |
 | `reply_to` | string | no | — |
 
-Accepts dm_<hash>, chan_<id> or group:<slug>; caller membership is required, except as below. limit defaults to 50, capped at 1000 for reads and 200 for searches. Nonempty query or author activates search mode. `since`, `before` and `reply_to` take a post's line `id` or its `msg_id`; one that names no message there is refused. Reactions are not events here and do not count toward limit; each post carries the ones on it. since overrides before for reads, and is where a search stops. Returns events oldest-to-newest with has_more and next_cursor, `hidden` when posts by stopped visitors were left out, and `note` when the peko's own turn or a helper of it is at work on that conversation, read from another one.
+Accepts dm_<hash>, chan_<id> or group:<slug>; caller membership is required, except as below. limit defaults to 50, capped at 1000 for reads and 200 for searches. Nonempty query or author activates search mode. `since`, `before` and `reply_to` take a post's line `id` or its `msg_id`; one that names no message there is refused. Reactions are not events here and do not count toward limit; each post carries the ones on it. since overrides before for reads, and is where a search stops. Returns events oldest-to-newest with has_more and next_cursor, `hidden` when posts by stopped visitors were left out, and `note` when the peko's own turn or a helper of it is at work on that conversation, read from another one. On an owner run, a conversation the owner is a member of also carries `for_your_owner`: how many messages it holds, how many others wrote since the owner last did, and how many the owner has not read, with the first of those.
 
 Reaction posts (ADR-126) are not returned as events; each post carries
 `reactions`, every emoji on it with who put it there (`[{emoji, by}]`), omitted
@@ -532,7 +542,7 @@ A principal manages its groups (ADR-082, ADR-092) and the role it runs in each c
 
 | Action | Parameters | Effect |
 |---|---|---|
-| `create` | `name`; optional `slug`, `members` | Creates a group (`group:<slug>`, else `chan_*`) with the caller as creator and first member, provisions its group session and binding (`wake: mention`), adds the owner when the run acts for them (a group made for the owner has them in it), and invites each member as `invite` does. Every member is resolved first: when one cannot be, nothing is created. Returns `channel`, the `invited` addresses, and `not_invited` (`{member, reason}`) for any that could not be added. |
+| `create` | `name`; optional `slug`, `members`, `text` | Creates a group (`group:<slug>`, else `chan_*`) with the caller as creator and first member, provisions its group session and binding (`wake: mention`), adds the owner when the run acts for them (a group made for the owner has them in it), and invites each member as `invite` does. Every member is resolved first: when one cannot be, nothing is created. Returns `channel`, the `invited` addresses, and `not_invited` (`{member, reason}`) for any that could not be added. |
 | `invite` | `channel`; `actor` or `members` | The peko that owns a group adds its owner or known contacts, by address, name or `owner`. A name is looked up only once the floor and the owner's rules let the call through, so a refused call saves no contact and asks PekoHub nothing; the ledger's `start` keeps the names as written, and an approval request shows the addresses. A name that several share is refused with the candidates. A shared group records the addition on its signed roster. |
 | `leave` | `channel` | Removes the caller from a group and deletes its binding; the session stays as history. |
 | `wake` | `channel`, `policy` | Sets the caller's policy on a group: `mention` (a post that addresses the caller starts a turn, whoever wrote it: a mention, a reply to one of its posts, or a board item for it; the default), `human` (so does a person's post that addresses no one; the owner's decision), or `off` (ADR-120, ADR-128). |
@@ -546,6 +556,13 @@ A principal manages its groups (ADR-082, ADR-092) and the role it runs in each c
 | `conversations` | — | Owner runs of a peko of this computer's person only (ADR-155): that person's conversations on this computer (their DMs and groups), each `{channel, kind, name?, with: [{address, name}], you_are_member, sitting_in?: {peko, local_id, on}}`. This is how a peko finds a conversation its owner is in and it is not. |
 | `sit` | `channel`; optional `on` (`others` \| `all` \| `off`), `brief` (at most 4,000 characters) | Owner runs only (ADR-155 D4): the caller sits in on a conversation its owner (this computer's person) is a member of and the caller is not. `off` ends it; `on` left out is `others`, or what it was. `brief` is the owner's words for those turns; left out, the words kept stay. Another peko of the owner's replaces the one sitting in. Returns `{channel, sitting_in, peko, on, brief}`. |
 
+In an owner run, `create` whose `members` are one person and no one else besides
+the owner makes nothing: it files the same request as [`Introduce`](#introduce)
+with `meet: group` (ADR-165 D6), with `text` (needed then) as the
+message to that person, and returns `{created: false, introduction, waits_for,
+with, name, expires_at, note}`. `slug` is not used then. The peko must already
+have a direct conversation with that person.
+
 DMs are opened by `ChannelSend` and keep their members and wake policy, and have
 no board: only `info` and `role` accept one. Authority follows the run's stamp (ADR-082 D6,
 ADR-087 D6): an owner run may use every action on its channels; any other run
@@ -556,7 +573,7 @@ goes to the owner instead (`peko approve` or the desktop's Approve), except
 `remove`, which a visitor's run never asks for.
 Calls run alone (not parallel).
 
-**Sitting in** (ADR-155 D4; [sit_in.rs](../../peko-rs/core/src/principal/sit_in.rs), [watcher](../../peko-rs/core/src/daemon/sit_in.rs), state [`sit_in.json`](../../peko-rs/channel/src/sit_in.rs)). The peko is not a member: the state is a file beside the conversation's log on this computer, not on the roster, the roster chain, `members.json` or `meta.json`, and no tunnel frame carries it. A watcher per conversation reads the log from the state's `cursor` and, when messages that start a turn arrived (a message, never a reaction; not the sitting peko's own; under `others` not the owner's), drives one turn with all of them, so what arrives during a turn is given to the next together. The turn runs through `PeerChildTurns::drive_turn_streaming` in the peko's session for that conversation (`/sit-in-<channel>`, in the conversation's compartment), stamped as acting for the newest message's author: untrusted, `origin_actor: "visitor"`, whoever wrote. It runs no role (a fixed frame says so) and starts with a `<sitting-in>` block: the conversation, that the peko is not a member, what reaches whom, the three things below, the owner's `brief`, then the messages with their ids. The dispatcher gives such a turn three things on that conversation whatever `ACCESS.toml` says for the author: `ChannelRead` it, `Annotate` it, `ChannelSend` `to: "owner"`; a `ChannelSend` into the conversation (`to` left out or the conversation), `Attach`, `Suggest` and `Ask` are refused ("you sit in on this conversation and are not a member of it"); everything else follows the access rules for the author, so `Bash` and the other owner-only tools are refused by the floor. The turn's final text is posted nowhere, the "you wrote them nothing" check is not asked, no reply review runs, and no "is answering" entry is kept for it (ADR-140), so no `tunnel_channel_activity` frame is sent. Usage is recorded like any turn.
+**Sitting in** (ADR-155 D4; [sit_in.rs](../../peko-rs/core/src/principal/sit_in.rs), [watcher](../../peko-rs/core/src/daemon/sit_in.rs), state [`sit_in.json`](../../peko-rs/channel/src/sit_in.rs)). The peko is not a member: the state is a file beside the conversation's log on this computer, not on the roster, the roster chain, `members.json` or `meta.json`, and no tunnel frame carries it. A watcher per conversation reads the log from the state's `cursor` and, when messages that start a turn arrived (a message, never a reaction; not the sitting peko's own; under `others` not the owner's), drives one turn with all of them, so what arrives during a turn is given to the next together. The turn runs through `PeerChildTurns::drive_turn_streaming` in the peko's session for that conversation (`/sit-in-<channel>`, in the conversation's compartment), stamped as acting for the newest message's author: untrusted, `origin_actor: "visitor"`, whoever wrote. It runs no role (a fixed frame says so) and starts with a `<sitting-in>` block: the conversation, that the peko is not a member, what reaches whom, the four things below, the owner's `brief`, then the messages with their ids. The dispatcher gives such a turn four things on that conversation whatever `ACCESS.toml` says for the author: `ChannelRead` it, `Annotate` it, `Draft` a message for the owner to send there (text only), `ChannelSend` `to: "owner"`; a `ChannelSend` into the conversation (`to` left out or the conversation), `Attach`, `Suggest` and `Ask` are refused ("you sit in on this conversation and are not a member of it"); everything else follows the access rules for the author, so `Bash` and the other owner-only tools are refused by the floor. The turn's final text is posted nowhere, the "you wrote them nothing" check is not asked, no reply review runs, and no "is answering" entry is kept for it (ADR-140), so no `tunnel_channel_activity` frame is sent. Usage is recorded like any turn.
 
 ### Attach
 
@@ -658,6 +675,40 @@ Write a note on one message of a conversation the owner is in (ADR-155 D1, D2), 
 An annotation is `{id, on, label, text, by, by_name, at}`, kept on this computer in the conversation's `annotations.json` ([annotations.rs](../../peko-rs/channel/src/annotations.rs)), never in its log: it is not a post, is not signed or sent to the conversation's other computers, wakes no one and is never unread. One author has one annotation per label on a message (writing it again replaces it and keeps its `id`), and at most 8 on one message. The message must be one this computer's copy of the conversation holds, and not a reaction. `remove: true` takes the caller's annotation with that `label` off. Returns `{success, channel, annotation}`, or `{success, channel, removed}` (`null` when there was none).
 
 Who may call it is decided in the tool: an owner run of a peko that belongs to this computer's person, on any conversation that person is a member of (the peko need not be a member), and a turn sitting in on a conversation (ADR-155 D4), on that conversation. Every other run is refused. Exempt from the policy reviewer; not in the seeded `ACCESS.toml`. Peko Chat reads and writes the same store over IPC (`channel_annotations`, `channel_annotate`). Calls run alone (not parallel).
+
+### Draft
+
+Write a message for the owner to send as themself, in one of their conversations with people (ADR-165).
+
+[Implementation](../../peko-rs/core/src/tools/builtin/channel/draft.rs) · [drafts](../../peko-rs/core/src/principal/drafts.rs)
+
+| Parameter | Type | Required | Schema default / bounds |
+|---|---|---|---|
+| `to` | string | no | the turn's own conversation |
+| `text` | string | unless `files` | at most 32,000 characters |
+| `files` | string array | no | at most 8; the limits of `Attach` |
+| `reply_to` | string | no | a message's `msg_id` or line `id` there |
+
+Files an approval request of kind `draft` and returns at once: `{draft, sent: false, waits_for, channel, recipients, files, expires_at}`. Nothing is posted. The files are copied into the conversation's file store under their digest, so a later change to a file does not change the draft. The owner approves (sends) or denies (dismisses) it like any request (`approval_decide`, `peko approve` / `peko deny`, the phone); *always* is refused. A yes replays no call and runs no model: the runtime posts the message as the owner, checks each file's digest first, and derives the post's id from the draft's, so it is sent once. A post that fails leaves the draft waiting. The peko reads the decision in its conversation with the owner, and a sit-in turn's session is told too. A draft lapses after 24 hours, and at most 5 requests wait per conversation.
+
+Who may call it is decided in the tool: an owner run of a peko that belongs to this computer's person, to a direct message with a person or a group that person is in (never a DM with a peko); and a turn sitting in on a conversation, to that conversation, without files, where a new draft takes the place of the one waiting. Exempt from the policy reviewer: the owner reads all of it. Each file is checked as a `Read` of it. Calls run alone (not parallel).
+
+### Introduce
+
+Put a person who wrote to the peko in touch with its owner (ADR-165 D6).
+
+[Implementation](../../peko-rs/core/src/tools/builtin/channel/introduce.rs) · [introductions](../../peko-rs/core/src/principal/introductions.rs)
+
+| Parameter | Type | Required | Schema default / bounds |
+|---|---|---|---|
+| `with` | string | yes | the person's address; the peko has a direct conversation with them |
+| `meet` | `chat` \| `group` | yes | — |
+| `name` | string | `group` | the new group's name |
+| `text` | string | yes | at most 2,000 characters |
+
+Files an approval request of kind `introduction` and returns at once: `{introduction, made: false, waits_for, with, name, expires_at}`. The owner approves or denies it like any request, never *always*. On a yes the runtime does the rest, with no model: for `group` it makes the group with the owner and the peko in it, registers it and makes an invite link; for `chat` it takes the owner's PekoHub address. It then posts `text` and the link or address as the peko in its direct conversation with the person. The request is marked decided before any of this, so it is done at most once; the owner's conversation is told whether the message was sent, failed (and why), or is unknown because the engine stopped in between. A second request for the same person replaces the one waiting.
+
+Owner runs only, held in the tool. Exempt from the policy reviewer: the owner reads all of it.
 
 ### Secret
 

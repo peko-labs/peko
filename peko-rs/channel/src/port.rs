@@ -1071,6 +1071,9 @@ impl PartialEq<&str> for Registration {
     }
 }
 
+/// How many days an invite link to a group works unless asked otherwise.
+pub const INVITE_LINK_DAYS: u32 = 7;
+
 /// Public, addressable identity in contact lists and channel rosters.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]

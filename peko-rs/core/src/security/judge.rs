@@ -31,6 +31,11 @@ pub const EXEMPT_TOOLS: &[&str] = &[
     // Writes a note for the owner on this computer (ADR-155 D2): it
     // reaches no one else, and the tool itself holds who may write one.
     "Annotate",
+    // Files a message for the owner to send (ADR-165): the owner reads
+    // all of it and decides, and the tool itself holds who may draft.
+    "Draft",
+    // The same for an introduction (ADR-165 D6).
+    "Introduce",
     // Stops the visitor the run acts for (ADR-133 D2): it reaches
     // nothing, and the owner reviews every stop afterwards.
     "Access",

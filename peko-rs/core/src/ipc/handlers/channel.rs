@@ -2127,6 +2127,10 @@ impl ChannelHandler {
                             // A removal is a link signed where it is
                             // made, not asked of another computer.
                             group: None,
+                            // Its summary says all of it; the parts do not
+                            // cross PekoHub yet.
+                            draft: None,
+                            introduction: None,
                         })
                         .collect(),
                 }

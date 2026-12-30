@@ -35,8 +35,8 @@ pub(super) type HubPending =
 
 /// How long a request to PekoHub waits for its answer.
 const HUB_WAIT: Duration = Duration::from_secs(15);
-/// How long an invite link works unless asked otherwise, and at most.
-pub const INVITE_LINK_DAYS: u32 = 7;
+pub use peko_channel::INVITE_LINK_DAYS;
+/// How many days an invite link works at most.
 pub const INVITE_LINK_MAX_DAYS: u32 = 30;
 
 /// What registering a group without a roster chain is refused with.

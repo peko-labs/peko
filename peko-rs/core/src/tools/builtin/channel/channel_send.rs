@@ -46,6 +46,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 
 use crate::extensions::framework::core::ExtensionServices;
+use crate::principal::owner_conversations::{self, NOT_A_MEMBER};
 use crate::principal::Principal;
 use crate::tunnel::cross_runtime::CrossRuntimeA2aCtx;
 use crate::tunnel::hub_directory::{AgentResolution, ResolvedExposure};
@@ -128,10 +129,21 @@ pub struct ChannelSendResult {
 /// before reporting the message as queued.
 const DELIVERY_CONFIRM_WAIT: std::time::Duration = std::time::Duration::from_secs(3);
 
-/// What a principal-branch send tells the caller about answers.
-const REPLY_NOTE: &str = "Posted. The other peko answers in a turn of its own, usually within \
-     minutes and not at once. Its answer is a post on dm_channel: read it later with ChannelRead, \
-     or wait for it with watch: true.";
+/// What a principal-branch send tells the caller: whose peko has the
+/// message ([`super::contacts::whose`]), and how it answers.
+fn reply_note(whose: Option<&str>) -> String {
+    let whose = match whose {
+        Some("your owner") => " is your owner's too. It",
+        Some("someone else") => " works for someone else. It",
+        Some(handle) => &format!(" works for {handle}. It"),
+        None => "",
+    };
+    format!(
+        "Posted. The other peko{whose} answers in a turn of its own, usually within \
+         minutes and not at once. Its answer is a post on dm_channel: read it later with \
+         ChannelRead, or wait for it with watch: true."
+    )
+}
 
 // ---------------------------------------------------------------------------
 // ChannelSendTool
@@ -404,6 +416,13 @@ impl ChannelSendTool {
             }
         }
 
+        let whose = super::contacts::whose(
+            ctx.channel_port.as_ref(),
+            &caller.id.0,
+            Some(&resolution.owner_principal),
+            resolution.owner_handle.as_deref(),
+        )
+        .await;
         // Return at once. Posting never starts a run in the target
         //    (ADR-072); it reads the message on its DM channel, and its
         //    answer is a post the caller reads on its own.
@@ -422,7 +441,7 @@ impl ChannelSendTool {
             channel: own_channel.to_string(),
             dm_channel: Some(own_channel.as_str().to_string()),
             delivery: Some("delivered".to_string()),
-            note: Some(REPLY_NOTE.to_string()),
+            note: Some(reply_note(whose.as_deref())),
             error: None,
         })?)
     }
@@ -543,8 +562,16 @@ impl ChannelSendTool {
             .channel_port
             .actor_info(&ActorRef::Principal(target_did.into()))
             .await;
+        let whose = super::contacts::whose(
+            ctx.channel_port.as_ref(),
+            &caller.id.0,
+            Some(&resolution.owner_principal),
+            resolution.owner_handle.as_deref(),
+        )
+        .await;
+        let reply_note = reply_note(whose.as_deref());
         let (delivery, note) = if delivered {
-            ("delivered", REPLY_NOTE.to_string())
+            ("delivered", reply_note)
         } else {
             // ADR-098 D3: a private peko takes a first DM only from pekos
             // it shares something with; say so rather than only "queued".
@@ -558,7 +585,7 @@ impl ChannelSendTool {
                 "queued",
                 format!(
                     "Not confirmed by the target's runtime yet (it may be offline). The message \
-                     is kept and resent until it is delivered.{private} {REPLY_NOTE}"
+                     is kept and resent until it is delivered.{private} {reply_note}"
                 ),
             )
         };
@@ -629,7 +656,7 @@ impl Tool for ChannelSendTool {
 
     fn description(&self) -> String {
         r#"Post a message. It goes out at once and you keep working. Without `to` it goes to the conversation your turn is in.
-- `to` a person or peko, by address: your direct message with them (`dm_channel` in the result). A peko answers there in a turn of its own, usually within minutes: read the answer later with ChannelRead, or wait with its `watch`. With a person you must already have a conversation; their answer arrives there.
+- `to` a person or peko, by address: your direct message with them (`dm_channel` in the result). A peko answers there in a turn of its own, usually within minutes: read the answer later with ChannelRead, or wait with its `watch`. With a person you must already have a conversation; their answer arrives there. To write to someone in a conversation only your owner is in, use `Draft`.
 - `to` a conversation you are a member of: a post there; `parent` makes it a reply. In a group a post reaches a peko when it mentions it (`@<name>`) or replies to one of its posts, and its answer reaches you the same way. A post that addresses no one starts no turn.
 - In a group turn another peko's post started, your final message is posted nowhere: only what you send with this tool reaches the group.
 - `edit` with `text` gives a message you posted a new text. It shows there as edited and notifies no one.
@@ -1252,6 +1279,17 @@ impl ChannelSendTool {
                     .await;
             }
         }
+        if result.get("error") == Some(&json!(NOT_A_MEMBER)) {
+            result["error"] = json!(
+                owner_conversations::not_a_member(
+                    self.port.as_ref(),
+                    &principal_str,
+                    &stamp,
+                    &channel_id,
+                )
+                .await
+            );
+        }
         if let Some(out) = result.as_object_mut() {
             out.entry("to".to_string())
                 .or_insert_with(|| json!(channel_str));
@@ -1810,6 +1848,31 @@ impl ChannelSendTool {
         }
     }
 
+    /// The direct message the peko's owner has with `person`, for a run
+    /// acting for them.
+    async fn owners_dm_with(
+        &self,
+        principal_str: &str,
+        stamp: &peko_tools_core::ActingFor,
+        person: &ActorRef,
+    ) -> Option<peko_channel::ChannelId> {
+        let port = self.port.as_ref();
+        if !stamp.is_owner() || !owner_conversations::belongs_to_local_owner(port, principal_str) {
+            return None;
+        }
+        let person = port.actor_info(person).await.identity_key;
+        let me = PrincipalId(principal_str.to_string());
+        owner_conversations::conversations(port, &me)
+            .await
+            .ok()?
+            .into_iter()
+            .find(|c| {
+                c.kind == peko_channel::ConversationKind::Dm
+                    && c.with.iter().any(|p| p.identity_key == person)
+            })
+            .map(|c| c.channel)
+    }
+
     /// Bare / Group branch: fire-and-forget post. `principal_str`
     /// comes from `ToolContext::principal_id`; membership is enforced
     /// inside [`ChannelPort::post`] (the F37 funnel does not
@@ -1870,7 +1933,7 @@ impl ChannelSendTool {
                 dm_channel: None,
                 delivery: None,
                 note: None,
-                error: Some("caller is not a member of this channel".to_string()),
+                error: Some(NOT_A_MEMBER.to_string()),
             })
             .expect("ChannelSendResult must serialize to JSON")),
             Err(ChannelError::NotFound(_)) => Ok(serde_json::to_value(ChannelSendResult {
@@ -2086,9 +2149,20 @@ impl ChannelSendTool {
                      setup, or when they first write."
                         .to_string()
                 } else {
+                    let through_owner = self
+                        .owners_dm_with(principal_str, &stamp, &target)
+                        .await
+                        .map(|dm| {
+                            format!(
+                                " Your owner has one with them, {}: `Draft` with that as `to` \
+                                 writes a message there for your owner to send.",
+                                dm.as_str()
+                            )
+                        })
+                        .unwrap_or_default();
                     format!(
                         "ChannelSend: you have no conversation with {} yet; nothing was posted. \
-                         One opens when they write to you, or in a group you share.",
+                         One opens when they write to you, or in a group you share.{through_owner}",
                         channel_id.as_str()
                     )
                 };
@@ -2837,6 +2911,15 @@ mod tests {
                 .as_deref(),
             Some("via visitor:local:maya \"Maya  x \" (untrusted)")
         );
+    }
+
+    #[test]
+    fn the_reply_note_says_whose_peko_has_the_message() {
+        let note = |whose| super::reply_note(whose);
+        assert!(note(Some("@rob")).contains("other peko works for @rob. It answers"));
+        assert!(note(Some("someone else")).contains("works for someone else. It answers"));
+        assert!(note(Some("your owner")).contains("is your owner's too. It answers"));
+        assert!(note(None).contains("The other peko answers"));
     }
 
     /// The mark is the engine's: text and names written by others cannot

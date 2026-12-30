@@ -1,6 +1,6 @@
 //! What is open in a conversation, in its own turns.
 //!
-//! A turn in a conversation's session gets a `{{session_context}}` section
+//! A turn in a conversation's session gets a `session activity` section
 //! listing the `Task` todos of that session that are not done, with the
 //! time each comes back, so that a long or summarized conversation does not
 //! lose track of what it said it would do. The oldest [`TASKS_MAX`], then a
@@ -20,14 +20,14 @@ pub const TASKS_MAX: usize = 10;
 /// Characters of a todo's subject shown.
 const SUBJECT_CHARS: usize = 160;
 
-/// Renders the conversation's open todos into `{{session_context}}`.
+/// Renders the conversation's open todos into `session activity`.
 #[derive(Debug)]
 pub(crate) struct TasksSessionContextHandler;
 
 #[async_trait::async_trait]
 impl crate::tools::prompt_sections::PromptSectionProvider for TasksSessionContextHandler {
     fn section(&self) -> &'static str {
-        "session_context"
+        peko_engine::prompt::renderer::SESSION_ACTIVITY_SECTION
     }
 
     fn priority(&self) -> i32 {
