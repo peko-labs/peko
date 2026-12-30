@@ -3140,6 +3140,7 @@ async fn execute_subagent_task(
     // ADR-052 D3: a named subagent runs its own role persona — the
     // resolved Markdown body replaces ONLY the prompt; name,
     // every other inherited field stays intact.
+    config.delegated = role_name.is_some() && !conversation;
     apply_role_prompt_override(&mut config, role_prompt, role_name);
 
     // Create a shared executor with the parent's registry so run metadata

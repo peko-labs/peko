@@ -652,6 +652,7 @@ it is answered.
 | `ChannelPort::leave_actor` | `peko_channel::port` | Remove any member (a person or a principal) from a group; a DM refuses |
 | `ChannelPort::set_role`, `Binding::role` / `with_role` | `peko_channel::port` | ADR-087: the role a principal's turns run in a DM or group (`None` = its default conversation role); the default impl refuses |
 | `AgentConfig::role`, `AgentView::role` | `agents::agent_config`, `peko_engine` | ADR-087 D5: the role a run plays; the prompt's role name and role note follow it (default: the agent name) |
+| `AgentConfig::delegated`, `AgentView::starts_with_short_tools` | `agents::agent_config`, `peko_engine` | a run doing a delegated task: less used tools start in short form (default: false) |
 | `genesis::seed_default_roles` | `principal::genesis` | Stamp the default roles (`root`, `conversation`, `worker`, `group`, `chair`) under `roles/`, create-if-missing (provision + every boot) |
 | `ChannelPort::binding_for` | `peko_channel::port` | The principal's `Option<Binding>` for a channel |
 | `ChannelStore::{create, invite, leave, join_remote}` | `peko_channel::store` | A `dm` needs a pair id; invite into and leave of a DM are refused; leaving a group drops the binding; `join_remote` takes `kind` + an optional receiver-local binding and refuses a conflicting kind |

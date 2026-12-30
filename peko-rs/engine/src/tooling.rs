@@ -203,18 +203,29 @@ impl<T: ToolFunnel + EngineHooks> ToolingSeam for T {}
 pub struct CatalogBoundTooling {
     inner: std::sync::Arc<dyn ToolingSeam>,
     snapshot: ToolCatalogSnapshot,
+    /// The tools this request had in short ([`crate::short_tools`]).
+    short: std::collections::HashSet<String>,
 }
 impl CatalogBoundTooling {
     pub fn new(
         inner: std::sync::Arc<dyn ToolingSeam>,
         snapshot: ToolCatalogSnapshot,
+        short: std::collections::HashSet<String>,
     ) -> std::sync::Arc<Self> {
-        std::sync::Arc::new(Self { inner, snapshot })
+        std::sync::Arc::new(Self {
+            inner,
+            snapshot,
+            short,
+        })
     }
 }
 #[async_trait::async_trait]
 impl ToolFunnel for CatalogBoundTooling {
     async fn execute(&self, mut call: ToolCallSpec) -> Result<(String, serde_json::Value, bool)> {
+        if self.short.contains(&call.tool_name) {
+            let text = crate::short_tools::answer(&call.tool_name);
+            return Ok((text.clone(), serde_json::Value::String(text), true));
+        }
         call.catalog_binding = self.snapshot.binding.clone();
         self.inner.execute(call).await
     }

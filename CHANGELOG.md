@@ -42,6 +42,14 @@ All notable changes to Peko.
 
 ### Changed
 
+- **Long chats fill up more slowly.** At every turn your peko was sent again who
+  it is, how its words reach the conversation and who is in it, because one line
+  beside them had changed. Now only what changed is sent, and the reminder to
+  answer you before long work is short after the first time.
+- **A run your peko hands work to starts with far less to read.** It gets the
+  tools such work uses in full and the others as a name and a sentence; calling
+  one of those brings its full description. It also reads its task once, not
+  twice.
 - **A new peko says hello within seconds.** It used to greet you only once it had
   set itself up, a minute or two later, and not at all if you had written by
   then. `peko-host` no longer writes "Hello!" in your friend's name to get a

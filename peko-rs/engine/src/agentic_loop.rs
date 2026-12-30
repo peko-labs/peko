@@ -1143,13 +1143,23 @@ impl AgenticLoop {
                 .agent
                 .acting_for()
                 .is_some_and(|s| s.compartment.is_community());
-            let tool_defs = if community {
+            let mut tool_defs = if community {
                 Vec::new()
             } else {
                 snapshot.definitions.clone()
             };
+            let short = if self.agent.starts_with_short_tools() {
+                let role = self.agent.config_prompt_body().unwrap_or_default();
+                crate::short_tools::shorten(&mut tool_defs, &role, &messages)
+            } else {
+                Default::default()
+            };
             let iteration_tooling: Arc<dyn crate::tooling::ToolingSeam> =
-                crate::tooling::CatalogBoundTooling::new(Arc::clone(&self.tooling), snapshot);
+                crate::tooling::CatalogBoundTooling::new(
+                    Arc::clone(&self.tooling),
+                    snapshot,
+                    short,
+                );
 
             // Compact before assembling fresh runtime sections. The
             // summary can omit unchanged identity, conventions or memory,
