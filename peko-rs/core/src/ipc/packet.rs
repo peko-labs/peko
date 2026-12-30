@@ -1643,6 +1643,35 @@ pub enum RequestPacket {
     #[serde(rename = "channel_blocked")]
     ChannelBlocked { request_id: u64 },
 
+    /// This runtime's person's friends as PekoHub keeps them (Hub ADR-021),
+    /// and the people they already talk to and were never asked about.
+    /// Local callers only, as the next three; each is answered with
+    /// `channel_friends_result`.
+    #[serde(rename = "channel_friends")]
+    ChannelFriends { request_id: u64 },
+
+    /// Make a person a friend by PekoHub account, or end it for both. They
+    /// are friends once both said so.
+    #[serde(rename = "channel_friend_set")]
+    ChannelFriendSet {
+        request_id: u64,
+        account: String,
+        friend: bool,
+    },
+
+    /// Whether everyone may message this runtime's person without a request
+    /// first.
+    #[serde(rename = "channel_open_to_messages")]
+    ChannelOpenToMessages { request_id: u64, open: bool },
+
+    /// Answer which of the people in `ask_about` are friends: these, maybe
+    /// none. Asked once per account.
+    #[serde(rename = "channel_friends_answer")]
+    ChannelFriendsAnswer {
+        request_id: u64,
+        accounts: Vec<String>,
+    },
+
     /// Scroll-back in a DM with a remote peko (ADR-091 D4): the page of
     /// posts before `before` (a `msg_id`), from the peko's host. Not
     /// stored on this runtime. Local callers only; answered with
@@ -2405,6 +2434,10 @@ impl RequestPacket {
             | Self::ChannelDmRequestAnswer { request_id, .. }
             | Self::ChannelBlockPerson { request_id, .. }
             | Self::ChannelBlocked { request_id }
+            | Self::ChannelFriends { request_id }
+            | Self::ChannelFriendSet { request_id, .. }
+            | Self::ChannelOpenToMessages { request_id, .. }
+            | Self::ChannelFriendsAnswer { request_id, .. }
             | Self::ChannelHistoryOlder { request_id, .. }
             | Self::ChannelPekoModels { request_id, .. }
             | Self::ChannelPekoUsage { request_id, .. }
@@ -3468,6 +3501,14 @@ pub enum ResponsePacket {
         /// them).
         #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
         names: std::collections::BTreeMap<String, String>,
+    },
+
+    /// Response to `ChannelFriends` and what changes them (Hub ADR-021).
+    #[serde(rename = "channel_friends_result")]
+    ChannelFriendsResult {
+        request_id: u64,
+        #[serde(flatten)]
+        list: crate::tunnel::FriendsList,
     },
 
     /// Response to `ChannelBoard` (ADR-101): the board's items worth
@@ -5647,6 +5688,7 @@ impl ResponsePacket {
             | Self::ChannelPersonDmsResult { request_id, .. }
             | Self::ChannelPekoDmsResult { request_id, .. }
             | Self::ChannelBlockedPeople { request_id, .. }
+            | Self::ChannelFriendsResult { request_id, .. }
             | Self::ChannelHistoryPage { request_id, .. }
             | Self::ChannelPekoModelsResult { request_id, .. }
             | Self::ChannelPekoApprovalsResult { request_id, .. }
@@ -5794,6 +5836,7 @@ impl ResponsePacket {
             Self::ChannelPersonDmsResult { .. } => "ChannelPersonDmsResult",
             Self::ChannelPekoDmsResult { .. } => "ChannelPekoDmsResult",
             Self::ChannelBlockedPeople { .. } => "ChannelBlockedPeople",
+            Self::ChannelFriendsResult { .. } => "ChannelFriendsResult",
             Self::ChannelHistoryPage { .. } => "ChannelHistoryPage",
             Self::ChannelPekoModelsResult { .. } => "ChannelPekoModelsResult",
             Self::ChannelPekoApprovalsResult { .. } => "ChannelPekoApprovalsResult",

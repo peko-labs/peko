@@ -7,14 +7,27 @@
   },
   "requests": {
     "title": "Demandes de message",
-    "body": "souhaite vous écrire. Vous verrez son message une fois la demande acceptée."
+    "body": "souhaite vous écrire. Vous verrez son message une fois la demande acceptée. En acceptant, vous devenez amis."
+  },
+  "friends": {
+    "title": "Amis",
+    "hint": "Vos amis voient les messages que vous ne montrez qu’à vos amis sur PekoHub. Vous devenez amis quand l’un demande à discuter et que l’autre accepte. Retirer quelqu’un y met fin pour vous deux, et votre discussion reste.",
+    "empty": "Pas encore d’amis.",
+    "open": "Tout le monde peut m’écrire",
+    "openHint": "Sans demande préalable. Personne ne devient votre ami ainsi.",
+    "add": "Ajouter comme ami",
+    "remove": "Retirer des amis",
+    "askTitle": "Ces personnes sont-elles vos amis ?",
+    "askBody": "Vous discutez déjà avec elles. Vos amis voient les messages que vous ne montrez qu’à vos amis. PekoHub apprend qui vous choisissez, jamais ce que vous écrivez, et vous êtes amis dès qu’elles vous choisissent aussi.",
+    "askYes": "Oui, amis",
+    "askNo": "Pas maintenant"
   },
   "invited": "invité",
   "accountPlaceholder": "Son @identifiant ou son ID de compte PekoHub",
   "namePlaceholder": "Comment l'appeler (facultatif)",
   "opening": "Ouverture…",
   "message": "Écrire",
-  "requestHint": "Cette personne reçoit une demande de message. Ce que vous écrivez lui parviendra une fois la demande acceptée.",
+  "requestHint": "Cette personne reçoit une demande de message. Ce que vous écrivez lui parviendra une fois la demande acceptée. Demander, c’est dire qu’elle est votre amie ; si elle accepte, vous l’êtes tous les deux.",
   "noSuchHandle": "Personne sur PekoHub n'utilise @{{handle}}.",
   "signInFirst": "Connectez-vous à PekoHub pour discuter avec d'autres personnes."
 }

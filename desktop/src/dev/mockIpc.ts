@@ -4,6 +4,7 @@
  * the desktop build never includes it. Answers enough commands with
  * believable data to render every screen; anything else resolves to null.
  */
+import type { FriendsList } from "../lib/api";
 import type { CommunityOperation } from "../lib/communities";
 import { mockCommunity, mockHosting } from "./mockCommunity";
 import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
@@ -389,13 +390,21 @@ let mockIntroductions = [
     },
   },
 ];
+/** Your friends on PekoHub (Hub ADR-021). */
+let mockFriends: FriendsList = {
+  friends: [{ account: "mock-mei", name: "Mei", handle: "mei" }],
+  waiting: [{ account: "mock-leo", name: null, handle: "leo" }],
+  openToMessages: false,
+  askAbout: [{ account: RIN.account, name: "Rin", handle: null }],
+};
 /** Posts a peko wants to make public, or to change (runtime ADR-165 D6). */
 let mockPublications = (
   [
     ["apr_post1", "publish", "Looking for a piano teacher near Shimokitazawa", []],
     ["apr_post2", "edit", "Weekend climbing group", ["body", "facts"]],
+    ["apr_post3", "publish", "Party at ours on Saturday", [], "friends"],
   ] as const
-).map(([id, change, title, changed]) => ({
+).map(([id, change, title, changed, audience = "public"]) => ({
   peko: "bolt",
   request: {
     id,
@@ -409,6 +418,8 @@ let mockPublications = (
     publication: {
       post: "p_1",
       change,
+      audience,
+      before: change === "edit" ? audience : "private",
       base: ago(2),
       author: "@kai",
       title,
@@ -1672,6 +1683,27 @@ function handle(cmd: string, args: Record<string, unknown> = {}): unknown {
             : null,
         })),
       ];
+    case "friends":
+      return mockFriends;
+    case "set_friend": {
+      const { account, friend } = args as { account: string; friend: boolean };
+      const without = (rows: FriendsList["friends"]) => rows.filter((f) => f.account !== account);
+      mockFriends = {
+        ...mockFriends,
+        friends: without(mockFriends.friends),
+        waiting: [
+          ...without(mockFriends.waiting),
+          ...(friend ? [{ account, name: account, handle: null }] : []),
+        ],
+      };
+      return mockFriends;
+    }
+    case "set_open_to_messages":
+      mockFriends = { ...mockFriends, openToMessages: (args as { open: boolean }).open };
+      return mockFriends;
+    case "answer_friends":
+      mockFriends = { ...mockFriends, askAbout: [] };
+      return mockFriends;
     case "person_dms":
       return [{ ...RIN, waiting: false }];
     case "dm_requests":

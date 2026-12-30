@@ -93,6 +93,8 @@ mod attachment_transfer;
 #[path = "account_dms.rs"]
 mod account_dms;
 
+#[path = "friends.rs"]
+mod friends;
 #[path = "person_dm.rs"]
 mod person_dm;
 
@@ -113,6 +115,7 @@ mod remote_approvals;
 mod remote_browser;
 pub use attachment_transfer::CHUNK_BYTES as ATTACHMENT_CHUNK_BYTES;
 pub use dm_history::{HistoryPage, HISTORY_PAGE_LIMIT};
+pub use friends::{FriendRow, FriendsList};
 pub use group_hub::{INVITE_LINK_DAYS, INVITE_LINK_MAX_DAYS};
 pub use person_dm::{person_dm_channel_id, DmRequestAnswer, PersonDm};
 

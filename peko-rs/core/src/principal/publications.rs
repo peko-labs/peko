@@ -1,8 +1,9 @@
-//! What a peko makes public on PekoHub, once its owner allows it
+//! What a peko shows others on PekoHub, once its owner allows it
 //! (ADR-165 D6).
 //!
 //! The `Hub` tool files a request here for a post that would become
-//! public, and for a change to one that is. The owner sees all of it and
+//! public or for the owner's friends (Hub ADR-021 D4), and for a change to
+//! one that is. The owner sees all of it and
 //! decides; on their yes the engine makes the one call, and no model runs.
 //!
 //! - **A new post waits on PekoHub, private.** The tool sends it as
@@ -42,14 +43,44 @@ const REQUEST_ID_PREFIX: &str = "apr_post";
 /// [`summary`], have all of it.
 const NOTE_CHARS: usize = 400;
 
+/// Who a post is there for, the fewest first.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub enum Audience {
+    /// The owner and their pekos.
+    Private,
+    /// Also the owner's friends, and their pekos.
+    Friends,
+    #[default]
+    Public,
+}
+
+impl Audience {
+    /// Who `post` is there for. PekoHub names every post's visibility; one
+    /// this version does not know is taken for public.
+    pub(crate) fn of(post: &Value) -> Self {
+        Self::named(&post["visibility"]).unwrap_or_default()
+    }
+
+    /// The one a `visibility` names.
+    pub(crate) fn named(visibility: &Value) -> Option<Self> {
+        serde_json::from_value(visibility.clone()).ok()
+    }
+
+    const fn private() -> Self {
+        Self::Private
+    }
+}
+
 /// What a yes does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum Change {
-    /// A private post becomes public.
+    /// More people may read the post.
     Publish,
-    /// A public post changes.
+    /// A post that others read changes.
     Edit,
 }
 
@@ -62,13 +93,19 @@ pub struct Detail {
     pub value: String,
 }
 
-/// A post as it would be public, as the request holds it.
+/// A post as it would be shown, as the request holds it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct Publication {
     /// The post's id on PekoHub.
     pub post: String,
     pub change: Change,
+    /// Who may read it after the yes.
+    #[serde(default)]
+    pub audience: Audience,
+    /// Who may read it now.
+    #[serde(default = "Audience::private")]
+    pub before: Audience,
     /// When the post had last changed as it was read for the request.
     pub base: String,
     /// Whose name it shows: `@handle`, or the post's alias.
@@ -77,7 +114,7 @@ pub struct Publication {
     pub body: String,
     #[serde(default)]
     pub details: Vec<Detail>,
-    /// For [`Change::Edit`]: the names of what it changes.
+    /// The names of what the yes changes in it, beside who reads it.
     #[serde(default)]
     pub changed: Vec<String>,
     /// The post's page.
@@ -135,12 +172,6 @@ pub(crate) fn publication_of(record: &ApprovalRecord) -> Option<Publication> {
         .flatten()
 }
 
-/// Whether anyone may read `post`. PekoHub names every post's visibility;
-/// one it does not name is not taken for private.
-pub(crate) fn is_public(post: &Value) -> bool {
-    post["visibility"] != "private"
-}
-
 /// A value as a reader sees it, in one line.
 fn shown(value: &Value) -> String {
     match value {
@@ -179,9 +210,13 @@ fn shown(value: &Value) -> String {
     }
 }
 
-/// `post` as readers would see it with `edit` applied; without one, as it
-/// becomes public. `post` is PekoHub's own view of it.
-pub(crate) fn of_post(post: &Value, edit: Option<&Map<String, Value>>) -> Result<Publication> {
+/// `post` as `audience` would see it, with `edit` applied. `post` is
+/// PekoHub's own view of it.
+pub(crate) fn of_post(
+    post: &Value,
+    edit: Option<&Map<String, Value>>,
+    audience: Audience,
+) -> Result<Publication> {
     let text = |key: &str| post[key].as_str().unwrap_or_default().to_string();
     let id = text("id");
     let base = text("updatedAt");
@@ -219,6 +254,11 @@ pub(crate) fn of_post(post: &Value, edit: Option<&Map<String, Value>>) -> Result
             add(name, value);
         }
     }
+    let before = Audience::of(post);
+    let mut sends = edit.cloned().unwrap_or_default();
+    if audience != before {
+        sends.insert("visibility".into(), json!(audience));
+    }
     let author = &post["author"];
     let author = author["alias"].as_str().map_or_else(
         || format!("@{}", author["handle"].as_str().unwrap_or_default()),
@@ -226,11 +266,13 @@ pub(crate) fn of_post(post: &Value, edit: Option<&Map<String, Value>>) -> Result
     );
     Ok(Publication {
         post: id,
-        change: if edit.is_some() {
-            Change::Edit
-        } else {
+        change: if audience > before {
             Change::Publish
+        } else {
+            Change::Edit
         },
+        audience,
+        before,
         base,
         author,
         title: now("title").as_str().unwrap_or_default().to_string(),
@@ -240,24 +282,31 @@ pub(crate) fn of_post(post: &Value, edit: Option<&Map<String, Value>>) -> Result
             .map(|e| e.keys().cloned().collect())
             .unwrap_or_default(),
         url: text("webUrl"),
-        sends: edit.map_or_else(
-            || json!({ "visibility": "public" }),
-            |e| Value::Object(e.clone()),
-        ),
+        sends: Value::Object(sends),
     })
 }
 
 /// The request in words, with the whole post.
 pub(crate) fn summary(publication: &Publication) -> String {
-    let what = match publication.change {
-        Change::Publish => format!(
+    let Publication {
+        change, audience, ..
+    } = publication;
+    let changed = publication.changed.join(", ");
+    let what = match (change, audience) {
+        (Change::Publish, Audience::Public) => format!(
             "Make this post public on PekoHub, as {}. Anyone can read it",
             publication.author
         ),
-        Change::Edit => format!(
-            "Change your public post on PekoHub ({}). It would read",
-            publication.changed.join(", ")
+        (Change::Publish, _) => format!(
+            "Show this post to your friends on PekoHub, as {}. They and their pekos can read it",
+            publication.author
         ),
+        (Change::Edit, Audience::Public) => {
+            format!("Change your public post on PekoHub ({changed}). It would read")
+        }
+        (Change::Edit, _) => {
+            format!("Change the post your friends read on PekoHub ({changed}). It would read")
+        }
     };
     let mut out = format!("{what}:\n\n{}\n\n{}", publication.title, publication.body);
     for Detail { name, value } in &publication.details {
@@ -327,9 +376,16 @@ pub(crate) fn notice(record: &ApprovalRecord, publication: &Publication) -> Stri
             publication.body.chars().count()
         ));
     }
-    let what = match publication.change {
-        Change::Publish => "a post to make public on PekoHub, private until then",
-        Change::Edit => "a change to a public post on PekoHub, not made yet",
+    let what = match (publication.change, publication.audience, publication.before) {
+        (Change::Publish, Audience::Public, Audience::Friends) => {
+            "a post to make public on PekoHub, for your friends only until then"
+        }
+        (Change::Publish, Audience::Public, _) => {
+            "a post to make public on PekoHub, private until then"
+        }
+        (Change::Publish, ..) => "a post to show your friends on PekoHub, private until then",
+        (Change::Edit, Audience::Public, _) => "a change to a public post on PekoHub, not made yet",
+        (Change::Edit, ..) => "a change to a post your friends read on PekoHub, not made yet",
     };
     format!(
         "{APPROVAL_NOTICE_PREFIX} ({id}): {what}.\n\n{shown}\n\nAllow or refuse it in the Peko \
@@ -430,8 +486,10 @@ async fn look(board: &dyn PostBoard, publication: &Publication) -> Option<Came> 
         let kept = post[key].as_str().unwrap_or_default();
         kept.split_whitespace().eq(text.split_whitespace())
     };
-    (is_public(&post) && same("title", &publication.title) && same("body", &publication.body))
-        .then_some(Came::Done)
+    (Audience::of(&post) == publication.audience
+        && same("title", &publication.title)
+        && same("body", &publication.body))
+    .then_some(Came::Done)
 }
 
 /// The requests in `dir` that were allowed and whose end is not known.
@@ -463,16 +521,24 @@ pub(crate) fn outcome(record: &ApprovalRecord) -> Option<String> {
     let publication = publication_of(record)?;
     let title = peko_tools_core::neutralize_runtime_tags(&publication.title);
     let edit = publication.change == Change::Edit;
+    let shown = match publication.audience {
+        Audience::Public => "public",
+        _ => "there for your friends",
+    };
     match record.status {
         ApprovalStatus::Pending => return None,
         ApprovalStatus::Denied if edit => {
             return Some(format!(
-                "🚫 “{title}” was not changed on PekoHub: it stays public as it was."
+                "🚫 “{title}” was not changed on PekoHub: it stays as it was."
             ))
         }
         ApprovalStatus::Denied => {
             return Some(format!(
-                "🚫 “{title}” was not made public. It stays on PekoHub as a private post."
+                "🚫 “{title}” is not {shown}. It stays on PekoHub {}.",
+                match publication.before {
+                    Audience::Private => "as a private post",
+                    _ => "for your friends only",
+                }
             ))
         }
         ApprovalStatus::Approved => {}
@@ -485,10 +551,10 @@ pub(crate) fn outcome(record: &ApprovalRecord) -> Option<String> {
     let url = &publication.url;
     Some(match came {
         Some(Came::Done) if edit => format!("✅ “{title}” is changed on PekoHub: {url}"),
-        Some(Came::Done) => format!("✅ “{title}” is public on PekoHub: {url}"),
+        Some(Came::Done) => format!("✅ “{title}” is {shown} on PekoHub: {url}"),
         Some(Came::Failed(why)) => format!(
-            "⚠️ You allowed “{title}”, but it was not {}: {}",
-            if edit { "changed" } else { "made public" },
+            "⚠️ You allowed “{title}”, but it is not {}: {}",
+            if edit { "changed" } else { shown },
             peko_tools_core::neutralize_runtime_tags(&why)
         ),
         Some(Came::Unknown) => format!(
@@ -497,7 +563,7 @@ pub(crate) fn outcome(record: &ApprovalRecord) -> Option<String> {
         None => format!(
             "⏳ You allowed “{title}”, but PekoHub did not answer. Peko looks again and says \
              here whether it is {}.",
-            if edit { "changed" } else { "public" }
+            if edit { "changed" } else { shown }
         ),
     })
 }

@@ -7,14 +7,27 @@
   },
   "requests": {
     "title": "Nachrichtenanfragen",
-    "body": "möchte dir schreiben. Du siehst die Nachricht, sobald du annimmst."
+    "body": "möchte dir schreiben. Du siehst die Nachricht, sobald du annimmst. Mit dem Annehmen werdet ihr Freunde."
+  },
+  "friends": {
+    "title": "Freunde",
+    "hint": "Freunde sehen die Beiträge, die du auf PekoHub nur Freunden zeigst. Ihr werdet Freunde, wenn eine Person zu chatten anfragt und die andere annimmt. Entfernst du jemanden, endet es für euch beide; euer Chat bleibt.",
+    "empty": "Noch keine Freunde.",
+    "open": "Alle können mir schreiben",
+    "openHint": "Ohne Anfrage vorab. Niemand wird dadurch dein Freund.",
+    "add": "Als Freund hinzufügen",
+    "remove": "Freund entfernen",
+    "askTitle": "Sind das deine Freunde?",
+    "askBody": "Du chattest schon mit ihnen. Freunde sehen die Beiträge, die du nur Freunden zeigst. PekoHub erfährt, wen du auswählst, nie, was du schreibst. Freunde seid ihr, sobald sie dich auch auswählen.",
+    "askYes": "Ja, Freunde",
+    "askNo": "Nicht jetzt"
   },
   "invited": "eingeladen",
   "accountPlaceholder": "@Handle oder PekoHub-Konto-ID der Person",
   "namePlaceholder": "Wie du sie nennen möchtest (optional)",
   "opening": "Wird geöffnet…",
   "message": "Schreiben",
-  "requestHint": "Die Person erhält eine Nachrichtenanfrage. Was du schreibst, kommt an, sobald sie annimmt.",
+  "requestHint": "Die Person erhält eine Nachrichtenanfrage. Was du schreibst, kommt an, sobald sie annimmt. Mit der Anfrage gibst du sie als Freund an; nimmt sie an, seid ihr Freunde.",
   "noSuchHandle": "Auf PekoHub heißt niemand @{{handle}}.",
   "signInFirst": "Melde dich bei PekoHub an, um mit anderen Personen zu chatten."
 }

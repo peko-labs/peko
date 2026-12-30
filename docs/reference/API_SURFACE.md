@@ -373,8 +373,8 @@ files one of kind `introduction`, whose parts are in
 `ApprovalInfo.introduction`; approving it makes the group and its link, or
 takes the owner's address, and sends it to the person as the peko.
 `Hub` (`tools::builtin::HubTool`, `principal::publications`) files one of kind
-`publication` for a PekoHub post that would become public and for a change to
-one that is; `ApprovalInfo.publication` holds the post as readers would see it,
+`publication` for a PekoHub post that friends or everyone would newly see and
+for a change to one that others read; `ApprovalInfo.publication` holds the post as readers would see it,
 and approving it makes the one call to PekoHub.
 IPC, local callers only and only for a conversation the person is a member
 of: `channel_annotations { channel_id }` →
@@ -539,7 +539,11 @@ and for chats with people (ADR-108 D14, ADR-095 D6) `requests` →
 `person_block { account, blocked }` → `{ account, blocked }`, and `blocked` →
 `{ people: [{ account, name }] }`. Each is carried out as
 `channel_dm_requests`, `channel_dm_request_answer`, `channel_open_person_dm`,
-`channel_block_person` and `channel_blocked` from the local user. `group_create { name }` →
+`channel_block_person` and `channel_blocked` from the local user. `friends`,
+`friend_set { account, friend }`, `open_to_messages { open }` and
+`friends_answer { accounts }` (Hub ADR-021) each answer
+`{ friends, waiting, open_to_messages, ask_about }`, as `channel_friends` and its
+neighbours do; a computer from before them refuses the verb. `group_create { name }` →
 `{ channel, name }` (ADR-150 D8, ADR-108 D15) creates a group the person
 owns, with no peko in it, as `channel_create` without a creator does; the
 computer holds it and signs its roster, the phone holds no copy.
@@ -631,7 +635,7 @@ it is answered.
 | `peko_channel::portable_post`; `ChannelPort::restore_dm_copy`; `PortableExport::dm_logs`; `registry::packaging::dm_restore::{restore_dms, DmRestore, DM_LOGS_DIR}` | `peko_channel`, `core::registry::packaging` | Snapshots carry DM posts; import recreates each DM at its pair id after the principal loads (ADR-095 D4) |
 | `ActorInfo::dm_key`; `ChannelStore::{rekey_local_user_dms, forwarded}`; `ChannelPort::{rekey_local_user_dms, forwarded}`; `principal::dm_rekey::reconcile_local_user_dms` | `peko_channel`, `core::principal` | A registered runtime's person is keyed by their Hub account in DM pair ids; their DMs move on register and back on unregister, sessions following (ADR-095 D7) |
 | `TunnelMessage::{TunnelAccountDmsRequest, TunnelAccountDms}`, `AccountDm`, `AccountPersonDm`, `AccountDmsRequestPayload`, `AccountDmsPayload`, `verify_account_dms_request`, `verify_account_dms`; `ChannelStore::local_user_dm_peers` | `core::tunnel`, `peko_channel` | A runtime learns its person's DMs from the account's other runtimes (ADR-095 D5) |
-| `TunnelChannelPort::{open_person_dm, answer_dm_request}`, `PersonDm`, `DmRequestAnswer`, `person_dm_channel_id`; `TunnelMessage::{TunnelPersonDmInvite, TunnelDmRoute}`, `DmRoute`, `PersonDmInvitePayload`, `DmRoutePayload`, `verify_person_dm_invite`, `verify_dm_route`; `DmRequest`; `ChannelStore::{save_dm_request, dm_requests, take_dm_request, purge_dm_requests, blocked_people, block_decisions, merge_block_decisions, is_blocked, set_blocked, person_dms}`, `BlockDecision`; `DmBlock`; `security::floor::in_people_only` | `core::tunnel`, `peko_channel`, `core::security` | People DM people: message requests, route announcements, blocking; no run's file tools reach a DM between people (ADR-095 D6) |
+| `TunnelChannelPort::{open_person_dm, answer_dm_request}`, `PersonDm`, `DmRequestAnswer`, `person_dm_channel_id`; `TunnelMessage::{TunnelPersonDmInvite, TunnelDmRoute}`, `DmRoute`, `PersonDmInvitePayload`, `DmRoutePayload`, `verify_person_dm_invite`, `verify_dm_route`; `DmRequest`; `ChannelStore::{save_dm_request, dm_requests, take_dm_request, purge_dm_requests, blocked_people, block_decisions, merge_block_decisions, is_blocked, set_blocked, person_dms}`, `BlockDecision`; `TunnelChannelPort::{friends, set_friend, set_open_to_messages, answer_contacts}`, `FriendsList`, `FriendRow`, `ChannelStore::{unsent_friends, set_unsent_friend, friend_sent}`; `DmBlock`; `security::floor::in_people_only` | `core::tunnel`, `peko_channel`, `core::security` | People DM people: message requests, route announcements, blocking; no run's file tools reach a DM between people (ADR-095 D6) |
 | `RequestPacket::ChannelPekoDms` / `ResponsePacket::ChannelPekoDmsResult`, `PekoDmSummary`; `TunnelChannelPort::peko_dm_summaries`; `ChannelPeekResult.older_elsewhere`; `ChannelStore::{history_complete, mark_history_complete}` | `ipc::packet`, `peko_channel` | List your DMs with pekos on other runtimes, including ones that followed you from your other computers (local callers only); a person's DM copy says when it reaches the first post (ADR-095 D1/D5) |
 | `RequestPacket::{ChannelOpenPersonDm, ChannelPersonDms, ChannelDmRequests, ChannelDmRequestAnswer, ChannelBlockPerson, ChannelBlocked}` / `ResponsePacket::{ChannelPersonDmOpened, ChannelPersonDmsResult, ChannelDmRequestsResult, ChannelBlockedPeople}`, `PersonDmSummary`; `TunnelChannelPort::person_dm_summaries` | `ipc::packet` | Open a DM with a person, list your DMs with people (and which still wait to be accepted), list and answer requests, block and unblock (local callers only) (ADR-095 D6) |
 | `TunnelMessage::{GroupRegister, GroupRegistered, GroupRegisterRejected, AccountGroupsRequest, AccountGroups, GroupLookupRequest, GroupLookup}`, `AccountGroup` | `core::tunnel` | Registering a group, an account's groups, and looking a group up (ADR-092 D4–D6) |

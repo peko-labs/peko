@@ -535,6 +535,9 @@ struct BlockState {
 /// Per account, each person's last block decision.
 type BlockBook = std::collections::BTreeMap<String, std::collections::BTreeMap<String, BlockState>>;
 
+/// Per account, whom PekoHub is still to be told is a friend, or no longer.
+type UnsentFriends = std::collections::BTreeMap<String, std::collections::BTreeMap<String, bool>>;
+
 /// A group's owner (ADR-092 D1, ADR-150 D2), as `Channel
 /// info` shows.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -2096,6 +2099,68 @@ impl ChannelStore {
                 }
             }
             (changed, newly)
+        })
+        .await
+    }
+
+    fn friends_path(&self) -> PathBuf {
+        self.cfg.runtime_dir.join("friends_to_send.json")
+    }
+
+    async fn load_unsent_friends(&self) -> Result<UnsentFriends> {
+        match fs::read(self.friends_path()).await {
+            Ok(bytes) => Ok(serde_json::from_slice(&bytes)?),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(UnsentFriends::new()),
+            Err(e) => Err(e.into()),
+        }
+    }
+
+    async fn edit_unsent_friends(&self, edit: impl FnOnce(&mut UnsentFriends)) -> Result<()> {
+        let path = self.friends_path();
+        fs::create_dir_all(&self.cfg.runtime_dir).await?;
+        let _lock = FileLock::acquire(&path, CHANNEL_LOCK_TIMEOUT_MS)
+            .await
+            .map_err(|e| ChannelError::Adapter(e.to_string()))?;
+        let mut unsent = self.load_unsent_friends().await?;
+        edit(&mut unsent);
+        let temp = path.with_extension(format!("{}.tmp", uuid::Uuid::new_v4()));
+        fs::write(&temp, serde_json::to_vec_pretty(&unsent)?).await?;
+        fs::rename(temp, &path).await?;
+        Ok(())
+    }
+
+    /// What `account` decided about friends that PekoHub does not know yet
+    /// (Hub ADR-021): each person (`user:hub:<id>`), and whether they are one.
+    pub async fn unsent_friends(
+        &self,
+        account: &str,
+    ) -> Result<std::collections::BTreeMap<String, bool>> {
+        Ok(self
+            .load_unsent_friends()
+            .await?
+            .remove(account)
+            .unwrap_or_default())
+    }
+
+    /// Keep a decision about `person` until PekoHub has it. The latest wins.
+    pub async fn set_unsent_friend(&self, account: &str, person: &str, friend: bool) -> Result<()> {
+        self.edit_unsent_friends(|unsent| {
+            unsent
+                .entry(account.to_string())
+                .or_default()
+                .insert(person.to_string(), friend);
+        })
+        .await
+    }
+
+    /// PekoHub has this decision; one made since stays.
+    pub async fn friend_sent(&self, account: &str, person: &str, friend: bool) -> Result<()> {
+        self.edit_unsent_friends(|unsent| {
+            if let Some(people) = unsent.get_mut(account) {
+                if people.get(person) == Some(&friend) {
+                    people.remove(person);
+                }
+            }
         })
         .await
     }

@@ -264,7 +264,8 @@ pub fn is_runtime_state(workspace: Option<&Path>, path: &Path) -> bool {
 }
 
 /// Whether `path` is in a DM between two people, the requests to start
-/// one, or a person's block list (ADR-095 D6). No run reaches these, the
+/// one, a person's block list (ADR-095 D6), or the friends PekoHub is
+/// still to be told of (Hub ADR-021). No run reaches these, the
 /// owner's included: they are people's own conversations, and no peko is
 /// in them. `Bash` runs as the OS user and can still read the files.
 /// `path` must already be [`resolve`]d.
@@ -274,7 +275,7 @@ pub fn in_people_only(path: &Path) -> bool {
     if path.components().any(|c| is(c.as_os_str(), "dm_requests"))
         || path
             .file_name()
-            .is_some_and(|name| is(name, "blocked_people.json"))
+            .is_some_and(|name| is(name, "blocked_people.json") || is(name, "friends_to_send.json"))
     {
         return true;
     }
@@ -1238,6 +1239,7 @@ mod tests {
             channels.join("dm_people"),
             home.join("runtime/dm_requests/dm_x.json"),
             home.join("runtime/blocked_people.json"),
+            home.join("runtime/friends_to_send.json"),
         ] {
             for write in [false, true] {
                 assert!(

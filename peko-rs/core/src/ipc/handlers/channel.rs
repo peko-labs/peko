@@ -1221,6 +1221,7 @@ impl ChannelHandler {
             peer: dm.peer,
             created: dm.created,
         };
+        let friends = |list| ResponsePacket::ChannelFriendsResult { request_id, list };
         let result: anyhow::Result<ResponsePacket> = async {
             let account = local.hub_id.clone().ok_or_else(|| {
                 anyhow::anyhow!("Register this runtime with PekoHub first (peko runtime register)")
@@ -1272,23 +1273,24 @@ impl ChannelHandler {
                         uuid::Uuid::parse_str(&who).is_ok(),
                         "Expected a person's PekoHub account ID (a UUID), got {who:?}"
                     );
-                    port.local()
-                        .set_blocked(&account, &[format!("user:hub:{who}")], blocked)
+                    port.block_person(&account, &format!("user:hub:{who}"), blocked)
                         .await?;
-                    if blocked {
-                        // A waiting request from them goes too.
-                        let pair = crate::tunnel::person_dm_channel_id(
-                            &format!("user:hub:{account}"),
-                            &format!("user:hub:{who}"),
-                        );
-                        let _ = port.local().take_dm_request(&pair).await;
-                    }
                     let (people, names) = port.blocked_people_named(&account).await?;
                     Ok(ResponsePacket::ChannelBlockedPeople {
                         request_id,
                         people,
                         names,
                     })
+                }
+                RequestPacket::ChannelFriends { .. } => Ok(friends(port.friends().await?)),
+                RequestPacket::ChannelFriendSet {
+                    account, friend, ..
+                } => Ok(friends(port.set_friend(&account, friend).await?)),
+                RequestPacket::ChannelOpenToMessages { open, .. } => {
+                    Ok(friends(port.set_open_to_messages(open).await?))
+                }
+                RequestPacket::ChannelFriendsAnswer { accounts, .. } => {
+                    Ok(friends(port.answer_contacts(&accounts).await?))
                 }
                 RequestPacket::ChannelPersonDms { .. } => {
                     Ok(ResponsePacket::ChannelPersonDmsResult {
@@ -2232,6 +2234,10 @@ impl RequestHandler for ChannelHandler {
                 | RequestPacket::ChannelDmRequestAnswer { .. }
                 | RequestPacket::ChannelBlockPerson { .. }
                 | RequestPacket::ChannelBlocked { .. }
+                | RequestPacket::ChannelFriends { .. }
+                | RequestPacket::ChannelFriendSet { .. }
+                | RequestPacket::ChannelOpenToMessages { .. }
+                | RequestPacket::ChannelFriendsAnswer { .. }
                 | RequestPacket::ChannelHistoryOlder { .. }
                 | RequestPacket::ChannelPekoModels { .. }
                 | RequestPacket::ChannelPekoUsage { .. }
@@ -3336,7 +3342,11 @@ impl RequestHandler for ChannelHandler {
             | RequestPacket::ChannelPekoDms { .. }
             | RequestPacket::ChannelDmRequestAnswer { .. }
             | RequestPacket::ChannelBlockPerson { .. }
-            | RequestPacket::ChannelBlocked { .. }) => {
+            | RequestPacket::ChannelBlocked { .. }
+            | RequestPacket::ChannelFriends { .. }
+            | RequestPacket::ChannelFriendSet { .. }
+            | RequestPacket::ChannelOpenToMessages { .. }
+            | RequestPacket::ChannelFriendsAnswer { .. }) => {
                 self.channel_person_dm(request, caller, sink).await?
             }
 

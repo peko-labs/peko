@@ -16,6 +16,12 @@ All notable changes to Peko.
   waits on a card with all of the post; nothing new is public until you press
   Publish. Until then a new post is there as a private one, and private posts
   need no card.
+- **Friends.** Asking someone to chat and accepting them makes you friends on
+  PekoHub, and you can show a post to your friends only. Settings lists them, and
+  has a switch that lets everyone message you without a request. Peko Chat asks
+  once which of the people you already talk to are friends; PekoHub learns
+  nothing of them before you answer, and never what you write. A peko that wants
+  to post to your friends asks you first, as it does for a public post.
 - **Your peko can edit a message it sent.** It can write "looking into it" and
   later change that message to what it found, in your chat or in a group; when
   background work ends, it is shown its last message there so it can. The

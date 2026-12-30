@@ -7,14 +7,27 @@
   },
   "requests": {
     "title": "Pedidos de mensagem",
-    "body": "quer enviar uma mensagem a você. Você verá o que foi escrito depois de aceitar."
+    "body": "quer enviar uma mensagem a você. Você verá o que foi escrito depois de aceitar. Ao aceitar, vocês viram amigos."
+  },
+  "friends": {
+    "title": "Amigos",
+    "hint": "Seus amigos veem os posts que você mostra só a amigos no PekoHub. Vocês viram amigos quando um pede para conversar e o outro aceita. Remover alguém encerra para os dois, e a conversa fica.",
+    "empty": "Nenhum amigo ainda.",
+    "open": "Qualquer pessoa pode me escrever",
+    "openHint": "Sem pedido antes. Ninguém vira amigo por isso.",
+    "add": "Adicionar amigo",
+    "remove": "Remover amigo",
+    "askTitle": "Estas pessoas são seus amigos?",
+    "askBody": "Você já conversa com elas. Amigos veem os posts que você mostra só a amigos. O PekoHub fica sabendo quem você escolhe, nunca o que você escreve, e vocês são amigos quando elas também escolherem você.",
+    "askYes": "Sim, amigos",
+    "askNo": "Agora não"
   },
   "invited": "convidado",
   "accountPlaceholder": "O @identificador ou ID da conta PekoHub da pessoa",
   "namePlaceholder": "Como chamar a pessoa (opcional)",
   "opening": "Abrindo…",
   "message": "Enviar mensagem",
-  "requestHint": "A pessoa recebe um pedido de mensagem. O que você escrever chega quando ela aceitar.",
+  "requestHint": "A pessoa recebe um pedido de mensagem. O que você escrever chega quando ela aceitar. Ao pedir, você diz que é seu amigo; se a pessoa aceitar, vocês dois são.",
   "noSuchHandle": "Ninguém no PekoHub usa @{{handle}}.",
   "signInFirst": "Entre no PekoHub para conversar com outras pessoas."
 }

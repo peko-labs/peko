@@ -1245,10 +1245,12 @@ registered to, while the computer is on their device list; the answer is
   as `introduction`, and once carried out `came` (`"sent"` or `{failed}`). It
   is marked approved before anything is made or sent, so it is done at most
   once; `always` is refused.
-  `kind: "publication"` (ADR-165 D6) makes a PekoHub post public, or changes one
-  that is (`Hub`, tool name `Publish`, id `apr_post<12 hex>`): its `params` are
-  `{post, change: publish|edit, base, author, title, body, details: [{name,
-  value}], changed, url, sends}`, which the row carries as `publication`. `base`
+  `kind: "publication"` (ADR-165 D6, Hub ADR-021 D4) shows a PekoHub post to
+  more people, or changes one that others read (`Hub`, tool name `Publish`, id `apr_post<12 hex>`): its `params` are
+  `{post, change: publish|edit, audience, before, base, author, title, body, details: [{name,
+  value}], changed, url, sends}`, which the row carries as `publication`.
+  `audience` is who reads it after a yes and `before` who reads it now (each
+  `private`, `friends` or `public`; without them, a request from before friends). `base`
   is the post's `updatedAt` as it was shown: a post changed since is not touched.
   Once carried out it holds `came` (`"done"`, `{failed}` or `"unknown"`); an
   approved one without `came` is looked up on PekoHub when an engine starts.
@@ -3885,7 +3887,22 @@ accepted `channel_dm_request_answer {channel, answer: accept|decline|block}` →
 runtime of theirs is known yet, so they have not accepted); `channel_dm_requests` →
 `channel_dm_requests_result {requests}`; `channel_block_person {account, blocked}`
 and `channel_blocked` → `channel_blocked_people {people, names?}` (`names`: what each
-is called here, from the request they were blocked from). The asker opens each DM it lacks whose id is the person's pair with
+is called here, from the request they were blocked from).
+
+Friends (Hub ADR-021) are kept by PekoHub, not here. Asking someone
+(`channel_open_person_dm`) and accepting a request each send this person's side
+(`PUT /v1/me/friends/<id>`); blocking and removing end it (`DELETE`). A DM let in
+because everyone may message this person, or carried over from another of their
+computers, sends nothing. What PekoHub has not taken yet waits in
+`<runtime>/friends_to_send.json` (`{<account>: {"user:hub:<id>": bool}}`, the latest
+decision per person) and is sent when the tunnel is up. IPC `channel_friends`,
+`channel_friend_set {account, friend}`, `channel_open_to_messages {open}` and
+`channel_friends_answer {accounts}` each answer `channel_friends_result {friends,
+waiting, open_to_messages, ask_about}`, rows `{account, name?, handle?}`. `ask_about`:
+people with a DM here who are on neither list, until the person has answered on any
+of their computers; PekoHub is told only of those they choose.
+
+The asker opens each DM it lacks whose id is the person's pair with
 that peko, then catches it up from the peko's host.
 
 IPC (local callers only):

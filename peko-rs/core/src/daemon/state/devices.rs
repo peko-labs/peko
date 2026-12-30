@@ -372,6 +372,9 @@ impl AppState {
             "open_dm" => self.verb_open_dm(args).await,
             "person_block" => self.verb_person_block(args).await,
             "blocked" => self.verb_blocked().await,
+            "friends" | "friend_set" | "open_to_messages" | "friends_answer" => {
+                self.verb_friends(verb, args).await
+            }
             "group_create" => self.verb_group_create(args).await,
             "group_info" => self.verb_group_info(args).await,
             "group_add" => self.verb_group_add(device, args).await,
@@ -860,6 +863,44 @@ impl AppState {
                 "account": id,
                 "blocked": people.contains(&format!("user:hub:{id}")),
             })),
+            _ => Err("unexpected answer".into()),
+        }
+    }
+
+    /// The person's friends (Hub ADR-021), as the desktop shows and changes
+    /// them; every one of these answers with the list as it is then.
+    async fn verb_friends(&self, verb: &str, args: &Value) -> Result<Value, String> {
+        let request_id = 1;
+        let flag = |name: &str| {
+            args.get(name)
+                .and_then(Value::as_bool)
+                .ok_or_else(|| format!("[bad_request] `{name}` is true or false"))
+        };
+        let request = match verb {
+            "friend_set" => RequestPacket::ChannelFriendSet {
+                request_id,
+                account: arg_str(args, "account")?.to_string(),
+                friend: flag("friend")?,
+            },
+            "open_to_messages" => RequestPacket::ChannelOpenToMessages {
+                request_id,
+                open: flag("open")?,
+            },
+            "friends_answer" => RequestPacket::ChannelFriendsAnswer {
+                request_id,
+                accounts: args
+                    .get("accounts")
+                    .and_then(|a| serde_json::from_value(a.clone()).ok())
+                    .ok_or_else(|| {
+                        "[bad_request] `accounts` is a list of PekoHub account IDs".to_string()
+                    })?,
+            },
+            _ => RequestPacket::ChannelFriends { request_id },
+        };
+        match self.as_local_user(request).await? {
+            ResponsePacket::ChannelFriendsResult { list, .. } => {
+                serde_json::to_value(list).map_err(|e| e.to_string())
+            }
             _ => Err("unexpected answer".into()),
         }
     }
