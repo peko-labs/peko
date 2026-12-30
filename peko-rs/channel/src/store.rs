@@ -543,6 +543,9 @@ type UnsentFriends = std::collections::BTreeMap<String, std::collections::BTreeM
 /// info` shows.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GroupInfo {
+    /// The group's name, as its members gave it.
+    #[serde(default)]
+    pub name: String,
     /// The owner's address (this copy's record, else the creator).
     pub owner: String,
     /// The group's PekoHub ID, once registered (ADR-092 D5).
@@ -6016,6 +6019,7 @@ impl ChannelPort for ChannelStore {
             return Ok(None);
         }
         Ok(Some(GroupInfo {
+            name: self.channel_name(channel).await?,
             owner: self.group_owner(channel).await?,
             hub_id: self.hub_group(channel).await?.map(|h| h.id),
             visibility: self.hub_group(channel).await?.map(|h| h.visibility),
