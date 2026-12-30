@@ -181,6 +181,9 @@ pub mod tools;
 /// `.peko` snapshot export and import.
 pub mod registry;
 
+/// ADR-166: pages in a chat that save data.
+pub(crate) mod page_apps;
+
 /// PekoHub tunnel, direct links, and cross-computer channels.
 pub mod tunnel;
 

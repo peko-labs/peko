@@ -69,16 +69,16 @@ where
 
 /// Three people, each on their own computer, in one group that the
 /// person on `a` owns (so `a` is its home).
-struct Trio {
-    a: DmRuntime,
-    b: DmRuntime,
-    c: DmRuntime,
+pub(super) struct Trio {
+    pub(super) a: DmRuntime,
+    pub(super) b: DmRuntime,
+    pub(super) c: DmRuntime,
     account_a: String,
-    channel: ChannelId,
+    pub(super) channel: ChannelId,
 }
 
 /// `c_holds_a`: whether C holds A's device list (ADR-111).
-async fn trio(c_holds_b: bool) -> Trio {
+pub(super) async fn trio(c_holds_b: bool) -> Trio {
     let account_a = uuid::Uuid::new_v4().to_string();
     let account_b = uuid::Uuid::new_v4().to_string();
     let account_c = uuid::Uuid::new_v4().to_string();

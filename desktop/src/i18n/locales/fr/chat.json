@@ -36,6 +36,19 @@
     "pageSends": "Un clic envoie :",
     "pageSendsHint": "Pointez un bouton de cette page pour voir ce qu’il envoie."
   },
+  "app": {
+    "byYou": "à vous",
+    "start": "Démarrer",
+    "stop": "Arrêter",
+    "newYours": "Démarrez-la pour que tout le monde ici puisse enregistrer des entrées. Elles restent sur votre ordinateur et vous pouvez toutes les voir.",
+    "new": "En attente du démarrage par {{name}}.",
+    "runningYours": "Enregistré sur votre ordinateur, où vous pouvez voir toutes les entrées.",
+    "running": "Enregistré sur l’ordinateur de {{name}}. {{name}} peut voir toutes les entrées.",
+    "stopped": "Arrêtée : plus rien n’est enregistré.",
+    "offline": "L’ordinateur qui conserve ceci n’est pas connecté ; rien ne peut être enregistré pour le moment.",
+    "offlineSince": "L’ordinateur qui conserve ceci n’est pas connecté ; rien ne peut être enregistré pour le moment. État au {{when}}.",
+    "deleteAsk": "Supprimer toutes les entrées ?"
+  },
   "imageViewer": {
     "fit": "Ajuster à la fenêtre",
     "actualSize": "Taille réelle",

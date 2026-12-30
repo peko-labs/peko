@@ -86,6 +86,7 @@
   {"type": "computer_resume", "protocol_version": 1, "request_id": 1},
   {"type": "computer_stop", "protocol_version": 1, "request_id": 1},
   {"type": "computer_setup", "protocol_version": 1, "request_id": 1},
+  {"type": "channel_page_app", "protocol_version": 1, "request_id": 1, "channel": "chan_0123456789abcdef0123456789abcdef", "msg_id": "m1", "file": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", "action": {"do": "add", "list": "vote", "value": "thai"}},
   {"type": "channel_peko_browser", "protocol_version": 1, "request_id": 1, "channel": "dm_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", "verb": "control", "args": {"take": true}},
   {"type": "channel_create", "protocol_version": 1, "request_id": 1, "creator_name": "alice", "name": "team"},
   {"type": "channel_invite", "protocol_version": 1, "request_id": 1, "channel": "chan_abcdefgh", "inviter_name": "alice", "invitee_name": "bob"},

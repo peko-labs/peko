@@ -148,6 +148,7 @@ Up to 8 files per call, each up to 20 MB — or, when someone in the conversatio
             .iter()
             .map(|raw| resolve(raw, &workspace).display().to_string())
             .collect();
+        let app = declares_app(&paths).await?;
         if remote {
             attachments::validate(&paths, attachments::Limits::REMOTE)
                 .await
@@ -166,7 +167,8 @@ Up to 8 files per call, each up to 20 MB — or, when someone in the conversatio
         }
         // ADR-094: the bytes go to the channel's file store, where the
         // other runtimes pull them from.
-        let posted = if remote {
+        // An app's page (ADR-166) is served from there too, by its digest.
+        let posted = if remote || app {
             let files_dir = self.port.files_dir(&channel).await?;
             attachments::share_with_channel(&files_dir, &workspace, copies.clone())
                 .await
@@ -212,6 +214,32 @@ Up to 8 files per call, each up to 20 MB — or, when someone in the conversatio
             "note": super::channel_send::final_message_note(self.port.as_ref(), ctx).await,
         }))
     }
+}
+
+/// Whether one of `paths` is a page that saves data (ADR-166). One whose
+/// declaration this computer could not serve is refused, so the peko
+/// corrects it before anyone sees it.
+async fn declares_app(paths: &[String]) -> anyhow::Result<bool> {
+    let mut any = false;
+    for path in paths.iter().map(Path::new).filter(|p| is_page(p)) {
+        let shown = tokio::fs::metadata(path)
+            .await
+            .is_ok_and(|m| m.is_file() && m.len() <= crate::page_apps::MAX_PAGE_BYTES);
+        if !shown {
+            continue;
+        }
+        if let Ok(page) = tokio::fs::read_to_string(path).await {
+            let app = crate::page_apps::declaration(&page)
+                .map_err(|e| anyhow::anyhow!("Attach: {}: {e}", path.display()))?;
+            any |= app.is_some();
+        }
+    }
+    Ok(any)
+}
+
+fn is_page(path: &Path) -> bool {
+    path.extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("html") || e.eq_ignore_ascii_case("htm"))
 }
 
 fn is_workbook(path: &Path) -> bool {
@@ -419,6 +447,62 @@ mod tests {
             .await;
         assert!(out.success, "{}", out.display);
         assert!(h.workspace().join("attachments").exists());
+    }
+
+    /// A page that saves data (ADR-166) is kept by its digest whoever is
+    /// in the conversation, a peko reads what it holds, and one with a
+    /// declaration nobody could use is not sent.
+    #[tokio::test]
+    async fn a_page_that_saves_data_can_be_served() {
+        use crate::page_apps::{act, held, stored_app, Action, Person};
+        let h = ToolHarness::new().await;
+        let channel = h.channel(PRINCIPAL, "chat").await;
+        let page = |lists: &str| {
+            format!(r#"<script id="peko-app">{{"title": "Dinner", "lists": {lists}}}</script>"#)
+        };
+        h.write("bad.html", &page("{}"));
+        h.write("poll.html", &page(r#"{"vote": {"per_person": 1}}"#));
+        let caller = in_conversation(channel.as_str(), Trust::Owner);
+        h.call_as(&caller, "Attach", json!({"paths": ["bad.html"]}))
+            .await
+            .err("1 to 10 lists");
+        h.call_as(&caller, "Attach", json!({"paths": ["poll.html"]}))
+            .await
+            .ok();
+
+        let events = h
+            .channels
+            .peek(&channel, &Checkpoint::default())
+            .await
+            .unwrap();
+        let (post, msg_id, file) = events
+            .iter()
+            .find_map(|event| match event {
+                ChannelEvent::Posted {
+                    msg_id,
+                    attachments,
+                    ..
+                } => Some((event, msg_id.clone()?, attachments.first()?.sha256.clone()?)),
+                _ => None,
+            })
+            .expect("one post, its page by digest");
+        let files_dir = h.channels.files_dir(&channel).await.unwrap();
+        let app = stored_app(&files_dir, &file).unwrap();
+        let owner = Person {
+            address: "user:local:local".into(),
+            owner: true,
+        };
+        let vote = Action::Add {
+            list: "vote".into(),
+            value: json!("thai"),
+        };
+        for (request, action) in [("r1", Action::Start), ("r2", vote)] {
+            act(&files_dir, &msg_id, &file, &app, &owner, request, action).unwrap();
+        }
+        let apps = held(h.channels.as_ref(), &files_dir, post).await;
+        assert_eq!(apps[0]["state"], "running");
+        assert_eq!(apps[0]["lists"]["vote"][0]["value"], "thai");
+        assert!(apps[0]["lists"]["vote"][0]["by"].is_string());
     }
 
     /// ADR-094: a conversation with a Hub account gets the files too —

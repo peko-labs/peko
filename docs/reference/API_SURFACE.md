@@ -461,6 +461,12 @@ and `link_nonce`; `ChannelStore::take_peko_join_request` takes a predicate
 (the runtime's is `TunnelChannelPort::chain_answers_join_request`), and
 `peko_join_requests_for` lists a channel's.
 
+**Apps in a group (ADR-166).**
+Local IPC `channel_page_app { channel, msg_id, file, action }` (the desktop
+app only), answered by `page_app_result { body }`: a page that saves data,
+kept on the computer that posted it. Tunnel frames `tunnel_page_app_request`
+and `tunnel_page_app`, sealed, each a statement its computer signs.
+
 **Every shared group on its chain (ADR-150 §4.4).**
 `tunnel::roster_chain`: `Held::Unchained { owner, owner_key }` and
 `upgrade_chain_allowed` (rule 3 of `accept_roster_links`, the upgrade
