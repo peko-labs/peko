@@ -18,6 +18,7 @@ const channelPostMock = vi.fn();
 // A message sent to a peko whose chat is not open.
 const pekoSendMock = vi.fn();
 const navigateMock = vi.fn();
+vi.mock("../components/GroupFace", () => ({ default: () => null }));
 vi.mock("../hooks/usePrincipals", () => ({ usePrincipals: () => principalsState, nextRequestId: () => 7 }));
 vi.mock("../hooks/useRemotePrincipals", () => ({ useRemotePrincipals: () => remotesState }));
 vi.mock("../hooks/useChannels", () => ({

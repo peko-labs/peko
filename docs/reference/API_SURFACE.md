@@ -587,7 +587,9 @@ PekoHub account (`principal_get` for a peko hosted here,
 `name_set { name }` → `{ name }` sets what the person is called, carried out
 as `person_name_set` from the local user. A `conversations` row for a
 chat with a person carries `waiting` (as `channel_person_dms` does), and
-`blocked: true` when the person blocked them. A
+`blocked: true` when the person blocked them. A group's row carries
+`faces: [{ address, name?, avatar? }]`, at most four: whose faces make its
+icon, the others in it first and the person while a place is left. A
 message request that arrives or is answered sends a watching phone
 `{ kind: "requests" }`; a new one is notified under the collapse key
 `request:<channel>` with the asker's name and no channel, and cleared when

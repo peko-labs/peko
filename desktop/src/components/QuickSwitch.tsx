@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { Compass, CornerDownLeft, Hash, Plus, Search, Users, X } from "lucide-react";
+import { Compass, CornerDownLeft, Plus, Search, Users, X } from "lucide-react";
 import { useNavigate } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 import { useChatDirectory } from "./PrincipalSidebar";
@@ -11,6 +11,7 @@ import { openSettings } from "../lib/settingsModal";
 import { byRecency, unreadKey, useLastActivity } from "../lib/unread";
 import { pekoIdentity, pekoTitle } from "../lib/pekoIdentity";
 import { personLabel } from "../lib/people";
+import GroupFace from "./GroupFace";
 import PekoAvatar from "./peko/PekoAvatar";
 import { PersonFace } from "./PersonFace";
 import { IS_MAC } from "./TitleBar";
@@ -105,7 +106,7 @@ function Picker({ close, onCreate, onGroup }: Actions & { close: () => void }) {
               key: g.channelId,
               label: g.name,
               detail: t("layout.rail.groups"),
-              icon: <Hash />,
+              icon: <GroupFace channelId={g.channelId} name={g.name} size="sm" />,
               run: () => groups.open(g.channelId, g.runtimeId || "local", g.memberPrincipals),
             },
           ]

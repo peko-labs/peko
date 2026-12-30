@@ -17,7 +17,7 @@ import {
   personGroups,
   type GroupInvitation,
 } from "../lib/api";
-import { groupMonogram } from "../lib/format";
+import GroupFace from "./GroupFace";
 import { markSeen } from "../lib/unread";
 import { usePekoBeside } from "../hooks/usePekoBeside";
 import { pekoTitle } from "../lib/pekoIdentity";
@@ -144,12 +144,7 @@ export function GroupRow({
         onClick={onSelect}
         data-testid={`channel-row-${channelId}`}
       >
-        <span
-          aria-hidden
-          className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-brand-soft text-xs font-semibold text-brand-text"
-        >
-          {group.name ? groupMonogram(group.name) : <Users className="size-5" />}
-        </span>
+        <GroupFace channelId={channelId} name={name} />
         <ChatLabel
           name={name}
           at={at}

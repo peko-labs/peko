@@ -3,6 +3,7 @@ import { expect, it, vi, onTestFinished } from "vitest";
 import QuickSwitch from "../components/QuickSwitch";
 
 const openGroup = vi.fn();
+vi.mock("../components/GroupFace", () => ({ default: () => null }));
 vi.mock("@tanstack/react-router", () => ({ useNavigate: () => vi.fn() }));
 vi.mock("../components/PrincipalSidebar", () => ({
   useChatDirectory: () => ({ filtered: [], filteredRemote: [] }),
