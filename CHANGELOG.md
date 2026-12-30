@@ -18,6 +18,9 @@ All notable changes to Peko.
   nothing goes out in your name without that. It finds the people you chat with
   by name, also those it has never talked with itself. A peko that sits in on a
   chat can suggest an answer there the same way.
+- **"What did I miss?" covers everything you haven't read.** Your peko is told
+  how many messages in a chat are new to you and where they start, so it no
+  longer stops at the last page of a long group.
 - **Your phone can show what your pekos keep beside a chat**: their notes on
   messages, and which peko sits in, which it can also switch on or off. You can
   ask your peko about a chat or a message from there too. This needs a version of

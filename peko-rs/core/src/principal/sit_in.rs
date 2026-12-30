@@ -285,7 +285,8 @@ pub(crate) async fn turn_text(
          On this conversation the runtime lets this turn `ChannelRead` it (`{}`), `Annotate` \
          its messages (your owner sees the note under the message, no one else does), `Draft` a \
          message for your owner to send there as themself (a suggested message in that \
-         conversation, with a Send button; only they see it until they send it), and \
+         conversation, with a Send button; only they see it until they send it, and then its whole \
+         `text` is what the others read), and \
          `ChannelSend` with `to: \"owner\"` (a message to your owner in your conversation with \
          them, away from that one: nothing but your words says which conversation and who it is \
          about, and they would copy by hand what they want to say there; no `brief`). Everything else follows your owner's access rules for the author.\n",

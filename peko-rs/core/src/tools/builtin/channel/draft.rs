@@ -89,7 +89,7 @@ Up to {} characters and {} files of 20 MB, or 10 MB each and 25 MB in all when s
                 },
                 "text": {
                     "type": "string",
-                    "description": "The message, in your owner's voice. Needed unless there are files."
+                    "description": "The message, in your owner's voice. All of it goes to the recipients as written; nothing in it is only for your owner. Needed unless there are files."
                 },
                 "files": {
                     "type": "array",
@@ -415,6 +415,31 @@ mod tests {
         .await
         .err("");
         assert!(posts(&h, &dm).await.is_empty());
+    }
+
+    /// A page of a conversation says how much of it the owner has not read.
+    #[tokio::test]
+    async fn a_read_for_the_owner_says_how_much_is_new_to_them() {
+        let h = ToolHarness::new().await;
+        let (dm, jun) = h.person_dm("jun").await;
+        let first = h.post_as(&dm, &jun, "pay by Friday").await;
+        h.post_as(&dm, &jun, "ok?").await;
+        let page = json!({"channel": dm.as_str(), "limit": 1});
+        let read = h
+            .call_as(&Caller::default(), "ChannelRead", page.clone())
+            .await
+            .ok();
+        let lines = read["for_your_owner"].to_string();
+        assert!(
+            lines.contains(&format!("has not read: 2; the first is {first}")),
+            "{read}"
+        );
+        h.write("ACCESS.toml", "[visitors]\ntools = []\n");
+        let mut sitting = visitor_in(&dm);
+        sitting.session = "sess-harness-read-sit-in".into();
+        crate::principal::sit_in::register(PRINCIPAL, &sitting.session, dm.as_str());
+        let read = h.call_as(&sitting, "ChannelRead", page).await.ok();
+        assert!(read["for_your_owner"].is_null(), "{read}");
     }
 
     /// ADR-165 D4: dismissed is told as not sent; edited, with what the
