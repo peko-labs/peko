@@ -1740,13 +1740,20 @@ impl AppState {
         let number = |key: &str| args.get(key).and_then(Value::as_u64).unwrap_or(0);
         let (index, offset) = (number("index") as usize, number("offset"));
         let store = self.store();
-        let Some(ChannelEvent::Posted { attachments, .. }) = store
-            .post_by_id(&channel, msg_id)
-            .await
-            .map_err(|e| e.to_string())?
-        else {
-            return Err("[not_found] that post is not in the conversation".into());
-        };
+        let attachments = if crate::principal::drafts::is_draft_id(msg_id) {
+            // ADR-165: what the person looks at before they send it.
+            self.draft_files(&channel, msg_id).await
+        } else {
+            match store
+                .post_by_id(&channel, msg_id)
+                .await
+                .map_err(|e| e.to_string())?
+            {
+                Some(ChannelEvent::Posted { attachments, .. }) => Some(attachments),
+                _ => None,
+            }
+        }
+        .ok_or("[not_found] that post is not in the conversation")?;
         let attachment = attachments
             .get(index)
             .ok_or("[not_found] that post has no such file")?;
@@ -1779,6 +1786,35 @@ impl AppState {
             "done": offset + data.len() as u64 >= size,
             "data": base64::engine::general_purpose::STANDARD.encode(&data),
         }))
+    }
+
+    /// The files of the draft `id` one of the person's pekos wrote for
+    /// `channel`, while it waits for them.
+    async fn draft_files(
+        &self,
+        channel: &ChannelId,
+        id: &str,
+    ) -> Option<Vec<peko_protocol::channel::Attachment>> {
+        for (_, principal) in self.owned_pekos().await {
+            for record in crate::principal::policy_gate::pending_requests_for_owner(
+                &self.principal_manager,
+                &principal,
+                None,
+            )
+            .await
+            {
+                if record.id != id {
+                    continue;
+                }
+                let draft = crate::principal::drafts::draft_of(&record)?;
+                let to = self
+                    .channel_port
+                    .forwarded(&ChannelId::parse(&draft.channel)?)
+                    .await;
+                return (to == *channel).then_some(draft.files);
+            }
+        }
+        None
     }
 
     /// A peko hosted here keeps a copy of the files of its conversations
@@ -6956,7 +6992,7 @@ mod tests {
             .unwrap()
             .join("approvals");
         let port = Arc::clone(&rig.app.tunnel_channel_port);
-        let write = |text: &'static str| {
+        let write = |text: &'static str, files: Vec<String>| {
             let (port, dir, channel, id) = (
                 Arc::clone(&port),
                 dir.clone(),
@@ -6967,7 +7003,7 @@ mod tests {
                 let wanted = drafts::Wanted {
                     text,
                     reply_to: None,
-                    files: &[],
+                    files: &files,
                 };
                 let draft = drafts::prepare(port.as_ref(), &channel, wanted)
                     .await
@@ -6987,7 +7023,7 @@ mod tests {
             }
         };
 
-        let id = write("On my way").await;
+        let id = write("On my way", Vec::new()).await;
         let listed = rig.ask("approvals", json!({})).await.unwrap();
         let row = &listed["approvals"][0];
         assert_eq!(
@@ -7018,7 +7054,7 @@ mod tests {
         assert!(in_chat(&rig, &dm).await.is_empty());
 
         // Changed on the phone: closed, and nothing more is posted by it.
-        let id = write("At seven").await;
+        let id = write("At seven", Vec::new()).await;
         let changed = decide(&id, json!({ "approve": false, "sent_text": "At eight" }));
         let said = rig.ask("approval_decide", changed).await.unwrap();
         assert!(
@@ -7040,6 +7076,36 @@ mod tests {
         assert_eq!(posts.len(), 1, "{posts:?}");
         assert_eq!(posts[0].0, "On my way");
         assert!(posts[0].1.starts_with("user:"), "{posts:?}");
+
+        // Its files are looked at before they are sent, and only while it waits.
+        let folder = tempfile::tempdir().unwrap();
+        let photo = folder.path().join("hut.jpg");
+        std::fs::write(&photo, b"a picture").unwrap();
+        let id = write("The hut", vec![photo.display().to_string()]).await;
+        let look = |channel: &str| json!({ "channel": channel, "msg_id": id, "index": 0 });
+        let piece = rig.ask("file", look(&dm)).await.unwrap();
+        assert_eq!(
+            (piece["name"].as_str(), piece["data"].as_str()),
+            (Some("hut.jpg"), Some("YSBwaWN0dXJl")),
+            "{piece}"
+        );
+        let other = rig
+            .ask(
+                "open_dm",
+                json!({ "account": "4f0f3c55-0a53-4f0e-9f0e-1a2b3c4d5e6f", "name": "Mika" }),
+            )
+            .await
+            .unwrap();
+        let other = other["channel"].as_str().unwrap();
+        for (channel, id) in [(other, id.as_str()), (dm.as_str(), "apr_msg000000000000")] {
+            let args = json!({ "channel": channel, "msg_id": id, "index": 0 });
+            let refused = rig.ask("file", args).await.unwrap_err();
+            assert!(refused.starts_with("[not_found]"), "{refused}");
+        }
+        rig.ask("approval_decide", decide(&id, json!({ "approve": false })))
+            .await
+            .unwrap();
+        assert!(rig.ask("file", look(&dm)).await.is_err());
     }
 
     #[tokio::test]

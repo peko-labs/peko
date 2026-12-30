@@ -366,7 +366,8 @@ turns each post's `annotations`; `Channel` has `sit` and `conversations`.
 ADR-165: `Draft` (`tools::builtin::DraftTool`, `principal::drafts`) files a
 request of kind `draft`; `ApprovalInfo.draft` holds the message, and
 `channel_drafts { channel_id }` → `channel_drafts_result { drafts: [{ peko,
-request }] }` lists one conversation's, for local callers.
+request }] }` lists one conversation's, for local callers. A phone reads a
+waiting draft's files with the `file` verb, the draft's id as `msg_id`.
 IPC, local callers only and only for a conversation the person is a member
 of: `channel_annotations { channel_id }` →
 `channel_annotations_result { channel, rev, annotations }`;

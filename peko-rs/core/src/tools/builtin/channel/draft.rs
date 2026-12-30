@@ -340,6 +340,65 @@ mod tests {
         assert!(pending_records(&dir).is_empty());
     }
 
+    /// A person only the owner talks with is found by name, with where to
+    /// write, and a post that cannot go there says how it can: the peko
+    /// that was told neither said it could not reach them.
+    #[tokio::test]
+    async fn a_peko_finds_who_its_owner_talks_with_and_how_to_write_to_them() {
+        let h = ToolHarness::new().await;
+        let (dm, jun) = h.person_dm("jun").await;
+        h.store
+            .register_actor(
+                &jun,
+                Some("jun"),
+                None,
+                None,
+                Some("Jun"),
+                peko_channel::Registration::Registered,
+            )
+            .await
+            .unwrap();
+        let owner = Caller::default();
+        for reference in ["Jun", "user:hub:jun"] {
+            let found = h
+                .call_as(
+                    &owner,
+                    "Contacts",
+                    json!({"action": "resolve", "reference": reference}),
+                )
+                .await
+                .ok();
+            assert_eq!(found["actor"]["address"], "user:hub:jun", "{found}");
+            assert_eq!(
+                found["owner_conversations"][0]["channel"],
+                dm.as_str(),
+                "{found}"
+            );
+        }
+        let listed = h
+            .call_as(&owner, "Contacts", json!({"action": "list"}))
+            .await
+            .ok();
+        assert!(listed["note"].as_str().unwrap().contains("not in: 1."));
+
+        let post = json!({"to": dm.as_str(), "text": "hi", "brief": "none"});
+        h.call_as(&owner, "ChannelSend", post).await.err("`Draft`");
+        let direct = json!({"to": "user:hub:jun", "text": "hi", "brief": "none"});
+        h.call_as(&owner, "ChannelSend", direct)
+            .await
+            .err(dm.as_str());
+
+        // Someone else's turn learns neither.
+        h.call_as(
+            &visitor_in(&dm),
+            "Contacts",
+            json!({"action": "resolve", "reference": "Jun"}),
+        )
+        .await
+        .err("");
+        assert!(posts(&h, &dm).await.is_empty());
+    }
+
     /// ADR-165 D4: dismissed is told as not sent; edited, with what the
     /// owner sent in its place.
     #[tokio::test]

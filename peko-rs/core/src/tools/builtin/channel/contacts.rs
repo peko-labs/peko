@@ -1,5 +1,6 @@
 //! Explicit, scoped actor discovery and name resolution.
 use crate::extensions::framework::core::ExtensionServices;
+use crate::principal::owner_conversations::{self, OwnerConversation};
 use crate::tunnel::CrossRuntimeA2aCtx;
 use async_trait::async_trait;
 use peko_channel::{ActorInfo, ChannelPort};
@@ -8,6 +9,24 @@ use peko_tools_core::{ActingFor, Tool, ToolContext};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::sync::{Arc, Weak};
+
+/// What the owner's own conversations are to the peko that lists them.
+const OWNERS_NOTE: &str = "owner_conversations: your owner's, which you are not a member of. \
+                           `Draft` writes a message there for them to send.";
+
+fn owners_row(conversation: &OwnerConversation) -> Value {
+    let with: Vec<Value> = conversation
+        .with
+        .iter()
+        .map(|p| json!({ "address": p.address, "name": owner_conversations::shown_name(p) }))
+        .collect();
+    let mut row =
+        json!({ "channel": conversation.channel, "kind": conversation.kind, "with": with });
+    if let Some(name) = &conversation.name {
+        row["name"] = json!(name);
+    }
+    row
+}
 
 pub struct ContactsTool {
     port: Arc<dyn ChannelPort>,
@@ -125,6 +144,47 @@ impl ContactsTool {
         Ok((actors, channels))
     }
 
+    /// The owner's conversations with others that this peko is not in,
+    /// for a run acting for an owner who is this computer's person.
+    async fn owners_own(
+        &self,
+        id: &PrincipalId,
+        stamp: &ActingFor,
+    ) -> anyhow::Result<Vec<OwnerConversation>> {
+        if !stamp.is_owner()
+            || !owner_conversations::belongs_to_local_owner(self.port.as_ref(), &id.0)
+        {
+            return Ok(Vec::new());
+        }
+        let mut all = owner_conversations::conversations(self.port.as_ref(), id).await?;
+        all.retain(|c| !c.member && !c.with.is_empty());
+        Ok(all)
+    }
+
+    /// `resolved` with the owner's own conversations its actor is in: how
+    /// a peko that has none with a person still reaches them, through its
+    /// owner.
+    async fn with_owners_own(
+        &self,
+        id: &PrincipalId,
+        stamp: &ActingFor,
+        mut resolved: Value,
+    ) -> anyhow::Result<Value> {
+        let address = resolved["actor"]["address"].clone();
+        let shared: Vec<Value> = self
+            .owners_own(id, stamp)
+            .await?
+            .iter()
+            .filter(|c| c.with.iter().any(|p| address == json!(p.address)))
+            .map(owners_row)
+            .collect();
+        if !shared.is_empty() {
+            resolved["owner_conversations"] = json!(shared);
+            resolved["note"] = json!(OWNERS_NOTE);
+        }
+        Ok(resolved)
+    }
+
     /// Learn `actor` into the principal's contact book.
     async fn remember(
         &self,
@@ -174,6 +234,14 @@ impl ContactsTool {
                     reference == format!("{}:hub:{hub}", actor["kind"].as_str().unwrap_or(""))
                 })
         }) {
+            return Ok(json!({ "actor": actor }));
+        }
+        let owners = self.owners_own(id, stamp).await?;
+        if let Some(actor) = owners
+            .into_iter()
+            .flat_map(|c| c.with)
+            .find(|actor| actor.address == reference)
+        {
             return Ok(json!({ "actor": actor }));
         }
         anyhow::ensure!(
@@ -328,6 +396,18 @@ impl ContactsTool {
             .into_iter()
             .filter(named)
             .collect();
+        // People the owner talks with and this peko does not.
+        for actor in self
+            .owners_own(id, stamp)
+            .await?
+            .into_iter()
+            .flat_map(|c| c.with)
+        {
+            let value = json!(actor);
+            if named(&value) && !found.iter().any(|f| f["address"] == value["address"]) {
+                found.push(value);
+            }
+        }
         if found.is_empty() && stamp.is_owner() {
             if let Some(context) = self.context() {
                 for principal in context.principal_manager.list_all().await {
@@ -473,7 +553,9 @@ impl Tool for ContactsTool {
         "Who you know and where you talk. `list`: yourself, the members of your conversations and \
          pekos you learned, with their addresses, and your channels (`channel` id, kind, name of a \
          group, participants, your wake policy). A run not acting for your owner sees only its own \
-         conversation. `resolve`: one of them by address, name or handle, or a peko elsewhere by \
+         conversation. `resolve`: one of them by address, name or handle, or someone your owner \
+         talks with (`owner_conversations`: where; you may not be in it, and `Draft` writes a \
+         message there for your owner to send), or a peko elsewhere by \
          its owner's PekoHub handle or its Hub ID, which adds it to your contacts. When several \
          share a name the call fails and lists them. Use the `address` in ChannelSend `to`. \
          `reachable: false`: this computer cannot route to them."
@@ -501,14 +583,24 @@ impl Tool for ContactsTool {
         match params.get("action").and_then(Value::as_str) {
             Some("list") => {
                 let (actors, channels) = self.discover(&id, &stamp).await?;
-                Ok(json!({"actors":actors.into_values().collect::<Vec<_>>(),"channels":channels}))
+                let mut listed =
+                    json!({"actors":actors.into_values().collect::<Vec<_>>(),"channels":channels});
+                let owners = self.owners_own(&id, &stamp).await?.len();
+                if owners > 0 {
+                    listed["note"] = json!(format!(
+                        "Conversations your owner has with others that you are not in: {owners}. \
+                         `resolve` finds the people in them; `Channel` `conversations` lists them."
+                    ));
+                }
+                Ok(listed)
             }
             Some("resolve") => {
                 let reference = params
                     .get("reference")
                     .and_then(Value::as_str)
                     .ok_or_else(|| anyhow::anyhow!("Contacts resolve requires reference"))?;
-                self.resolve_reference(&id, &stamp, reference).await
+                let resolved = self.resolve_reference(&id, &stamp, reference).await?;
+                self.with_owners_own(&id, &stamp, resolved).await
             }
             _ => anyhow::bail!("Contacts action must be list or resolve"),
         }

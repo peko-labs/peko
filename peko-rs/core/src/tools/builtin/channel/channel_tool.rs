@@ -949,44 +949,32 @@ impl Tool for ChannelTool {
                     ),
                     "Channel: conversations: this computer's person is not your owner"
                 );
-                let me = ActorRef::from(&id);
-                let mine = self
-                    .port
-                    .actor_info(&crate::principal::owner_conversations::local_owner())
-                    .await
-                    .identity_key;
                 let mut out = Vec::new();
-                for (channel, kind) in self.port.person_channels().await? {
-                    let with: Vec<Value> = self
-                        .port
-                        .participants(&channel)
-                        .await
-                        .unwrap_or_default()
-                        .into_iter()
-                        .filter(|p| p.identity_key != mine)
+                for conversation in
+                    crate::principal::owner_conversations::conversations(self.port.as_ref(), &id)
+                        .await?
+                {
+                    let with: Vec<Value> = conversation
+                        .with
+                        .iter()
                         .map(|p| {
                             json!({
                                 "address": p.address,
-                                "name": crate::principal::owner_conversations::shown_name(&p),
+                                "name": crate::principal::owner_conversations::shown_name(p),
                             })
                         })
                         .collect();
-                    let member = self
-                        .port
-                        .list_members(&channel)
-                        .await
-                        .is_ok_and(|members| members.contains(&me));
-                    let view = crate::principal::sit_in::view(self.port.as_ref(), &channel).await;
+                    let view =
+                        crate::principal::sit_in::view(self.port.as_ref(), &conversation.channel)
+                            .await;
                     let mut row = json!({
-                        "channel": channel.as_str(),
-                        "kind": kind,
+                        "channel": conversation.channel.as_str(),
+                        "kind": conversation.kind,
                         "with": with,
-                        "you_are_member": member,
+                        "you_are_member": conversation.member,
                     });
-                    if kind == ConversationKind::Group {
-                        if let Ok(membership) = self.port.membership(&channel).await {
-                            row["name"] = json!(membership.name);
-                        }
+                    if let Some(name) = conversation.name {
+                        row["name"] = json!(name);
                     }
                     if let Some((local_id, name)) = view.peko {
                         row["sitting_in"] =
