@@ -1305,7 +1305,7 @@ mod tests {
                 .unwrap();
             let sent: Vec<Value> = hub.writes().into_iter().map(|(.., body)| body).collect();
             if allowed {
-                assert_eq!(sent, [edit.clone()]);
+                assert_eq!(sent, std::slice::from_ref(&edit));
                 assert!(said(&record).contains("is changed"), "{}", said(&record));
             } else {
                 assert!(sent.is_empty());
