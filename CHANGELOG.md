@@ -110,6 +110,9 @@ All notable changes to Peko.
 
 ### Fixed
 
+- **A peko can make a poll when you ask for it in a group.** It could not open
+  Peko's own manual there, because the check that guards your files in groups
+  refused that too, and it said that it can't make polls.
 - **Someone new has a name at once.** A person who wrote to your peko for the
   first time could appear as `user:hub:…`, to you and to the peko, for up to an
   hour. Peko now asks PekoHub for their name as soon as they write.

@@ -1653,6 +1653,15 @@ impl ToolDispatcher {
                 to.trim().eq_ignore_ascii_case("owner")
                     || crate::security::owners::owner_of(&principal_id.0).as_deref() == Some(to)
             });
+        // The runtime's own manual says how Peko works and nothing of the
+        // owner's (its pages for the owner's runs answer others with one
+        // line). A policy never mentions it, so the reviewer refused it,
+        // and a peko asked for a poll in a group could not learn how.
+        let manual = tool_name == "Skill"
+            && workspace
+                .as_deref()
+                .zip(params["name"].as_str())
+                .is_some_and(|(ws, name)| crate::extensions::skill::is_runtime_text(ws, name));
         // ADR-143 D4: a turn hook's call is the owner's own code, not a
         // model's choice under someone's words: the reviewer, which judges
         // those, does not look. The floor, deny cells, the hook's `tools`
@@ -1689,6 +1698,7 @@ impl ToolDispatcher {
             || (!listed_file_call
                 && !allowed_outright
                 && !note_to_owner
+                && !manual
                 && !sits_in
                 && !hook_call
                 && crate::security::judge::needs_review(&stamp, &tool_name, &params))
