@@ -68,6 +68,7 @@ const ANSWERS: &[(&str, &str)] = &[
         "tunnel_peko_approval_decided",
     ),
     ("tunnel_peko_browser_request", "tunnel_peko_browser"),
+    ("tunnel_page_app_request", "tunnel_page_app"),
     ("tunnel_avatar_get", "tunnel_avatar"),
     ("tunnel_tool_call", "tunnel_tool_result"),
     ("tunnel_lending_withdraw", "tunnel_lending_receipt"),
@@ -111,6 +112,11 @@ fn request_route(msg: &TunnelMessage) -> Option<(&str, &str)> {
             ..
         }
         | TunnelMessage::TunnelPekoBrowserRequest {
+            request_id,
+            recipient_runtime_id,
+            ..
+        }
+        | TunnelMessage::TunnelPageAppRequest {
             request_id,
             recipient_runtime_id,
             ..

@@ -5,7 +5,7 @@ import { useTranslation } from "react-i18next";
 
 import { useModalA11y } from "../../hooks/useModalA11y";
 import { useForwardDestinations, useForwardTo, type ForwardRow } from "../../hooks/useForward";
-import { groupMonogram } from "../../lib/format";
+import GroupFace from "../GroupFace";
 import {
   MAX_FILES_PER_MESSAGE,
   forwardParts,
@@ -389,5 +389,5 @@ function DestinationFace({ row }: { row: ForwardRow }) {
   const face = row.face;
   if (face.kind === "peko") return <PekoAvatar peko={face.identity} size="md" />;
   if (face.kind === "person") return <PersonFace address={face.address} name={row.label} size="md" />;
-  return <span className="tile h-8 w-8 text-xs">{groupMonogram(row.label)}</span>;
+  return <GroupFace channelId={face.channelId} name={row.label} />;
 }

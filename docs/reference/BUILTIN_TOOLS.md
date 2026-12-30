@@ -5,6 +5,12 @@ describes the compiled Tool implementations; the emitted descriptions and
 JSON Schemas in source are the executable contract. MCP and workspace tools
 have their own names and schemas and are outside this inventory.
 
+A delegated run (an `Agent` spawn that is not a conversation turn) has every
+tool in its catalog too, but starts with the less used ones in short form: the name
+and the first sentence of the description. Its first call to one runs nothing and
+says so; the full definition is there from the next request on. Which tools start
+in full is in [short_tools.rs](../../peko-rs/engine/src/short_tools.rs).
+
 Every registered tool appears in the native wire catalog (ADR-066), except the
 ones the ADR-078 trust floor refuses the run (`Plan`, `Bash`, `Secret`, `Changes`, `Browser`, `Computer`, `Machines`, `Hub` and `Page` below owner)
 and, for an untrusted run, the ones the owner's `ACCESS.toml` does not list
@@ -375,7 +381,7 @@ mention token; a person signed in to PekoHub also has a `handle` (ADR-124), uniq
 where names repeat. `resolve` accepts a scoped local or Hub reference (`peko:` and
 `principal:` name the same actor), a name (`ada` / `@ada`) or a person's handle
 (`@maya`) of an actor the run sees — one match is the answer, several are an error listing the candidates, an
-owner run also finds the principals hosted here and the people in its owner's own conversations, with those conversations in `owner_conversations` (ADR-165) — or a peko by its owner's PekoHub
+owner run also finds the principals hosted here and the people in its owner's own conversations, with those conversations in `owner_conversations`, and a group of the owner's by its name (ADR-165) — or a peko by its owner's PekoHub
 handle (`@frank/ada`): a peko the run sees whose directory `ownerHandle` matches,
 else (owner runs) PekoHub by handle, which answers for public pekos, the caller's
 owner's own, and pekos of people in a registered group with the caller's owner
@@ -389,6 +395,10 @@ immutable actor (a local actor of another runtime, or a Hub contact not yet
 re-resolved here) is listed with `reachable: false` and cannot be addressed until
 resolved again. Another caller must perform its own lookup, even if the runtime
 already knows the actor.
+For a peko, `resolve` also says whose it is in `owner`: `your owner`, the owner's
+PekoHub handle (`@frank`), or `someone else` when no handle is known; it is left out
+or null when the directory does not name the owner. A `ChannelSend` to a peko says
+the same in its `note`.
 User and visitor resolution is limited to current participants of the caller's channels.
 Malformed directory identities are rejected before storage writes. Unknown arguments,
 missing references, and references supplied to `list` are rejected.
@@ -493,7 +503,8 @@ as mentioning it (ADR-126 D7).
 Accepts real conversation IDs including `dm_<hash>`. Each result includes current
 `participants` (`address`, `name`, and `display_name` / `handle` when they have one), the channel's
 `kind`, and the caller's `wake` policy (ADR-082). An event does not repeat the channel, and
-leaves out the fields only the runtime uses (`from`, `proof`). New and legacy histories remain readable; raw legacy local
+leaves out the fields only the runtime uses (`from`, `proof`). A post with a page that saves data
+(ADR-166) has `apps` on the computer that keeps it: each app's `title`, `state` and entries (`by`, `value`). New and legacy histories remain readable; raw legacy local
 authors are normalized when their principal identity is known. Watches and unread
 summaries use the same human/group mention rules as turn admission.
 
@@ -513,7 +524,7 @@ Read or search channel events with backward/forward pagination, or wait for the 
 | `watch` | boolean | no | false |
 | `reply_to` | string | no | — |
 
-Accepts dm_<hash>, chan_<id> or group:<slug>; caller membership is required, except as below. limit defaults to 50, capped at 1000 for reads and 200 for searches. Nonempty query or author activates search mode. `since`, `before` and `reply_to` take a post's line `id` or its `msg_id`; one that names no message there is refused. Reactions are not events here and do not count toward limit; each post carries the ones on it. since overrides before for reads, and is where a search stops. Returns events oldest-to-newest with has_more and next_cursor, `hidden` when posts by stopped visitors were left out, and `note` when the peko's own turn or a helper of it is at work on that conversation, read from another one.
+Accepts dm_<hash>, chan_<id> or group:<slug>; caller membership is required, except as below. limit defaults to 50, capped at 1000 for reads and 200 for searches. Nonempty query or author activates search mode. `since`, `before` and `reply_to` take a post's line `id` or its `msg_id`; one that names no message there is refused. Reactions are not events here and do not count toward limit; each post carries the ones on it. since overrides before for reads, and is where a search stops. Returns events oldest-to-newest with has_more and next_cursor, `hidden` when posts by stopped visitors were left out, and `note` when the peko's own turn or a helper of it is at work on that conversation, read from another one. On an owner run, a conversation the owner is a member of also carries `for_your_owner`: how many messages it holds, how many others wrote since the owner last did, and how many the owner has not read, with the first of those.
 
 Reaction posts (ADR-126) are not returned as events; each post carries
 `reactions`, every emoji on it with who put it there (`[{emoji, by}]`), omitted
@@ -577,6 +588,8 @@ Send files to the person the run is talking to (ADR-088 D7) — the counterpart 
 | `text` | string | no | — |
 
 Each path (absolute, `~/…`, or relative to the workspace) passes the same floor as `Read` (ADR-113: an untrusted run reaches only its conversation's own folder and the paths `ACCESS.toml` shares; a path whose row says `ask` puts the call to the owner), then the file is copied to `<workspace>/attachments/<YYYY-MM-DD>/<8 hex>-<name>` under the inbound limits (at most 8 files, 20 MB each, regular files only; nothing is copied unless every file passes). In a conversation with anyone on the Hub or another runtime (ADR-094) the limits are 10 MB a file and 25 MB a call, and each file also goes to the channel's file store under its SHA-256, which the post carries; the other runtimes pull the bytes through PekoHub. The copies are posted on the run's conversation channel — the stamp's compartment — as one message from the principal with `text` as its caption, so `principal_log` and the desktop show them beside the reply. Returns `{success, channel, id, attachments: [{name, path, mime, size}]}` with absolute paths.
+
+An `.html` page may declare lists it saves data in (`<script type="application/json" id="peko-app">`, ADR-166 D1). A declaration the engine cannot serve is refused with what to correct, and nothing is sent; one it can puts the page in the conversation's file store, whoever is in it.
 
 A non-owner run's call goes to the policy reviewer too. Refused outside a conversation (cron, internal work). Calls run alone (not parallel).
 

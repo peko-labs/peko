@@ -2,14 +2,14 @@ import { useTranslation } from "react-i18next";
 import { Hash, User, Users } from "lucide-react";
 import { useChannel, useChannelInfo } from "../hooks/useChannels";
 import { useChannelDirectory } from "../hooks/useChannelDirectory";
-import { groupMonogram } from "../lib/format";
+import GroupFace from "./GroupFace";
 import RuntimeBadge from "./RuntimeBadge";
 import { useAnsweringIn } from "../hooks/useAnswering";
 import type { SitInMark } from "../lib/api";
 import SitInLine from "./chat/SitInLine";
 
 /**
- * A group's header: its monogram and name, and under the name who is
+ * A group's header: its icon and name, and under the name who is
  * answering right now. Clicking them opens the group's profile card. At
  * its end are the member list's button and the conversation's search.
  * Nothing about the group is changed here: renaming, sharing, inviting
@@ -82,8 +82,14 @@ export default function ChannelHeader({
           data-testid="channel-header-identity"
           className="absolute inset-0 rounded-lg transition-colors enabled:hover:bg-surface-sunken"
         />
-        <span className="tile pointer-events-none relative h-11 w-11 rounded-xl text-[13px] font-semibold">
-          {title ? <User className="h-4 w-4" /> : groupMonogram(name)}
+        <span className="pointer-events-none relative flex shrink-0">
+          {title ? (
+            <span className="tile h-11 w-11 rounded-xl">
+              <User className="h-4 w-4" />
+            </span>
+          ) : (
+            <GroupFace channelId={channelId} name={name} size="xl" />
+          )}
         </span>
         <div className="pointer-events-none relative min-w-0">
           <div className="flex min-w-0 items-center gap-2">

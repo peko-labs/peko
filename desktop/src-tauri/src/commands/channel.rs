@@ -87,6 +87,9 @@ pub struct PostAttachment {
     pub path: String,
     pub mime: String,
     pub size: u64,
+    /// The digest that names the file in its conversation, when it has one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sha256: Option<String>,
 }
 
 /// The files on a post's wire value; none when it carries none.
@@ -114,6 +117,10 @@ fn parse_attachments(value: &serde_json::Value) -> Vec<PostAttachment> {
                             .get("size")
                             .and_then(|s| s.as_u64())
                             .unwrap_or_default(),
+                        sha256: file
+                            .get("sha256")
+                            .and_then(|s| s.as_str())
+                            .map(str::to_string),
                     })
                 })
                 .collect()
@@ -612,6 +619,26 @@ pub async fn channel_board(
         .await
         .map_err(|e| format!("channel_board failed: {e}"))?;
     project_channel_board_envelope(&value)
+}
+
+/// Ask one thing of an app in a conversation: the page with digest `file`
+/// in post `msg_id` (runtime ADR-166, `channel_page_app`).
+#[tauri::command]
+pub async fn channel_page_app(
+    channel_id: String,
+    msg_id: String,
+    file: String,
+    action: serde_json::Value,
+) -> Result<serde_json::Value, String> {
+    let client = crate::ipc::engine().await?;
+    let value = client
+        .channel_page_app(&channel_id, &msg_id, &file, &action)
+        .await
+        .map_err(|e| format!("channel_page_app failed: {e}"))?;
+    if crate::ipc::is_error_response(&value) {
+        return Err(runtime_error_message(&value));
+    }
+    Ok(value.get("body").cloned().unwrap_or_default())
 }
 
 /// Project a `channel_board_result` envelope; a runtime `error` becomes `Err`.
@@ -2581,12 +2608,14 @@ mod protocol_contract_tests {
                     path: "/peko/runtime/channels/chan_a/files/ab/chart.png".into(),
                     mime: "image/png".into(),
                     size: 2048,
+                    sha256: Some("ab".repeat(32)),
                 },
                 PostAttachment {
                     name: "far.pdf".into(),
                     path: String::new(),
                     mime: "application/pdf".into(),
                     size: 10,
+                    sha256: Some("cd".repeat(32)),
                 },
             ]
         );

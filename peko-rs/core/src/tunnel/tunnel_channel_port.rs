@@ -111,6 +111,9 @@ mod remote_approvals;
 
 #[path = "remote_browser.rs"]
 mod remote_browser;
+
+#[path = "page_app.rs"]
+pub(crate) mod page_app;
 pub use attachment_transfer::CHUNK_BYTES as ATTACHMENT_CHUNK_BYTES;
 pub use dm_history::{HistoryPage, HISTORY_PAGE_LIMIT};
 pub use group_hub::{INVITE_LINK_DAYS, INVITE_LINK_MAX_DAYS};
@@ -192,6 +195,8 @@ pub struct TunnelChannelPort {
     approvals_pending: Arc<std::sync::Mutex<HashMap<String, remote_approvals::PendingApproval>>>,
     /// Browser requests waiting for the peko's host (ADR-119 D6).
     browser_pending: Arc<std::sync::Mutex<HashMap<String, remote_browser::PendingBrowser>>>,
+    /// Requests to an app on another computer (ADR-166).
+    page_app_pending: Arc<std::sync::Mutex<HashMap<String, page_app::PendingApp>>>,
     /// ADR-111 D5: each account's device list, which says whether a
     /// computer a conversation routes for a person is theirs.
     device_lists: Arc<std::sync::OnceLock<Arc<crate::security::device_list::DeviceLists>>>,
@@ -250,6 +255,7 @@ impl TunnelChannelPort {
             usage_pending: Arc::default(),
             approvals_pending: Arc::default(),
             browser_pending: Arc::default(),
+            page_app_pending: Arc::default(),
             device_lists: Arc::default(),
             lists_asked: Arc::default(),
             history_wait_ms: Arc::new(std::sync::atomic::AtomicU64::new(

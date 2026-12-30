@@ -2051,6 +2051,7 @@ impl CronEngine {
         // What the fire's failures ask for: the model's settings first,
         // since nothing else can go well before they are fixed.
         let mut failed: Option<TurnFailure> = None;
+        let busy = crate::session::ownership::is_run_active_message;
         for conversation in conversations.iter().take(MAX_CONVERSATIONS_PER_FIRE) {
             let channel = &conversation.channel;
             let outcome = self
@@ -2061,6 +2062,8 @@ impl CronEngine {
                     succeeded += 1;
                     lines.push(format!("#{channel}: answered in its conversation"));
                 }
+                // What waits there waits for the next fire.
+                Err(e) if busy(&e) => lines.push(format!("#{channel}: {e}")),
                 Err(e) => {
                     failed = failed.max(Some(TurnFailure::of(&e)));
                     warn!(job = %job.id, "keepalive turn in #{channel} failed: {e}");
@@ -2145,18 +2148,25 @@ impl CronEngine {
                     lines.push(response.content);
                 }
                 Err(e) => {
-                    failed = failed.max(Some(TurnFailure::of(&e.to_string())));
+                    let e = e.to_string();
+                    if !busy(&e) {
+                        failed = failed.max(Some(TurnFailure::of(&e)));
+                    }
                     lines.push(format!("Scheduled turn failed: {e}"));
                 }
             }
         }
         let failure = failed.filter(|_| succeeded == 0);
+        let status = match failure {
+            Some(failure) => failure.status(),
+            // Only busy conversations: no failure, or one long turn would
+            // switch the keepalive off.
+            None if succeeded == 0 => peko_cron::SKIPPED_STATUS,
+            None => "success",
+        };
         SendRun {
             model: failure.and_then(TurnFailure::model),
-            ..SendRun::ended(
-                failure.map_or("success", TurnFailure::status),
-                lines.join("\n"),
-            )
+            ..SendRun::ended(status, lines.join("\n"))
         }
     }
 
@@ -7362,6 +7372,22 @@ pub(crate) mod tests {
                 .join(format!("{session}.jsonl"));
             std::fs::read_to_string(file).unwrap()
         };
+        // Her conversation is busy for longer than a job may fail in a row.
+        let turn = manager
+            .shared_inbox_registry()
+            .try_acquire_run(&session)
+            .await
+            .unwrap();
+        for _ in 0..=peko_cron::DEFAULT_MAX_RETRIES {
+            fire().await;
+        }
+        let job = scheduler.get_job(KEEPALIVE_JOB_ID).unwrap().unwrap();
+        assert!(job.enabled, "{job:?}");
+        assert_eq!(job.consecutive_failures, 0);
+        assert_eq!(job.last_status.as_deref(), Some(peko_cron::SKIPPED_STATUS));
+        assert_eq!((posts().await, waiting().await.len()), (0, 1));
+        drop(turn);
+
         fire().await;
         assert_eq!(posts().await, 1, "she hears back");
         let turn = transcript();

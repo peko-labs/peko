@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Friday dinner</title>
+<script type="application/json" id="peko-app">
+{"title": "Friday dinner", "lists": {"vote": {"per_person": 1}}}
+</script>
+<style>
+  :root { color-scheme: light dark; }
+  body { margin: 0; padding: 14px; font: 14px/1.4 system-ui, sans-serif; background: Canvas; color: CanvasText; }
+  button { display: grid; grid-template-columns: 1fr auto; gap: 4px 10px; width: 100%; margin: 0 0 8px; padding: 8px 12px; font: inherit; text-align: left; color: inherit; border: 1px solid color-mix(in srgb, CanvasText 25%, transparent); border-radius: 10px; background: transparent; cursor: pointer; }
+  button[aria-pressed="true"] { border-color: currentColor; font-weight: 600; }
+  button:disabled { cursor: default; opacity: 0.6; }
+  meter { grid-column: 1 / -1; width: 100%; }
+  small { grid-column: 1 / -1; opacity: 0.75; font-weight: 400; }
+  /* Saving works only in Peko Chat, in a group. */
+  html[data-peko-app] #elsewhere { display: none; }
+</style>
+</head>
+<body>
+<div id="choices"></div>
+<p id="note" role="status"></p>
+<p id="elsewhere">Open this in a group in Peko Chat to vote.</p>
+<script>
+  const choices = ["Thai", "Pizza", "Sushi"];
+  const box = document.getElementById("choices");
+  const note = document.getElementById("note");
+  function draw(app) {
+    const votes = (app && app.lists && app.lists.vote) || [];
+    box.replaceChildren(...choices.map((choice) => {
+      const mine = votes.some((v) => v.mine && v.value === choice);
+      const by = votes.filter((v) => v.value === choice).map((v) => v.by);
+      const button = document.createElement("button");
+      button.setAttribute("aria-pressed", mine);
+      button.disabled = !app || app.offline || app.state !== "running";
+      const name = document.createElement("span");
+      name.textContent = choice;
+      const count = document.createElement("span");
+      count.textContent = by.length;
+      const bar = document.createElement("meter");
+      bar.max = Math.max(1, votes.length);
+      bar.value = by.length;
+      const who = document.createElement("small");
+      who.textContent = by.join(", ");
+      button.append(name, count, bar, who);
+      button.onclick = () => peko.app.add("vote", choice).then(
+        () => { note.textContent = "Saved."; },
+        (why) => { note.textContent = why; });
+      return button;
+    }));
+  }
+  draw(null);
+  if (window.peko) peko.app.on(draw);
+</script>
+</body>
+</html>

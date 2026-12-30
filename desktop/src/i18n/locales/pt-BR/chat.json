@@ -36,6 +36,19 @@
     "pageSends": "O clique envia:",
     "pageSendsHint": "Aponte para um botão desta página para ver o que ele envia."
   },
+  "app": {
+    "byYou": "seu",
+    "start": "Iniciar",
+    "stop": "Parar",
+    "newYours": "Inicie para que todos aqui possam salvar itens. Eles ficam no seu computador e você pode ver todos.",
+    "new": "Aguardando {{name}} iniciar.",
+    "runningYours": "Salvo no seu computador, onde você pode ver todos os itens.",
+    "running": "Salvo no computador de {{name}}. {{name}} pode ver todos os itens.",
+    "stopped": "Parado: nada mais é salvo.",
+    "offline": "O computador que guarda isto não está conectado, então nada pode ser salvo agora.",
+    "offlineSince": "O computador que guarda isto não está conectado, então nada pode ser salvo agora. Dados de {{when}}.",
+    "deleteAsk": "Excluir todos os itens?"
+  },
   "imageViewer": {
     "fit": "Ajustar à janela",
     "actualSize": "Tamanho real",

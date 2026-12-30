@@ -2324,6 +2324,26 @@ impl TunnelDispatcher {
                     .on_activity(&source_runtime_id, &statement)
                     .await;
             }
+            TunnelMessage::TunnelPageAppRequest {
+                source_runtime_id,
+                statement,
+                ..
+            } => {
+                self.host
+                    .tunnel_channel_port()
+                    .on_page_app_request(&handle, &source_runtime_id, &statement)
+                    .await;
+            }
+            TunnelMessage::TunnelPageApp {
+                source_runtime_id,
+                statement,
+                ..
+            } => {
+                self.host
+                    .tunnel_channel_port()
+                    .on_page_app(&source_runtime_id, &statement)
+                    .await;
+            }
             TunnelMessage::TunnelGroupHeads {
                 source_runtime_id,
                 statement,
@@ -2649,16 +2669,19 @@ impl TunnelDispatcher {
         request_id: String,
         handle: TunnelHandle,
     ) -> anyhow::Result<()> {
-        let Some((result, seq)) = stream_turn(
+        let turn = stream_turn(
             principal_manager,
             principal.id.clone(),
-            caller,
+            caller.clone(),
             message,
             &handle,
             &request_id,
         )
-        .await
-        else {
+        .await;
+        // After the turn: the first one opens their conversation, and with
+        // it their entry among the people known here.
+        self.host.person_wrote(&caller);
+        let Some((result, seq)) = turn else {
             return Ok(());
         };
         let streamed_any = seq > 0;
@@ -4081,6 +4104,9 @@ impl TunnelDispatcher {
                  (request_id={request_id}, channel_id={channel_id}, creator={creator}): {e}"
             );
             return Ok(());
+        }
+        if let Ok(person @ ActorRef::User(_)) = creator.parse::<ActorRef>() {
+            self.host.person_wrote(&person);
         }
         adopt_start(&port, &channel_typed, payload.created_at.as_deref()).await;
         port.mark_applied(&request_id).await;
@@ -8380,6 +8406,8 @@ mod tests {
                 | TunnelMessage::TunnelPekoApprovalDecided { .. }
                 | TunnelMessage::TunnelPekoBrowserRequest { .. }
                 | TunnelMessage::TunnelPekoBrowser { .. }
+                | TunnelMessage::TunnelPageAppRequest { .. }
+                | TunnelMessage::TunnelPageApp { .. }
                 | TunnelMessage::TunnelGroupHeads { .. }
                 | TunnelMessage::TunnelGroupPosts { .. }
                 | TunnelMessage::TunnelGroupRoster { .. }) => {
@@ -13965,6 +13993,8 @@ mod tests {
     // ADR-150 D3–D5: proofs, order and catching up, in
     // `dispatcher/tests/group_sync.rs`.
     mod group_sync;
+    // ADR-166: apps in a group, in `dispatcher/tests/page_app.rs`.
+    mod page_app;
     // ADR-150 D2, D6: the roster chain and admission, in
     // `dispatcher/tests/group_roster.rs`.
     mod group_roster;

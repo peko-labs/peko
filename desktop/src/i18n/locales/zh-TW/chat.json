@@ -36,6 +36,19 @@
     "pageSends": "點擊將傳送：",
     "pageSendsHint": "將指標移到此頁面的按鈕上，可查看它會傳送什麼。"
   },
+  "app": {
+    "byYou": "你的",
+    "start": "開始",
+    "stop": "停止",
+    "newYours": "開始後，這裡的所有人都可以儲存內容。內容存放在你的電腦上，你能看到全部。",
+    "new": "正在等待 {{name}} 開始。",
+    "runningYours": "儲存在你的電腦上，你能看到每一筆內容。",
+    "running": "儲存在 {{name}} 的電腦上，{{name}} 能看到每一筆內容。",
+    "stopped": "已停止：不再儲存新內容。",
+    "offline": "儲存這些內容的電腦未連線，現在無法儲存。",
+    "offlineSince": "儲存這些內容的電腦未連線，現在無法儲存。顯示的是 {{when}} 的內容。",
+    "deleteAsk": "刪除所有內容？"
+  },
   "imageViewer": {
     "fit": "符合視窗",
     "actualSize": "實際大小",
