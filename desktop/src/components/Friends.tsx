@@ -10,6 +10,7 @@ import {
   type Friend,
   type FriendsList,
 } from "../lib/api";
+import ConfirmModal from "./modals/ConfirmModal";
 import { ChatSectionLabel } from "./PeopleSection";
 
 const KEY = ["friends"];
@@ -28,10 +29,63 @@ export function useSetFriend() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (v: { account: string; friend: boolean }) => setFriend(v.account, v.friend),
-    onSuccess: (now) => qc.setQueryData(KEY, now),
+    onSuccess: (now) => {
+      qc.setQueryData(KEY, now);
+      // It may have closed your chat with them, or opened it again.
+      void qc.invalidateQueries({ queryKey: ["person-dms"] });
+    },
     // It is kept and sent later, so the list may differ from what is shown.
     onError: () => void qc.invalidateQueries({ queryKey: KEY }),
   });
+}
+
+/** Before a friend is removed: it closes your chat, and it takes both of you to undo. */
+export function ConfirmRemoveFriend({
+  friend,
+  onCancel,
+  onConfirm,
+}: {
+  friend: { account: string; name: string } | null;
+  onCancel: () => void;
+  onConfirm: (account: string) => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <ConfirmModal
+      open={!!friend}
+      variant="danger"
+      title={t("people.friends.removeTitle", { name: friend?.name ?? "" })}
+      message={t("people.friends.removeBody")}
+      confirmText={t("people.friends.remove")}
+      onCancel={onCancel}
+      onConfirm={() => friend && onConfirm(friend.account)}
+    />
+  );
+}
+
+/** In place of the composer once your friendship ended: why, and asking again. */
+export function ClosedChat({ account, name }: { account: string; name: string }) {
+  const { t } = useTranslation();
+  const { data } = useFriends();
+  const change = useSetFriend();
+  const asked = data?.waiting.some((friend) => friend.account === account);
+  return (
+    <div
+      className="m-4 mt-2 rounded-xl border border-line bg-surface-raised px-4 py-3 text-center text-xs text-fg-muted"
+      data-testid="chat-closed"
+    >
+      <p>{t("people.friends.closed", { name })}</p>
+      <button
+        type="button"
+        disabled={asked || change.isPending}
+        onClick={() => change.mutate({ account, friend: true })}
+        className="btn-secondary btn-sm mt-2"
+      >
+        {t(asked ? "people.invited" : "people.friends.askAgain")}
+      </button>
+      {change.error && <div className="mt-2 text-danger">{said(change.error)}</div>}
+    </div>
+  );
 }
 
 /**
@@ -105,6 +159,7 @@ export default function FriendsSetting({ className }: { className?: string }) {
   const qc = useQueryClient();
   const { data, isLoading, error } = useFriends();
   const change = useSetFriend();
+  const [removing, setRemoving] = useState<{ account: string; name: string } | null>(null);
   const open = useMutation({
     mutationFn: setOpenToMessages,
     onSuccess: (now) => qc.setQueryData(KEY, now),
@@ -121,7 +176,11 @@ export default function FriendsSetting({ className }: { className?: string }) {
         type="button"
         disabled={change.isPending}
         aria-label={`${t("common.remove")}: ${nameOf(friend)}`}
-        onClick={() => change.mutate({ account: friend.account, friend: false })}
+        onClick={() =>
+          waits
+            ? change.mutate({ account: friend.account, friend: false })
+            : setRemoving({ account: friend.account, name: nameOf(friend) })
+        }
         className="btn-secondary btn-xs shrink-0"
       >
         {t("common.remove")}
@@ -160,6 +219,14 @@ export default function FriendsSetting({ className }: { className?: string }) {
       ) : isLoading ? (
         <Loader2 className="mt-3 h-3.5 w-3.5 animate-spin text-fg-subtle" />
       ) : null}
+      <ConfirmRemoveFriend
+        friend={removing}
+        onCancel={() => setRemoving(null)}
+        onConfirm={(account) => {
+          change.mutate({ account, friend: false });
+          setRemoving(null);
+        }}
+      />
       {(error ?? change.error ?? open.error) != null && (
         <div className="mt-2 text-xs text-danger">{said(error ?? change.error ?? open.error)}</div>
       )}

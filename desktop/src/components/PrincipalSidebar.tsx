@@ -61,7 +61,7 @@ import {
   usePeople,
   usePersonDmNavigate,
 } from "./PeopleSection";
-import { AskAboutContacts, useFriends, useSetFriend } from "./Friends";
+import { AskAboutContacts, ConfirmRemoveFriend, useFriends, useSetFriend } from "./Friends";
 import { PersonProfileModal } from "./PersonFace";
 import { personLabel } from "../lib/people";
 import { MESSAGE_PERSON_EVENT } from "../lib/pekohubSignIn";
@@ -471,6 +471,7 @@ export default function PrincipalSidebar({
   const { data: friendsList } = useFriends(!!personMenu);
   const changeFriend = useSetFriend();
   const [blocking, setBlocking] = useState<{ account: string; name: string } | null>(null);
+  const [unfriending, setUnfriending] = useState<{ account: string; name: string } | null>(null);
   // The whole URL's search: the sidebar renders at the `/chat` level,
   // where the child route's `runtimeId` isn't in its own match.
   const routeSearch = useRouterState({ select: (s) => s.location.search }) as Record<
@@ -873,7 +874,10 @@ export default function PrincipalSidebar({
             friend: friendsList
               ? {
                   is: [...friendsList.friends, ...friendsList.waiting].some((f) => f.account === personMenu.account),
-                  onSet: (friend) => changeFriend.mutate({ account: personMenu.account, friend }),
+                  onSet: (friend) =>
+                    friendsList.friends.some((f) => f.account === personMenu.account)
+                      ? setUnfriending({ account: personMenu.account, name: personMenu.name })
+                      : changeFriend.mutate({ account: personMenu.account, friend }),
                 }
               : undefined,
             // Open the chat, then ask its page for your peko's column.
@@ -900,6 +904,14 @@ export default function PrincipalSidebar({
         onConfirm={() => {
           if (blocking) setBlocked.mutate({ account: blocking.account, blocked: true });
           setBlocking(null);
+        }}
+      />
+      <ConfirmRemoveFriend
+        friend={unfriending}
+        onCancel={() => setUnfriending(null)}
+        onConfirm={(account) => {
+          changeFriend.mutate({ account, friend: false });
+          setUnfriending(null);
         }}
       />
 

@@ -115,6 +115,7 @@ mod remote_approvals;
 mod remote_browser;
 pub use attachment_transfer::CHUNK_BYTES as ATTACHMENT_CHUNK_BYTES;
 pub use dm_history::{HistoryPage, HISTORY_PAGE_LIMIT};
+pub(crate) use friends::CLOSED as CHAT_CLOSED;
 pub use friends::{FriendRow, FriendsList};
 pub use group_hub::{INVITE_LINK_DAYS, INVITE_LINK_MAX_DAYS};
 pub use person_dm::{person_dm_channel_id, DmRequestAnswer, PersonDm};
@@ -2213,7 +2214,14 @@ impl ChannelPort for TunnelChannelPort {
         Ok(())
     }
 
+    async fn is_closed_chat(&self, channel: &ChannelId) -> bool {
+        self.is_closed_dm(channel).await
+    }
+
     async fn post(&self, channel: &ChannelId, sender: &ActorRef, msg: PostMsg) -> Result<TaskId> {
+        if self.is_closed_dm(channel).await {
+            return Err(peko_channel::ChannelError::Adapter(CHAT_CLOSED.into()));
+        }
         // 1. Local write — same path the bare `ChannelStore` would
         // take. We use `post_with_event` so we get the
         // `ChannelEvent` back for outbound fan-out (no
@@ -2247,6 +2255,9 @@ impl ChannelPort for TunnelChannelPort {
         author: &str,
         msg: PostMsg,
     ) -> Result<TaskId> {
+        if self.is_closed_dm(channel).await {
+            return Err(peko_channel::ChannelError::Adapter(CHAT_CLOSED.into()));
+        }
         // 1. Local attributed write — same path as `post`, but with
         // the caller-supplied author string on the event.
         let (line, ev) = self

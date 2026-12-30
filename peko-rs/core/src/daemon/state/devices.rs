@@ -667,11 +667,11 @@ impl AppState {
         // ADR-095 D6: the person's DMs with other people, and whether the
         // other person has accepted yet, as the desktop is told; and whom
         // they blocked, since nothing from them arrives there any more.
-        let mut person_dms: HashMap<String, bool> = HashMap::new();
+        let mut person_dms: HashMap<String, (bool, bool)> = HashMap::new();
         let mut blocked = Vec::new();
         if let Some(account) = account.as_deref() {
             for dm in self.tunnel_channel_port.person_dm_summaries(account).await {
-                person_dms.insert(dm.channel.as_str().to_string(), dm.waiting);
+                person_dms.insert(dm.channel.as_str().to_string(), (dm.waiting, dm.closed));
             }
             blocked = store.blocked_people(account).await.unwrap_or_default();
         }
@@ -730,8 +730,12 @@ impl AppState {
             if let Ok(Some(sitting)) = store.sit_in(&channel).await {
                 row["sit_in"] = json!(sitting.on.as_str());
             }
-            if let Some(waiting) = person_dms.get(channel.as_str()) {
+            if let Some((waiting, closed)) = person_dms.get(channel.as_str()) {
                 row["waiting"] = json!(waiting);
+                // Hub ADR-021 D2: read, not written in.
+                if *closed {
+                    row["closed"] = json!(true);
+                }
             }
             match kind {
                 ConversationKind::Dm => {
@@ -2138,7 +2142,14 @@ impl AppState {
         self.channel_port
             .post(&channel, &me, msg)
             .await
-            .map_err(|e| format!("could not post: {e}"))?;
+            .map_err(|e| match e {
+                peko_channel::ChannelError::Adapter(said)
+                    if said == crate::tunnel::tunnel_channel_port::CHAT_CLOSED =>
+                {
+                    format!("[closed] {said}")
+                }
+                other => format!("could not post: {other}"),
+            })?;
         self.drop_uploads(device, named).await;
         drop(posting);
         // Whose clock this turn, and what the peko schedules, goes by.

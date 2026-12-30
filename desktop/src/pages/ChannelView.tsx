@@ -6,6 +6,7 @@ import { useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import { AlertCircle, Loader2, MessageCircle, RefreshCw } from "lucide-react";
 import PersonChatHeader from "../components/PersonChatHeader";
 import MemberList from "../components/MemberList";
+import { ClosedChat } from "../components/Friends";
 import GroupProfileModal from "../components/modals/GroupProfileModal";
 import GroupSettingsModal from "../components/modals/GroupSettingsModal";
 import { useGroupActions, type GroupAction } from "../lib/groupActions";
@@ -892,24 +893,28 @@ export default function ChannelView() {
                       request={row.request}
                       draft={row.request.draft}
                       quoted={posts.get(row.request.draft.replyTo ?? "")?.text}
-                      onEdit={() => editDraft(row)}
+                      onEdit={person?.closed ? undefined : () => editDraft(row)}
                     />
                   ),
               )}
             </div>
           )}
-          <ChannelComposer
-            editing={editing}
-            onEdited={edited}
-            channelId={channelId}
-            channelName={person ? personLabel(person) : groupName}
-            runtimeId={runtimeId}
-            withPerson={!!person}
-            replying={replying}
-            onReplyDone={() => setReplying(null)}
-            onSent={() => stick()}
-            typeArea={scrollerRef}
-          />
+          {person?.closed ? (
+            <ClosedChat account={person.account} name={personLabel(person)} />
+          ) : (
+            <ChannelComposer
+              editing={editing}
+              onEdited={edited}
+              channelId={channelId}
+              channelName={person ? personLabel(person) : groupName}
+              runtimeId={runtimeId}
+              withPerson={!!person}
+              replying={replying}
+              onReplyDone={() => setReplying(null)}
+              onSent={() => stick()}
+              typeArea={scrollerRef}
+            />
+          )}
         </>
       ) : (
         <div

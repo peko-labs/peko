@@ -22,6 +22,8 @@ All notable changes to Peko.
   once which of the people you already talk to are friends; PekoHub learns
   nothing of them before you answer, and never what you write. A peko that wants
   to post to your friends asks you first, as it does for a public post.
+  Removing a friend closes your chat for both of you: it stays there to read,
+  and either of you can ask to be friends again.
 - **Your peko can edit a message it sent.** It can write "looking into it" and
   later change that message to what it found, in your chat or in a group; when
   background work ends, it is shown its last message there so it can. The

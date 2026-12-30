@@ -536,6 +536,7 @@ struct BlockState {
 type BlockBook = std::collections::BTreeMap<String, std::collections::BTreeMap<String, BlockState>>;
 
 /// Per account, whom PekoHub is still to be told is a friend, or no longer.
+type EndedFriends = std::collections::BTreeMap<String, std::collections::BTreeSet<String>>;
 type UnsentFriends = std::collections::BTreeMap<String, std::collections::BTreeMap<String, bool>>;
 
 /// A group's owner (ADR-092 D1, ADR-150 D2), as `Channel
@@ -2163,6 +2164,47 @@ impl ChannelStore {
             }
         })
         .await
+    }
+
+    fn ended_friends_path(&self) -> PathBuf {
+        self.cfg.runtime_dir.join("friends_ended.json")
+    }
+
+    /// The people (`user:hub:<id>`) whose friendship with `account` ended,
+    /// as PekoHub last said (Hub ADR-021 D7): their DM is closed.
+    pub async fn ended_friends(&self, account: &str) -> Result<std::collections::BTreeSet<String>> {
+        let mut kept: EndedFriends = match fs::read(self.ended_friends_path()).await {
+            Ok(bytes) => serde_json::from_slice(&bytes)?,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => EndedFriends::new(),
+            Err(e) => return Err(e.into()),
+        };
+        Ok(kept.remove(account).unwrap_or_default())
+    }
+
+    /// Keep what PekoHub says now, for the one account this runtime is
+    /// signed in to.
+    pub async fn set_ended_friends(
+        &self,
+        account: &str,
+        people: std::collections::BTreeSet<String>,
+    ) -> Result<()> {
+        if self
+            .ended_friends(account)
+            .await
+            .is_ok_and(|was| was == people)
+        {
+            return Ok(());
+        }
+        let path = self.ended_friends_path();
+        fs::create_dir_all(&self.cfg.runtime_dir).await?;
+        let _lock = FileLock::acquire(&path, CHANNEL_LOCK_TIMEOUT_MS)
+            .await
+            .map_err(|e| ChannelError::Adapter(e.to_string()))?;
+        let kept = EndedFriends::from([(account.to_string(), people)]);
+        let temp = path.with_extension(format!("{}.tmp", uuid::Uuid::new_v4()));
+        fs::write(&temp, serde_json::to_vec_pretty(&kept)?).await?;
+        fs::rename(temp, &path).await?;
+        Ok(())
     }
 
     /// Every DM this runtime's person (`account`) has with another person

@@ -17,6 +17,9 @@
 //!   carries every route its sender knows; a receiver records what it
 //!   lacks and announces itself to each runtime it just learned of, so
 //!   every route of both people comes to know every other.
+//! - **Closed** (Hub ADR-021 D2): a DM of two people whose friendship ended
+//!   takes no posts, routes or history requests of theirs, and an invite in
+//!   it is a request again, also with the setting above on.
 //! - **Blocking** drops a person's requests, posts, routes, and history
 //!   requests on this runtime; the list travels with the account DM list
 //!   (D5) to the person's other runtimes.
@@ -200,7 +203,9 @@ impl TunnelChannelPort {
             // Hub ADR-021 D1: asking someone is saying they are a friend.
             self.say_friend(&account, &peer, true).await;
         }
-        if self.peer_routes(&channel, &peer).await.is_empty() {
+        if self.kept_closed(&account, &peer).await {
+            // Looking at it asks nobody anything.
+        } else if self.peer_routes(&channel, &peer).await.is_empty() {
             self.send_person_dm_invite(&channel, &account, &peer).await;
         } else {
             self.announce_route(&channel, None).await;
@@ -259,17 +264,29 @@ impl TunnelChannelPort {
         }
     }
 
+    /// Ask `peer` to open the closed DM again, where there is one here.
+    pub(crate) async fn ask_again(&self, account: &str, peer: &str) {
+        let channel = person_dm_channel_id(&person(account), peer);
+        if self.person_dm_peer(account, &channel).await.is_some() {
+            self.send_person_dm_invite(&channel, account, peer).await;
+        }
+    }
+
     /// Ask again for every DM with a person none of whose runtimes is a
     /// route yet (on `tunnel_ready`, and when PekoHub reports a runtime
-    /// online).
+    /// online), and for each closed one its person asked to open.
     pub(crate) async fn resend_person_dm_invites(&self) {
         let Some(account) = self.my_account().await else {
             return;
         };
+        let again = self.asked_again(&account).await;
         for (channel, peer) in self.local.person_dms(&account).await.unwrap_or_default() {
-            if self.peer_routes(&channel, &peer).await.is_empty()
-                && !self.local.is_blocked(&account, &peer).await
-            {
+            let waits = if self.kept_closed(&account, &peer).await {
+                again.contains(&peer)
+            } else {
+                self.peer_routes(&channel, &peer).await.is_empty()
+            };
+            if waits && !self.local.is_blocked(&account, &peer).await {
                 self.send_person_dm_invite(&channel, &account, &peer).await;
             }
         }
@@ -321,17 +338,6 @@ impl TunnelChannelPort {
         {
             return;
         }
-        // Accepted before (here, or on another device whose list reached
-        // this one): the asker's runtime is a route.
-        if self.person_dm_peer(&account, &channel).await.is_some() {
-            let _ = self
-                .local
-                .add_remote_member(&channel, &source_runtime_id, &source_principal_did)
-                .await;
-            self.announce_route(&channel, Some(&source_runtime_id))
-                .await;
-            return;
-        }
         let request = DmRequest {
             channel,
             from: source_principal_did,
@@ -340,8 +346,29 @@ impl TunnelChannelPort {
             account,
             received_at: chrono::Utc::now(),
         };
+        let closed = self.kept_closed(&request.account, &request.from).await;
+        if self
+            .person_dm_peer(&request.account, &request.channel)
+            .await
+            .is_some()
+        {
+            self.asked_in_held_dm(&request, closed).await;
+            // PekoHub may know better by now. Off this path, as below.
+            let port = Arc::clone(self);
+            tokio::spawn(async move {
+                let now = port.is_closed(&request.account, &request.from, true).await;
+                if now != closed {
+                    port.asked_in_held_dm(&request, now).await;
+                }
+            });
+            return;
+        }
         if let Err(e) = self.local.save_dm_request(&request).await {
             warn!(channel = %request.channel, "DM request not kept: {e}");
+            return;
+        }
+        // Someone it ended with is asked about, whoever else is let in.
+        if closed {
             return;
         }
         // Hub ADR-021 D3. Off this path: PekoHub is asked first.
@@ -351,6 +378,25 @@ impl TunnelChannelPort {
                 port.let_in(&request.channel).await;
             }
         });
+    }
+
+    /// An invite in a DM held here: accepted before (here, or on another
+    /// device whose list reached this one), so the asker's runtime is a
+    /// route; in a `closed` one it is a request again.
+    async fn asked_in_held_dm(&self, request: &DmRequest, closed: bool) {
+        if closed {
+            if let Err(e) = self.local.save_dm_request(request).await {
+                warn!(channel = %request.channel, "DM request not kept: {e}");
+            }
+            return;
+        }
+        let _ = self.local.take_dm_request(&request.channel).await;
+        let _ = self
+            .local
+            .add_remote_member(&request.channel, &request.source_runtime, &request.from)
+            .await;
+        self.announce_route(&request.channel, Some(&request.source_runtime))
+            .await;
     }
 
     /// Open the DM a kept request asks for, as someone everyone may message
@@ -420,6 +466,14 @@ impl TunnelChannelPort {
                 Ok(None)
             }
             DmRequestAnswer::Accept => {
+                if self.kept_closed(&account, &request.from).await {
+                    // Open on PekoHub first: the asker's runtimes take
+                    // nothing of this one before.
+                    self.local
+                        .set_unsent_friend(&account, &request.from, true)
+                        .await?;
+                    self.send_friends().await;
+                }
                 let dm = self.open_requested(&request).await?;
                 self.say_friend(&account, &dm.peer, true).await;
                 Ok(Some(dm))
@@ -590,6 +644,7 @@ impl TunnelChannelPort {
         let me = person(&account);
         if (source_principal_did != peer && source_principal_did != me)
             || self.local.is_blocked(&account, &peer).await
+            || (source_principal_did == peer && self.closed_here(&account, &peer).await)
         {
             return;
         }
@@ -641,6 +696,7 @@ impl TunnelChannelPort {
         &self,
         account: &str,
     ) -> Vec<crate::ipc::packet::PersonDmSummary> {
+        let ended = self.local.ended_friends(account).await.unwrap_or_default();
         let mut out = Vec::new();
         for (channel, peer) in self.local.person_dms(account).await.unwrap_or_default() {
             let name = self
@@ -650,6 +706,7 @@ impl TunnelChannelPort {
                 .name;
             let waiting = self.peer_routes(&channel, &peer).await.is_empty();
             out.push(crate::ipc::packet::PersonDmSummary {
+                closed: ended.contains(&peer),
                 channel,
                 peer,
                 name,

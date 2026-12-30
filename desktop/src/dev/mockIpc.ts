@@ -1705,7 +1705,7 @@ function handle(cmd: string, args: Record<string, unknown> = {}): unknown {
       mockFriends = { ...mockFriends, askAbout: [] };
       return mockFriends;
     case "person_dms":
-      return [{ ...RIN, waiting: false }];
+      return [{ ...RIN, waiting: false, closed: false }];
     case "dm_requests":
     case "group_invitations":
     case "person_groups":

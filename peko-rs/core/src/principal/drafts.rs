@@ -149,6 +149,12 @@ pub(crate) async fn prepare(
         channel.as_str()
     );
     let recipients: Vec<String> = others.iter().map(shown_name).collect();
+    // Hub ADR-021 D2: no card for a message that could not be sent.
+    anyhow::ensure!(
+        !port.is_closed_chat(channel).await,
+        "your owner's chat with {} is closed, because they are no longer friends: nothing can be sent there",
+        recipients.join(", ")
+    );
     let to = if group {
         port.membership(channel)
             .await

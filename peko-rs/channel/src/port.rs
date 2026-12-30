@@ -691,6 +691,12 @@ pub trait ChannelPort: Send + Sync + 'static {
         Ok(Vec::new())
     }
 
+    /// Whether `channel` is the person's DM with someone they are no longer
+    /// friends with (Hub ADR-021 D2): it is read, and a post in it refused.
+    async fn is_closed_chat(&self, _channel: &ChannelId) -> bool {
+        false
+    }
+
     /// Where `channel` lives now (ADR-095 D7): itself, or where a DM rekey
     /// moved it. Adapters that never move channels answer the id given.
     async fn forwarded(&self, channel: &ChannelId) -> ChannelId {

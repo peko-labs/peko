@@ -2613,6 +2613,8 @@ export interface PersonDm {
   name: string | null;
   /** They haven't accepted yet: nothing you wrote has reached them. */
   waiting: boolean;
+  /** You are no longer friends: there to read, not to write in (Hub ADR-021 D2). */
+  closed: boolean;
 }
 
 /**

@@ -273,9 +273,11 @@ pub fn is_runtime_state(workspace: Option<&Path>, path: &Path) -> bool {
 pub fn in_people_only(path: &Path) -> bool {
     let is = |part: &std::ffi::OsStr, name: &str| same_name(&part.to_string_lossy(), name);
     if path.components().any(|c| is(c.as_os_str(), "dm_requests"))
-        || path
-            .file_name()
-            .is_some_and(|name| is(name, "blocked_people.json") || is(name, "friends_to_send.json"))
+        || path.file_name().is_some_and(|name| {
+            is(name, "blocked_people.json")
+                || is(name, "friends_to_send.json")
+                || is(name, "friends_ended.json")
+        })
     {
         return true;
     }
@@ -1240,6 +1242,7 @@ mod tests {
             home.join("runtime/dm_requests/dm_x.json"),
             home.join("runtime/blocked_people.json"),
             home.join("runtime/friends_to_send.json"),
+            home.join("runtime/friends_ended.json"),
         ] {
             for write in [false, true] {
                 assert!(

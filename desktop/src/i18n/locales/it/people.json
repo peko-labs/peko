@@ -11,7 +11,7 @@
   },
   "friends": {
     "title": "Amici",
-    "hint": "Gli amici vedono i post che mostri solo agli amici su PekoHub. Diventate amici quando uno chiede di chattare e l’altro accetta. Se rimuovi qualcuno finisce per entrambi, e la chat resta.",
+    "hint": "Gli amici vedono i post che mostri solo agli amici su PekoHub. Diventate amici quando uno chiede di chattare e l’altro accetta. Se rimuovi qualcuno finisce per entrambi e la chat si chiude.",
     "empty": "Ancora nessun amico.",
     "open": "Tutti possono scrivermi",
     "openHint": "Senza richiesta prima. Non rende nessuno tuo amico.",
@@ -20,7 +20,11 @@
     "askTitle": "Queste persone sono tuoi amici?",
     "askBody": "Chatti già con loro. Gli amici vedono i post che mostri solo agli amici. PekoHub saprà chi scegli, mai cosa scrivi, e sarete amici quando anche loro sceglieranno te.",
     "askYes": "Sì, amici",
-    "askNo": "Non ora"
+    "askNo": "Non ora",
+    "removeTitle": "Rimuovere {{name}} dagli amici?",
+    "removeBody": "Finisce per entrambi e la chat si chiude. Quello che avete scritto resta. Per scrivere di nuovo, uno chiede e l’altro accetta.",
+    "closed": "Tu e {{name}} non siete più amici, quindi questa chat è chiusa.",
+    "askAgain": "Chiedi di tornare amici"
   },
   "invited": "invitato",
   "accountPlaceholder": "Il suo @handle o ID account PekoHub",

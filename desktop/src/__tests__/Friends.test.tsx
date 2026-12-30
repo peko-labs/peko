@@ -16,7 +16,7 @@ vi.mock("../components/PeopleSection", () => ({
   ChatSectionLabel: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
 }));
 
-import FriendsSetting, { AskAboutContacts } from "../components/Friends";
+import FriendsSetting, { AskAboutContacts, ClosedChat } from "../components/Friends";
 
 const bob = { account: "bob-id", name: "Bob", handle: "bob" };
 const eve = { account: "eve-id", name: null, handle: "eve" };
@@ -38,6 +38,8 @@ describe("friends in Settings", () => {
     show(<FriendsSetting />);
     expect(await screen.findByTestId("friend-eve-id")).toHaveTextContent("invited");
     fireEvent.click(screen.getByRole("button", { name: "Remove: Bob" }));
+    expect(api.setFriend).not.toHaveBeenCalled();
+    fireEvent.click(await screen.findByRole("button", { name: "Remove friend" }));
     await waitFor(() => expect(api.setFriend).toHaveBeenCalledWith("bob-id", false));
     await waitFor(() => expect(screen.queryByTestId("friend-bob-id")).toBeNull());
   });
@@ -56,6 +58,18 @@ describe("friends in Settings", () => {
     api.friends.mockResolvedValue(null);
     show(<FriendsSetting />);
     await waitFor(() => expect(screen.queryByTestId("friends-setting")).toBeNull());
+  });
+});
+
+describe("a chat you are no longer friends in", () => {
+  it("says it is closed, and asks again once", async () => {
+    api.friends.mockResolvedValue({ ...list, friends: [], waiting: [] });
+    api.setFriend.mockResolvedValue({ ...list, friends: [], waiting: [bob] });
+    show(<ClosedChat account="bob-id" name="Bob" />);
+    expect(screen.getByTestId("chat-closed")).toHaveTextContent("You and Bob are no longer friends");
+    fireEvent.click(screen.getByRole("button", { name: "Ask to be friends again" }));
+    await waitFor(() => expect(api.setFriend).toHaveBeenCalledWith("bob-id", true));
+    expect(await screen.findByRole("button", { name: "invited" })).toBeDisabled();
   });
 });
 

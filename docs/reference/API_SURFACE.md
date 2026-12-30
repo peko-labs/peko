@@ -543,7 +543,8 @@ and for chats with people (ADR-108 D14, ADR-095 D6) `requests` →
 `friend_set { account, friend }`, `open_to_messages { open }` and
 `friends_answer { accounts }` (Hub ADR-021) each answer
 `{ friends, waiting, open_to_messages, ask_about }`, as `channel_friends` and its
-neighbours do; a computer from before them refuses the verb. `group_create { name }` →
+neighbours do; a computer from before them refuses the verb. A `post` in a chat
+whose friendship ended is refused with `[closed]`. `group_create { name }` →
 `{ channel, name }` (ADR-150 D8, ADR-108 D15) creates a group the person
 owns, with no peko in it, as `channel_create` without a creator does; the
 computer holds it and signs its roster, the phone holds no copy.
@@ -594,7 +595,8 @@ PekoHub account (`principal_get` for a peko hosted here,
 `identity_code` for the code), with nothing asked of PekoHub.
 `name_set { name }` → `{ name }` sets what the person is called, carried out
 as `person_name_set` from the local user. A `conversations` row for a
-chat with a person carries `waiting` (as `channel_person_dms` does), and
+chat with a person carries `waiting` and, once their friendship ended, `closed:
+true` (as `channel_person_dms` does), and
 `blocked: true` when the person blocked them. A
 message request that arrives or is answered sends a watching phone
 `{ kind: "requests" }`; a new one is notified under the collapse key

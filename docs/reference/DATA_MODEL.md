@@ -3902,6 +3902,15 @@ waiting, open_to_messages, ask_about}`, rows `{account, name?, handle?}`. `ask_a
 people with a DM here who are on neither list, until the person has answered on any
 of their computers, or nobody was left to ask about; PekoHub is told only of those they choose.
 
+When two people who were friends are not any more, their DM is closed (Hub
+ADR-021 D2, D7). PekoHub names the other person to each of them (`ended` in
+`GET /v1/me/friends`); a runtime keeps the names in `<runtime>/friends_ended.json`
+(`{<account>: ["user:hub:<id>"]}`), read again when it is over a minute old and
+something is sent or arrives. In a closed DM a post of its person's is refused, one
+of the other person's is left unacknowledged, history goes only to the person's own
+computers, and an invite is kept as a request. `channel_friend_set {friend: true}`
+sends that invite; accepting it opens the same DM.
+
 The asker opens each DM it lacks whose id is the person's pair with
 that peko, then catches it up from the peko's host.
 

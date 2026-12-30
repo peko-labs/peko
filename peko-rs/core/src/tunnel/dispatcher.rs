@@ -1419,10 +1419,12 @@ impl TunnelDispatcher {
                     port.sync_account_groups().await;
                     // ADR-095 D5: and so do its DMs.
                     port.sync_account_dms().await;
+                    // Hub ADR-021: friends PekoHub was not told of yet, and
+                    // which friendships ended meanwhile.
+                    port.send_friends().await;
+                    let _ = port.friends().await;
                     // ADR-095 D6: ask again where nobody answered yet.
                     port.resend_person_dm_invites().await;
-                    // Hub ADR-021: friends PekoHub was not told of yet.
-                    port.send_friends().await;
                     // ADR-094: files that did not arrive yet.
                     port.retry_wanted(None).await;
                     // ADR-150 D5: groups catch up with their members' copies.
@@ -3603,6 +3605,14 @@ impl TunnelDispatcher {
                 return Ok(());
             }
             let port = self.host.tunnel_channel_port();
+            // Hub ADR-021 D2: nor in a DM their friendship closed. Left
+            // unacknowledged: a post that overtook the opening comes again.
+            if port
+                .closed_to(&channel_id_typed, &payload.source_principal_did)
+                .await
+            {
+                return Ok(());
+            }
             // ADR-111 D5: a person writes from a computer on their list.
             let reached = port
                 .is_remote_member(
@@ -4474,6 +4484,10 @@ impl TunnelDispatcher {
                     "not one of the DM's two people"
                 );
                 anyhow::ensure!(!port.blocks(&peer).await, "blocked");
+                anyhow::ensure!(
+                    request.source_principal_did == mine || !port.closed_here(account, &peer).await,
+                    "this chat is closed"
+                );
                 return Ok(port
                     .history_page(
                         &channel,
@@ -11504,6 +11518,130 @@ mod tests {
         hers.list.lock().unwrap()["friends"] = serde_json::json!([]);
         let list = port(&a).friends_through(&hers).await.unwrap();
         assert!(list.ask_about.is_empty(), "{list:?}");
+        // Hub ADR-021 D2: it ended, so their chat is closed for both. Each
+        // computer hears it from PekoHub; what was written stays.
+        let chat = crate::tunnel::person_dm_channel_id(&address(&alice), &address(&bob));
+        let says = |ended: serde_json::Value| {
+            let hub = FriendsHub::default();
+            *hub.list.lock().unwrap() = serde_json::json!({
+                "friends": [], "waiting": [], "openToMessages": true,
+                "contactsAsked": true, "ended": ended,
+            });
+            hub
+        };
+        let write = |rt: &DmRuntime, text: &str| {
+            let (port, chat, msg) = (port(rt), chat.clone(), peko_channel::PostMsg::root(text));
+            async move {
+                use peko_channel::ChannelPort as _;
+                port.post(&chat, &ActorRef::User("local".into()), msg).await
+            }
+        };
+        write(&a, "before").await.unwrap();
+        route!();
+        // A peko of hers has a message waiting for him.
+        let approvals = tempfile::tempdir().unwrap();
+        let wanted = || crate::principal::drafts::Wanted {
+            text: "drafted",
+            reply_to: None,
+            files: &[],
+        };
+        let draft = crate::principal::drafts::prepare(port(&a).as_ref(), &chat, wanted())
+            .await
+            .unwrap();
+        let drafted = crate::principal::drafts::file(
+            approvals.path(),
+            crate::security::judge::GatedCall {
+                call_id: None,
+                principal_id: "prin_a".into(),
+                principal_name: None,
+                session_id: None,
+                agent_id: None,
+                workspace: None,
+                stamp: peko_tools_core::ActingFor {
+                    origin_actor: None,
+                    actor: address(&alice),
+                    name: None,
+                    trust: peko_tools_core::Trust::Owner,
+                    compartment: peko_tools_core::Compartment::Conversation {
+                        channel: chat.as_str().into(),
+                    },
+                    origin: peko_tools_core::Origin::Ingress { channel: None },
+                    owner_request: true,
+                },
+                tool_name: crate::principal::drafts::DRAFT_TOOL_NAME.into(),
+                params: serde_json::to_value(&draft).unwrap(),
+            },
+        )
+        .unwrap();
+        // His computer knows first: what she still writes does not arrive.
+        port(&b1)
+            .friends_through(&says(serde_json::json!([alice])))
+            .await
+            .unwrap();
+        write(&a, "too late").await.unwrap();
+        route!();
+        assert_eq!(texts(&b1, &chat).await, ["before"]);
+        let refused = write(&b1, "hello?").await.unwrap_err();
+        assert!(
+            refused.to_string().contains("no longer friends"),
+            "{refused}"
+        );
+        port(&a)
+            .friends_through(&says(serde_json::json!([bob])))
+            .await
+            .unwrap();
+        assert!(write(&a, "hello?").await.is_err());
+        // Nor by a peko: the waiting message stays unsent and undecided,
+        // and no new one is drafted.
+        for _ in 0..2 {
+            let refused =
+                crate::principal::drafts::send(approvals.path(), port(&a).as_ref(), &drafted.id)
+                    .await
+                    .unwrap_err();
+            assert!(
+                refused.to_string().contains("no longer friends"),
+                "{refused}"
+            );
+        }
+        let refused = crate::principal::drafts::prepare(port(&a).as_ref(), &chat, wanted())
+            .await
+            .unwrap_err();
+        assert!(
+            refused.to_string().contains("no longer friends"),
+            "{refused}"
+        );
+        let hers = port(&a).person_dm_summaries(&alice).await;
+        assert!(hers[0].closed && !hers[0].waiting);
+        assert_eq!(texts(&a, &chat).await, ["before", "too late"]);
+
+        // Looking at it asks nobody; asking again is a request to him, and
+        // accepting it opens the same chat.
+        port(&a).open_person_dm(&bob, None).await.unwrap();
+        route!();
+        assert!(port(&b1)
+            .local()
+            .dm_requests(&bob)
+            .await
+            .unwrap()
+            .is_empty());
+        port(&a).ask_again(&alice, &address(&bob)).await;
+        route!();
+        assert_eq!(port(&b1).local().dm_requests(&bob).await.unwrap().len(), 1);
+        port(&b1)
+            .answer_dm_request(&chat, crate::tunnel::DmRequestAnswer::Accept)
+            .await
+            .unwrap();
+        for (rt, account) in [(&a, &alice), (&b1, &bob)] {
+            port(rt)
+                .friends_through(&says(serde_json::json!([])))
+                .await
+                .unwrap();
+            assert!(!port(rt).person_dm_summaries(account).await[0].closed);
+        }
+        write(&a, "again").await.unwrap();
+        route!();
+        assert_eq!(texts(&b1, &chat).await.last().unwrap(), "again");
+
         // Nor on his other computer.
         let list = port(&b2).friends_through(&hub).await.unwrap();
         assert!(list.ask_about.is_empty());

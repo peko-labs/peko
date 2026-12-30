@@ -15,11 +15,17 @@
 //! - **"Everyone can message me"** is kept on PekoHub and read when a
 //!   stranger's request arrives. While it cannot be read, a request stays a
 //!   request.
+//! - **A friendship that ended closes the DM** (D2, D7). PekoHub names the
+//!   people it ended with; this runtime keeps the names
+//!   ([`peko_channel::ChannelStore::set_ended_friends`]), refuses its
+//!   person's posts to them and theirs to it, and treats their invite as a
+//!   new request. What was written stays.
 
 use super::TunnelChannelPort;
 use crate::tools::builtin::hub::HubDoor;
 use crate::tunnel::hub_call::{self, Method};
 use anyhow::Context as _;
+use peko_channel::{ChannelId, ChannelPort as _};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::collections::BTreeSet;
@@ -33,6 +39,17 @@ const LIST: &str = "/v1/me/friends";
 /// everyone may message this person, and how long the answer holds.
 const OPEN_WAIT: Duration = Duration::from_secs(10);
 const OPEN_KEPT: Duration = Duration::from_mins(1);
+
+/// How long what PekoHub said of ended friendships holds: a DM kept as
+/// closed is looked at again sooner, since the other person may have said
+/// yes. And how long a post waits for the answer.
+const ENDED_KEPT: Duration = Duration::from_mins(1);
+const CLOSED_KEPT: Duration = Duration::from_secs(5);
+const ENDED_WAIT: Duration = Duration::from_secs(3);
+
+/// Said to a person who writes in a closed DM.
+pub(crate) const CLOSED: &str =
+    "This chat is closed, because you are no longer friends. Ask to be friends again to write here";
 
 /// Someone in a person's list.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -86,6 +103,9 @@ struct HubFriends {
     waiting: Vec<HubFriend>,
     open_to_messages: bool,
     contacts_asked: bool,
+    /// Account IDs; absent from a PekoHub that does not close chats.
+    #[serde(default)]
+    ended: Vec<String>,
 }
 
 async fn read(door: &dyn HubDoor) -> anyhow::Result<HubFriends> {
@@ -117,7 +137,105 @@ static SENDING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 static OPEN: tokio::sync::Mutex<Option<(String, Instant, bool)>> =
     tokio::sync::Mutex::const_new(None);
 
+/// When PekoHub last said which friendships of an account ended.
+static ENDED: std::sync::Mutex<Option<(String, Instant)>> = std::sync::Mutex::new(None);
+
 impl TunnelChannelPort {
+    /// [`read`], keeping which friendships ended.
+    async fn read_kept(&self, door: &dyn HubDoor, account: &str) -> anyhow::Result<HubFriends> {
+        let list = read(door).await?;
+        let ended = list.ended.iter().map(|id| address(id)).collect();
+        self.local.set_ended_friends(account, ended).await?;
+        if let Ok(mut at) = ENDED.lock() {
+            *at = Some((account.to_string(), Instant::now()));
+        }
+        Ok(list)
+    }
+
+    /// Whether `account`'s DM with `peer` is closed, asking PekoHub when
+    /// what is kept is old, or `now`. While PekoHub does not say, what is
+    /// kept holds.
+    pub(crate) async fn is_closed(&self, account: &str, peer: &str, now: bool) -> bool {
+        let closed = self.kept_closed(account, peer).await;
+        let holds = if closed { CLOSED_KEPT } else { ENDED_KEPT };
+        let fresh = !now
+            && ENDED.lock().is_ok_and(|at| {
+                at.as_ref()
+                    .is_some_and(|(whose, at)| whose == account && at.elapsed() < holds)
+            });
+        if fresh {
+            return closed;
+        }
+        let Some(door) = hub_call::caller() else {
+            return closed;
+        };
+        match tokio::time::timeout(ENDED_WAIT, self.read_kept(door.as_ref(), account)).await {
+            Ok(Ok(list)) => list.ended.iter().any(|id| address(id) == peer),
+            _ => closed,
+        }
+    }
+
+    /// Whether the DM with `peer` is closed, as kept here.
+    pub(crate) async fn kept_closed(&self, account: &str, peer: &str) -> bool {
+        self.local
+            .ended_friends(account)
+            .await
+            .is_ok_and(|ended| ended.contains(peer))
+    }
+
+    /// [`Self::kept_closed`], for what arrives: PekoHub is asked behind it
+    /// when that is old, so nothing else waits for the answer.
+    pub(crate) async fn closed_here(self: &Arc<Self>, account: &str, peer: &str) -> bool {
+        let (port, whose, who) = (Arc::clone(self), account.to_string(), peer.to_string());
+        tokio::spawn(async move { port.is_closed(&whose, &who, false).await });
+        self.kept_closed(account, peer).await
+    }
+
+    /// Whether `channel` is this runtime's person's DM with `from`, and
+    /// closed.
+    pub(crate) async fn closed_to(self: &Arc<Self>, channel: &ChannelId, from: &str) -> bool {
+        let Some(account) = self.my_account().await else {
+            return false;
+        };
+        *channel == super::person_dm_channel_id(&address(&account), from)
+            && self.closed_here(&account, from).await
+    }
+
+    /// Whether this runtime's person may not write in `channel`: their DM
+    /// with a person, closed.
+    pub(crate) async fn is_closed_dm(&self, channel: &ChannelId) -> bool {
+        if !matches!(
+            self.local.conversation_kind(channel).await,
+            Ok(peko_channel::ConversationKind::Dm)
+        ) {
+            return false;
+        }
+        let Some(account) = self.my_account().await else {
+            return false;
+        };
+        match self.person_dm_peer(&account, channel).await {
+            Some(peer) => self.is_closed(&account, &peer, false).await,
+            None => false,
+        }
+    }
+
+    /// The people with a closed DM whom this person asked to be friends
+    /// again and who have not said yes.
+    pub(crate) async fn asked_again(&self, account: &str) -> BTreeSet<String> {
+        let ended = self.local.ended_friends(account).await.unwrap_or_default();
+        if ended.is_empty() {
+            return ended;
+        }
+        let Some(door) = hub_call::caller() else {
+            return BTreeSet::new();
+        };
+        let Ok(list) = self.read_kept(door.as_ref(), account).await else {
+            return BTreeSet::new();
+        };
+        let waiting = list.waiting.iter().map(|friend| address(&friend.id));
+        waiting.filter(|peer| ended.contains(peer)).collect()
+    }
+
     /// This runtime's person says whether `peer` (`user:hub:<account>`) is
     /// a friend. Kept until PekoHub has it.
     pub(crate) async fn say_friend(self: &Arc<Self>, account: &str, peer: &str, friend: bool) {
@@ -141,12 +259,15 @@ impl TunnelChannelPort {
         let Some(account) = self.my_account().await else {
             return;
         };
-        for (peer, friend) in self
+        let unsent = self
             .local
             .unsent_friends(&account)
             .await
-            .unwrap_or_default()
-        {
+            .unwrap_or_default();
+        if unsent.is_empty() {
+            return;
+        }
+        for (peer, friend) in unsent {
             let Some(id) = peer.strip_prefix("user:hub:") else {
                 continue;
             };
@@ -174,6 +295,10 @@ impl TunnelChannelPort {
                     return;
                 }
             }
+        }
+        // Each of them may have closed a DM, or opened it again.
+        if let Err(e) = self.read_kept(door, &account).await {
+            debug!("what the friends sent changed is not known yet: {e:#}");
         }
     }
 
@@ -207,7 +332,7 @@ impl TunnelChannelPort {
 
     pub(crate) async fn friends_through(&self, door: &dyn HubDoor) -> anyhow::Result<FriendsList> {
         let account = self.registered().await?;
-        let kept = read(door).await?;
+        let kept = self.read_kept(door, &account).await?;
         let unsent = self.local.unsent_friends(&account).await?;
         let ended = |row: &FriendRow| unsent.get(&address(&row.account)) == Some(&false);
         let rows = |people: Vec<HubFriend>| -> Vec<FriendRow> {
@@ -236,6 +361,7 @@ impl TunnelChannelPort {
                 if !dm.waiting
                     && !named.contains(&dm.peer)
                     && !unsent.contains_key(&dm.peer)
+                    && !dm.closed
                     && !self.local.is_blocked(&account, &dm.peer).await
                 {
                     list.ask_about.push(FriendRow {
@@ -278,10 +404,15 @@ impl TunnelChannelPort {
             !friend || !self.local.is_blocked(&account, &peer).await,
             "You blocked this person; unblock them first"
         );
+        let reopens = friend && self.is_closed(&account, &peer, true).await;
         self.local
             .set_unsent_friend(&account, &peer, friend)
             .await?;
         self.send_friends().await;
+        if reopens {
+            // They see a request; if they had asked already, it is open.
+            self.ask_again(&account, &peer).await;
+        }
         self.friends().await
     }
 

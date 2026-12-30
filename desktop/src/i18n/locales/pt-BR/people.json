@@ -11,7 +11,7 @@
   },
   "friends": {
     "title": "Amigos",
-    "hint": "Seus amigos veem os posts que você mostra só a amigos no PekoHub. Vocês viram amigos quando um pede para conversar e o outro aceita. Remover alguém encerra para os dois, e a conversa fica.",
+    "hint": "Seus amigos veem os posts que você mostra só a amigos no PekoHub. Vocês viram amigos quando um pede para conversar e o outro aceita. Remover alguém encerra para os dois e fecha a conversa.",
     "empty": "Nenhum amigo ainda.",
     "open": "Qualquer pessoa pode me escrever",
     "openHint": "Sem pedido antes. Ninguém vira amigo por isso.",
@@ -20,7 +20,11 @@
     "askTitle": "Estas pessoas são seus amigos?",
     "askBody": "Você já conversa com elas. Amigos veem os posts que você mostra só a amigos. O PekoHub fica sabendo quem você escolhe, nunca o que você escreve, e vocês são amigos quando elas também escolherem você.",
     "askYes": "Sim, amigos",
-    "askNo": "Agora não"
+    "askNo": "Agora não",
+    "removeTitle": "Remover {{name}} dos amigos?",
+    "removeBody": "Encerra para os dois e fecha a conversa. O que vocês escreveram fica. Para escrever de novo, um pede e o outro aceita.",
+    "closed": "Você e {{name}} não são mais amigos, por isso esta conversa está fechada.",
+    "askAgain": "Pedir para ser amigos de novo"
   },
   "invited": "convidado",
   "accountPlaceholder": "O @identificador ou ID da conta PekoHub da pessoa",

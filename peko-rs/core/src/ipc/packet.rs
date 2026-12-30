@@ -2918,6 +2918,10 @@ pub struct PersonDmSummary {
     /// No runtime of theirs is known yet: they have not accepted, so
     /// nothing written here has reached them.
     pub waiting: bool,
+    /// Their friendship ended (Hub ADR-021 D2): nothing is written here
+    /// until they are friends again.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub closed: bool,
 }
 
 /// A device on the account's list, as `device_list` reports it (ADR-111).

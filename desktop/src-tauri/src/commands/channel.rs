@@ -1722,6 +1722,9 @@ pub struct PersonDmSummary {
     pub name: Option<String>,
     /// They haven't accepted yet: nothing you wrote has reached them.
     pub waiting: bool,
+    /// You are no longer friends: there to read, not to write in (Hub
+    /// ADR-021 D2).
+    pub closed: bool,
 }
 
 /// A person asking to DM you (runtime ADR-095 D6). It names only who
@@ -1767,6 +1770,7 @@ fn person_dms_from(value: &serde_json::Value) -> Result<Vec<PersonDmSummary>, St
                 peer,
                 name: str_field(d, "name"),
                 waiting: d.get("waiting").and_then(|v| v.as_bool()).unwrap_or(false),
+                closed: d.get("closed").and_then(|v| v.as_bool()).unwrap_or(false),
             }
         })
         .collect())
@@ -2431,7 +2435,7 @@ mod group_people_tests {
         let dms = serde_json::json!({
             "type": "channel_person_dms_result", "request_id": 1,
             "dms": [{"channel": "dm_ab", "peer": "user:hub:bob-id", "name": "bob", "waiting": true},
-                    {"channel": "dm_cd", "peer": "user:hub:eve-id", "waiting": false}],
+                    {"channel": "dm_cd", "peer": "user:hub:eve-id", "waiting": false, "closed": true}],
         });
         assert_eq!(
             person_dms_from(&dms).unwrap(),
@@ -2442,6 +2446,7 @@ mod group_people_tests {
                     account: "bob-id".into(),
                     name: Some("bob".into()),
                     waiting: true,
+                    closed: false,
                 },
                 PersonDmSummary {
                     channel_id: "dm_cd".into(),
@@ -2449,6 +2454,7 @@ mod group_people_tests {
                     account: "eve-id".into(),
                     name: None,
                     waiting: false,
+                    closed: true,
                 },
             ]
         );

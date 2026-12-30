@@ -8688,6 +8688,10 @@
           "$ref": "#/$defs/ChannelId",
           "description": "The DM (`dm_<sha256>`) on this runtime."
         },
+        "closed": {
+          "description": "Their friendship ended (Hub ADR-021 D2): nothing is written here\nuntil they are friends again.",
+          "type": "boolean"
+        },
         "name": {
           "description": "What they are called here, when known.",
           "type": [
