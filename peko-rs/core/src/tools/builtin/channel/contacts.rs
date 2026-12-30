@@ -390,12 +390,7 @@ impl ContactsTool {
             "Contacts resolve needs a name or an address"
         );
         let named = |actor: &Value| is_named(actor, name);
-        let mut found: Vec<Value> = self
-            .visible(id, stamp)
-            .await?
-            .into_iter()
-            .filter(named)
-            .collect();
+        let mut known: Vec<Value> = self.visible(id, stamp).await?.into_iter().collect();
         // People the owner talks with and this peko does not.
         for actor in self
             .owners_own(id, stamp)
@@ -404,10 +399,11 @@ impl ContactsTool {
             .flat_map(|c| c.with)
         {
             let value = json!(actor);
-            if named(&value) && !found.iter().any(|f| f["address"] == value["address"]) {
-                found.push(value);
+            if !known.iter().any(|k| k["address"] == value["address"]) {
+                known.push(value);
             }
         }
+        let mut found: Vec<Value> = known.iter().filter(|a| named(a)).cloned().collect();
         if found.is_empty() && stamp.is_owner() {
             if let Some(context) = self.context() {
                 for principal in context.principal_manager.list_all().await {
@@ -422,6 +418,13 @@ impl ContactsTool {
                     }
                 }
             }
+        }
+        if found.is_empty() {
+            // "Jun" for "Jun Aoki". The answer shows the whole name.
+            found = known
+                .into_iter()
+                .filter(|a| is_partly_named(a, name))
+                .collect();
         }
         match found.len() {
             1 => Ok(json!({ "actor": found.remove(0) })),
@@ -523,6 +526,19 @@ pub(super) fn is_named(actor: &Value, name: &str) -> bool {
             .is_some_and(|n| n.eq_ignore_ascii_case(name))
     }) || actor["hub_id"].as_str() == Some(name)
         || actor["local_id"].as_str() == Some(name)
+}
+
+/// Whether `name` is a part of the name a person or a peko shows: one of
+/// its words, or, in a script written without spaces, any piece of it.
+fn is_partly_named(actor: &Value, name: &str) -> bool {
+    let wanted = name.to_lowercase();
+    ["name", "display_name"].iter().any(|field| {
+        actor[*field].as_str().is_some_and(|shown| {
+            let shown = shown.to_lowercase();
+            shown.split_whitespace().any(|word| word == wanted)
+                || (!wanted.is_ascii() && shown.contains(&wanted))
+        })
+    })
 }
 
 /// The actors a name could mean, for the error that refuses it.

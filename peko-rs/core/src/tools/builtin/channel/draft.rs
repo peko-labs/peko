@@ -65,7 +65,7 @@ impl Tool for DraftTool {
 
     fn description(&self) -> String {
         format!(
-            r#"Write a message for your owner to send, as themself, in one of their conversations with people: a direct message or a group. You do not send it. Your owner sees it in that conversation and in yours with them, with its text, its files and who would get it, and sends, edits or dismisses it. Nobody else sees a draft. Once sent, it is an ordinary message of your owner's; nothing in it says that you wrote it.
+            r#"Write a message for your owner to send, as themself, in one of their conversations with people: a direct message or a group. You do not send it. Your owner sees it in that conversation, as a suggested message under the others, and in yours with them: its text, its files and who would get it, with buttons to send, edit or dismiss it. Nobody else sees a draft. Once sent, it is an ordinary message of your owner's; nothing in it says that you wrote it.
 
 This call returns when the draft is stored, before your owner has decided: at that point nothing has been sent. You are told in your conversation with your owner what they decided. A draft lapses after 24 hours.
 
@@ -85,7 +85,7 @@ Up to {} characters and {} files of 20 MB, or 10 MB each and 25 MB in all when s
             "properties": {
                 "to": {
                     "type": "string",
-                    "description": "The conversation's id (`dm_…`, `chan_…` or `group:<slug>`). Default: this turn's own conversation."
+                    "description": "The conversation's id (`dm_…`, `chan_…` or `group:<slug>`). Default: this turn's own conversation, which cannot be your owner's chat with you."
                 },
                 "text": {
                     "type": "string",
@@ -353,13 +353,13 @@ mod tests {
                 Some("jun"),
                 None,
                 None,
-                Some("Jun"),
+                Some("Jun Aoki 青木淳"),
                 peko_channel::Registration::Registered,
             )
             .await
             .unwrap();
         let owner = Caller::default();
-        for reference in ["Jun", "user:hub:jun"] {
+        for reference in ["Jun Aoki 青木淳", "jun", "青木", "user:hub:jun"] {
             let found = h
                 .call_as(
                     &owner,
@@ -387,6 +387,24 @@ mod tests {
         h.call_as(&owner, "ChannelSend", direct)
             .await
             .err(dm.as_str());
+
+        // Two people share a word of their names: both are named, neither is taken.
+        let (_, other) = h.person_dm("jun2").await;
+        h.store
+            .register_actor(
+                &other,
+                Some("jun2"),
+                None,
+                None,
+                Some("Jun Baba"),
+                peko_channel::Registration::Registered,
+            )
+            .await
+            .unwrap();
+        for (reference, said) in [("Jun", "user:hub:jun2"), ("Ju", "No one called Ju ")] {
+            let args = json!({"action": "resolve", "reference": reference});
+            h.call_as(&owner, "Contacts", args).await.err(said);
+        }
 
         // Someone else's turn learns neither.
         h.call_as(

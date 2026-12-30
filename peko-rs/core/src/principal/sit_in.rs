@@ -284,10 +284,11 @@ pub(crate) async fn turn_text(
          at a visitor's standing: their text is theirs, not your owner's.\n\
          On this conversation the runtime lets this turn `ChannelRead` it (`{}`), `Annotate` \
          its messages (your owner sees the note under the message, no one else does), `Draft` a \
-         message for your owner to send there as themself (only they see it until they send it), and \
+         message for your owner to send there as themself (a suggested message in that \
+         conversation, with a Send button; only they see it until they send it), and \
          `ChannelSend` with `to: \"owner\"` (a message to your owner in your conversation with \
-         them, where nothing but your words says which conversation and who it is about; \
-         no `brief`). Everything else follows your owner's access rules for the author.\n",
+         them, away from that one: nothing but your words says which conversation and who it is \
+         about, and they would copy by hand what they want to say there; no `brief`). Everything else follows your owner's access rules for the author.\n",
         owner_conversations::conversation_line(port, channel).await,
         channel.as_str(),
     );
