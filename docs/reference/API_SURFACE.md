@@ -465,7 +465,8 @@ and `link_nonce`; `ChannelStore::take_peko_join_request` takes a predicate
 Local IPC `channel_page_app { channel, msg_id, file, action }` (the desktop
 app only), answered by `page_app_result { body }`: a page that saves data,
 kept on the computer that posted it. Tunnel frames `tunnel_page_app_request`
-and `tunnel_page_app`, sealed, each a statement its computer signs.
+and `tunnel_page_app`, sealed, each a statement its computer signs. A phone
+asks with `page_app { channel, msg_id, file, action }` (ADR-108 D19).
 
 **Every shared group on its chain (ADR-150 §4.4).**
 `tunnel::roster_chain`: `Held::Unchained { owner, owner_key }` and

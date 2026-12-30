@@ -11,8 +11,9 @@ All notable changes to Peko.
   the same entries, and nobody can enter one as someone else. They are kept on
   the computer that posted the page, which has to be on to save. Nothing is saved
   until its owner presses Start above the page; they can stop it or delete the
-  entries there, and see every entry. Your peko can read the results. Not on the
-  phone yet, and everyone needs this version.
+  entries there, and see every entry. Your peko can read the results. It works
+  on the phone from its next version, through your computer, and everyone in the
+  group needs this version.
 - **Your peko can edit a message it sent.** It can write "looking into it" and
   later change that message to what it found, in your chat or in a group; when
   background work ends, it is shown its last message there so it can. The

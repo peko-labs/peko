@@ -117,6 +117,10 @@ fn parse_attachments(value: &serde_json::Value) -> Vec<PostAttachment> {
                             .get("size")
                             .and_then(|s| s.as_u64())
                             .unwrap_or_default(),
+                        sha256: file
+                            .get("sha256")
+                            .and_then(|s| s.as_str())
+                            .map(str::to_string),
                     })
                 })
                 .collect()
