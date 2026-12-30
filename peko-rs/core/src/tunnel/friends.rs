@@ -293,7 +293,11 @@ impl TunnelChannelPort {
         if unsent.is_empty() {
             return;
         }
-        for (peer, friend) in unsent {
+        // Who is no longer a friend goes first: until PekoHub has it, they
+        // still read what is for friends.
+        let (friends, ended): (Vec<_>, Vec<_>) =
+            unsent.into_iter().partition(|(_, friend)| *friend);
+        for (peer, friend) in ended.into_iter().chain(friends) {
             let Some(id) = peer.strip_prefix("user:hub:") else {
                 continue;
             };
@@ -311,6 +315,11 @@ impl TunnelChannelPort {
                     if let Err(e) = sent {
                         warn!("a friendship that was sent is still kept: {e}");
                     }
+                }
+                // Refused for now, such as too many in a day: this one waits,
+                // the others do not.
+                Ok(answer) if matches!(answer.status, 402..=499) => {
+                    debug!(status = answer.status, "a friend not sent yet");
                 }
                 Ok(answer) => {
                     debug!(status = answer.status, "friends not sent yet");
