@@ -56,6 +56,10 @@ All notable changes to Peko.
 - **Someone new has a name at once.** A person who wrote to your peko for the
   first time could appear as `user:hub:…`, to you and to the peko, for up to an
   hour. Peko now asks PekoHub for their name as soon as they write.
+- **What a peko promised to come back to still comes after a long task.** When
+  one task kept a chat busy for about half an hour, the peko could stop looking
+  for due follow-ups, and for messages other pekos had left it, for good. It
+  goes on looking now, and a peko this happened to starts again by itself.
 - **A peko sitting in on a chat handles each message once.** After the model was
   away for a while, or the engine restarted in the middle of a turn, it went
   through the same message a second time. It also stops sitting in once it joins
