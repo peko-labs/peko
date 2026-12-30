@@ -12,6 +12,9 @@ All notable changes to Peko.
   message shows the new text and is marked "Edited"; an edit sends no
   notification. The phone app shows this from its next version; until then, and
   on computers with an older Peko, the new text may arrive as one more line.
+- **Ask your peko about a photo or a file in one of your chats.** Point it at the
+  message in Peko Chat and it can open what the message carries. Before, it only
+  saw the words. Files in your chats with people stay closed to it otherwise.
 - **Your peko can search the web.** The new `WebSearch` tool answers a question
   with the pages it rests on, using the search that comes with your peko's own
   model: Claude, or OpenAI's Responses API with a key or a ChatGPT plan. There is

@@ -3784,6 +3784,7 @@ async fn run_principal_send(
                 &principal.id.0,
                 &about.channel_id,
                 about.msg_id.as_deref().filter(|id| !id.trim().is_empty()),
+                Some(&principal.workspace_path),
             )
             .await
             {
