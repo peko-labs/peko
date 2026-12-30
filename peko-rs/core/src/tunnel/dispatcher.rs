@@ -11356,6 +11356,8 @@ mod tests {
         list: std::sync::Mutex<serde_json::Value>,
         calls: std::sync::Mutex<Vec<String>>,
         down: std::sync::atomic::AtomicBool,
+        /// It takes no more new friends today.
+        full: std::sync::atomic::AtomicBool,
     }
 
     impl FriendsHub {
@@ -11387,6 +11389,12 @@ mod tests {
                     .unwrap()
                     .push(format!("{} {path}", method.as_str()));
             }
+            if method == Method::Put && self.full.load(std::sync::atomic::Ordering::Relaxed) {
+                return Ok(HubAnswer {
+                    status: 429,
+                    text: "{}".into(),
+                });
+            }
             if let Some(fields) = body.and_then(|b| b.as_object()) {
                 for (key, value) in fields {
                     list[key] = value.clone();
@@ -11397,6 +11405,45 @@ mod tests {
                 text: list.to_string(),
             })
         }
+    }
+
+    /// Who is no longer a friend is sent first, and a refused new friend
+    /// holds up nobody else: until PekoHub knows, a removed friend still
+    /// reads what is for friends.
+    #[tokio::test]
+    async fn a_removed_friend_does_not_wait_behind_a_refused_one() {
+        use crate::tunnel::hub_directory::FakeAgentDirectory;
+
+        let [me, ann, ben, eve] = [1, 2, 3, 4].map(|n| uuid::Uuid::from_u128(n).to_string());
+        let address = |account: &str| format!("user:hub:{account}");
+        let rt = DmRuntime::new(Arc::new(FakeAgentDirectory::new())).await;
+        let port = rt.app.tunnel_channel_port();
+        port.local()
+            .link_local_user(&rt.app.runtime_did(), &me)
+            .await
+            .unwrap();
+        for (who, friend) in [(&ann, true), (&ben, true), (&eve, false)] {
+            port.local()
+                .set_unsent_friend(&me, &address(who), friend)
+                .await
+                .unwrap();
+        }
+        let hub = FriendsHub::default();
+        hub.full.store(true, std::sync::atomic::Ordering::Relaxed);
+        port.send_friends_through(&hub).await;
+        assert_eq!(
+            hub.calls(),
+            [
+                format!("DELETE /v1/me/friends/{eve}"),
+                format!("PUT /v1/me/friends/{ann}"),
+                format!("PUT /v1/me/friends/{ben}"),
+            ]
+        );
+        let left = port.local().unsent_friends(&me).await.unwrap();
+        assert_eq!(
+            left.into_iter().collect::<Vec<_>>(),
+            [(address(&ann), true), (address(&ben), true)]
+        );
     }
 
     /// Hub ADR-021: asking and accepting each say "a friend", once and only
