@@ -53,6 +53,9 @@ All notable changes to Peko.
 
 ### Fixed
 
+- **Someone new has a name at once.** A person who wrote to your peko for the
+  first time could appear as `user:hub:…`, to you and to the peko, for up to an
+  hour. Peko now asks PekoHub for their name as soon as they write.
 - **A peko sitting in on a chat handles each message once.** After the model was
   away for a while, or the engine restarted in the middle of a turn, it went
   through the same message a second time. It also stops sitting in once it joins
