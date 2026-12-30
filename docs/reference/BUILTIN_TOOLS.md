@@ -375,7 +375,7 @@ mention token; a person signed in to PekoHub also has a `handle` (ADR-124), uniq
 where names repeat. `resolve` accepts a scoped local or Hub reference (`peko:` and
 `principal:` name the same actor), a name (`ada` / `@ada`) or a person's handle
 (`@maya`) of an actor the run sees — one match is the answer, several are an error listing the candidates, an
-owner run also finds the principals hosted here and the people in its owner's own conversations, with those conversations in `owner_conversations` (ADR-165) — or a peko by its owner's PekoHub
+owner run also finds the principals hosted here and the people in its owner's own conversations, with those conversations in `owner_conversations`, and a group of the owner's by its name (ADR-165) — or a peko by its owner's PekoHub
 handle (`@frank/ada`): a peko the run sees whose directory `ownerHandle` matches,
 else (owner runs) PekoHub by handle, which answers for public pekos, the caller's
 owner's own, and pekos of people in a registered group with the caller's owner

@@ -185,6 +185,30 @@ impl ContactsTool {
         Ok(resolved)
     }
 
+    /// The owner's groups called `name`, or with it in their names, when
+    /// no one is: "Ogawayama trip" names a conversation, not a person.
+    async fn owners_group(
+        &self,
+        id: &PrincipalId,
+        stamp: &ActingFor,
+        name: &str,
+    ) -> anyhow::Result<Option<Value>> {
+        let wanted = name.trim().trim_start_matches('@').to_lowercase();
+        let groups: Vec<Value> = self
+            .owners_own(id, stamp)
+            .await?
+            .iter()
+            .filter(|c| {
+                c.name
+                    .as_ref()
+                    .is_some_and(|n| !wanted.is_empty() && n.to_lowercase().contains(&wanted))
+            })
+            .map(owners_row)
+            .collect();
+        Ok((!groups.is_empty())
+            .then(|| json!({ "owner_conversations": groups, "note": OWNERS_NOTE })))
+    }
+
     /// Learn `actor` into the principal's contact book.
     async fn remember(
         &self,
@@ -571,7 +595,8 @@ impl Tool for ContactsTool {
          group, participants, your wake policy). A run not acting for your owner sees only its own \
          conversation. `resolve`: one of them by address, name or handle, or someone your owner \
          talks with (`owner_conversations`: where; you may not be in it, and `Draft` writes a \
-         message there for your owner to send), or a peko elsewhere by \
+         message there for your owner to send), or a group of your owner's by its name, or a peko \
+         elsewhere by \
          its owner's PekoHub handle or its Hub ID, which adds it to your contacts. When several \
          share a name the call fails and lists them. Use the `address` in ChannelSend `to`. \
          `reachable: false`: this computer cannot route to them."
@@ -601,12 +626,20 @@ impl Tool for ContactsTool {
                 let (actors, channels) = self.discover(&id, &stamp).await?;
                 let mut listed =
                     json!({"actors":actors.into_values().collect::<Vec<_>>(),"channels":channels});
-                let owners = self.owners_own(&id, &stamp).await?.len();
-                if owners > 0 {
+                let owners = self.owners_own(&id, &stamp).await?;
+                if !owners.is_empty() {
+                    let groups: Vec<Value> = owners
+                        .iter()
+                        .filter(|c| c.name.is_some())
+                        .map(|c| json!({"channel": c.channel, "name": c.name}))
+                        .collect();
                     listed["note"] = json!(format!(
-                        "Conversations your owner has with others that you are not in: {owners}. \
-                         `resolve` finds the people in them; `Channel` `conversations` lists them."
+                        "Conversations your owner has with others that you are not in: {}. \
+                         `owner_groups` are the groups among them; `resolve` finds the people in \
+                         all of them. `ChannelRead` reads any of them by its `channel`.",
+                        owners.len()
                     ));
+                    listed["owner_groups"] = json!(groups);
                 }
                 Ok(listed)
             }
@@ -615,8 +648,13 @@ impl Tool for ContactsTool {
                     .get("reference")
                     .and_then(Value::as_str)
                     .ok_or_else(|| anyhow::anyhow!("Contacts resolve requires reference"))?;
-                let resolved = self.resolve_reference(&id, &stamp, reference).await?;
-                self.with_owners_own(&id, &stamp, resolved).await
+                match self.resolve_reference(&id, &stamp, reference).await {
+                    Ok(resolved) => self.with_owners_own(&id, &stamp, resolved).await,
+                    Err(refused) => self
+                        .owners_group(&id, &stamp, reference)
+                        .await?
+                        .ok_or(refused),
+                }
             }
             _ => anyhow::bail!("Contacts action must be list or resolve"),
         }

@@ -287,7 +287,7 @@ Returns `{channel, kind, participants, wake, events, has_more, next_cursor}` (`h
             "properties": {
                 "channel": {
                     "type": "string",
-                    "description": "The conversation's id: dm_…, chan_… or group:<slug>"
+                    "description": "The conversation's id: dm_…, chan_… or group:<slug>. `Contacts` gives the ids: `list` your own conversations and your owner's groups by name, `resolve` where your owner talks with someone."
                 },
                 "limit": {
                     "type": "integer",

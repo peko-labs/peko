@@ -406,6 +406,29 @@ mod tests {
             h.call_as(&owner, "Contacts", args).await.err(said);
         }
 
+        // A group of the owner's is found by its name.
+        let group = h.channel("prin_other", "Ogawayama trip").await;
+        h.channels
+            .invite(
+                &group,
+                &peko_subject::PrincipalId("prin_other".into()),
+                &peko_subject::ActorRef::User("local".into()),
+            )
+            .await
+            .unwrap();
+        let listed = h
+            .call_as(&owner, "Contacts", json!({"action": "list"}))
+            .await
+            .ok();
+        assert_eq!(listed["owner_groups"][0]["name"], "Ogawayama trip");
+        let args = json!({"action": "resolve", "reference": "ogawayama"});
+        let found = h.call_as(&owner, "Contacts", args).await.ok();
+        assert_eq!(
+            found["owner_conversations"][0]["channel"],
+            group.as_str(),
+            "{found}"
+        );
+
         // Someone else's turn learns neither.
         h.call_as(
             &visitor_in(&dm),
