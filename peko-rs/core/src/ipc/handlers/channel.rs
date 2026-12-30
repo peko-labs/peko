@@ -2126,6 +2126,12 @@ impl ChannelHandler {
             )
             .await;
         }
+        if let RequestPacket::ChannelPekoApprovalDecide { id, approve, .. } = &request {
+            use crate::principal::policy_gate::{owner_in_person, OWNER_IN_PERSON};
+            if !caller.is_terminal() && owner_in_person(id, *approve) {
+                return error_reply(sink, request_id, OWNER_IN_PERSON.into()).await;
+            }
+        }
         let (RequestPacket::ChannelPekoApprovals { channel, .. }
         | RequestPacket::ChannelPekoApprovalDecide { channel, .. }) = &request
         else {
@@ -4489,6 +4495,8 @@ mod tests {
         let (_tmp, host) = test_host();
         let handler = ChannelHandler::new(host.clone());
         let peer = PeerAddr::Ip("127.0.0.1:0".parse().unwrap());
+        let service =
+            CallerContext::from_api_key("svc".into(), vec![peko_auth::ApiKeyScope::Owner]);
         let jwt = CallerContext::from_jwt("alice".to_string());
         let dm = "dm_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
         for (request, caller, expected) in [
@@ -4563,6 +4571,62 @@ mod tests {
                     always: false,
                 },
                 test_caller(),
+                "no PekoHub connection",
+            ),
+            // A service with an owner key: not what goes out in the owner's name.
+            (
+                RequestPacket::ChannelPekoApprovalDecide {
+                    request_id: 9,
+                    channel: dm.into(),
+                    id: "apr_msg0123456789ab".into(),
+                    approve: true,
+                    always: false,
+                },
+                service.clone(),
+                "[forbidden]",
+            ),
+            (
+                RequestPacket::ChannelPekoApprovalDecide {
+                    request_id: 9,
+                    channel: dm.into(),
+                    id: "apr_intro0123456789ab".into(),
+                    approve: true,
+                    always: false,
+                },
+                service.clone(),
+                "[forbidden]",
+            ),
+            (
+                RequestPacket::ChannelPekoApprovalDecide {
+                    request_id: 9,
+                    channel: dm.into(),
+                    id: "apr_post0123456789ab".into(),
+                    approve: true,
+                    always: false,
+                },
+                service.clone(),
+                "[forbidden]",
+            ),
+            (
+                RequestPacket::ChannelPekoApprovalDecide {
+                    request_id: 9,
+                    channel: dm.into(),
+                    id: "apr_post0123456789ab".into(),
+                    approve: false,
+                    always: false,
+                },
+                service.clone(),
+                "no PekoHub connection",
+            ),
+            (
+                RequestPacket::ChannelPekoApprovalDecide {
+                    request_id: 9,
+                    channel: dm.into(),
+                    id: "apr_0123456789ab".into(),
+                    approve: true,
+                    always: false,
+                },
+                service.clone(),
                 "no PekoHub connection",
             ),
             (

@@ -2276,6 +2276,23 @@ async fn introduction_link(
     Ok(link)
 }
 
+/// What a service holding an HTTP key reads when [`owner_in_person`].
+pub(crate) const OWNER_IN_PERSON: &str =
+    "[forbidden] this is decided in Peko Chat, on your phone, or with `peko approve` on this \
+     computer, not with an API key";
+
+/// Whether this decision on request `id` is made by the owner alone, on
+/// their computer or phone, and not by a service holding an HTTP key: who
+/// may do what (ADR-134 D11), and a yes to what goes out in their name (a
+/// message, an introduction or a post, ADR-165).
+pub(crate) fn owner_in_person(id: &str, approve: bool) -> bool {
+    id.starts_with(crate::security::access_edit::REQUEST_ID_PREFIX)
+        || (approve
+            && (super::drafts::is_draft_id(id)
+                || super::introductions::is_introduction_id(id)
+                || super::publications::is_publication_id(id)))
+}
+
 /// Apply the owner's decision on request `id` and say what happened.
 /// Called only for the owner's own action — the desktop's buttons or the
 /// CLI (IPC `approval_decide`) — never for a message.

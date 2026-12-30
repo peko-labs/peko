@@ -630,41 +630,23 @@ impl RequestHandler for PrincipalHandler {
                 always,
                 sent_text,
             } => {
-                use crate::principal::policy_gate::{close_edited_draft, decide_request, Decision};
+                use crate::principal::policy_gate::{
+                    close_edited_draft, decide_request, owner_in_person, Decision, OWNER_IN_PERSON,
+                };
                 let decision = if approve {
                     Decision::Approve { always }
                 } else {
                     Decision::Deny
                 };
-                // ADR-134 D11: who may do what is decided on the owner's own
-                // computer or phone, not by a service holding an HTTP key.
-                let refused_key = id.starts_with(crate::security::access_edit::REQUEST_ID_PREFIX)
-                    && !caller.is_terminal();
                 let response = match owner_principal(host, &name, caller).await {
                     Err(message) => ResponsePacket::Error {
                         request_id,
                         message,
                     },
-                    Ok(_) if refused_key => ResponsePacket::Error {
-                        request_id,
-                        message: "[forbidden] access changes are decided in Peko Chat, on \
-                                  your phone, or with `peko approve` on this computer, not \
-                                  with an API key"
-                            .into(),
-                    },
-                    // ADR-165: a message in the owner's name is sent by the
-                    // owner, not by a service holding an HTTP key.
-                    Ok(_)
-                        if approve
-                            && crate::principal::drafts::is_draft_id(&id)
-                            && !caller.is_terminal() =>
-                    {
+                    Ok(_) if !caller.is_terminal() && owner_in_person(&id, approve) => {
                         ResponsePacket::Error {
                             request_id,
-                            message: "[forbidden] a drafted message is sent in Peko Chat, on \
-                                      your phone, or with `peko approve` on this computer, not \
-                                      with an API key"
-                                .into(),
+                            message: OWNER_IN_PERSON.into(),
                         }
                     }
                     Ok(principal) => {
