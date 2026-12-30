@@ -20,6 +20,7 @@ const detail = {
   memberCount: 3,
   runtimeId: "local",
 };
+vi.mock("../components/GroupFace", () => ({ default: () => null }));
 vi.mock("../hooks/useChannels", () => ({
   useChannel: () => ({ data: detail }),
   useChannelInfo: () => infoState,

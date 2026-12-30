@@ -51,6 +51,10 @@ All notable changes to Peko.
   It still asks first when the work would spend money, reach other people or be
   hard to take back, or when it would have to guess what you want.
 
+- **A group's icon shows who is in it.** Up to four of its members' faces stand
+  together where its initials were, in the chat list, the group's header and
+  everywhere else it appears. The phone app shows them from its next version.
+
 ### Fixed
 
 - **Someone new has a name at once.** A person who wrote to your peko for the

@@ -22,11 +22,11 @@ export type ForwardRow = ForwardDestination & {
   key: string;
   /** A line under the name: what the peko does, where it runs. */
   detail: string;
-  /** Whose face the row shows: a peko's, a person's, or a group's monogram. */
+  /** Whose face the row shows: a peko's, a person's, or a group's members'. */
   face:
     | { kind: "peko"; identity: PekoIdentity }
     | { kind: "person"; address: string }
-    | { kind: "group" };
+    | { kind: "group"; channelId: string };
 };
 
 /** The conversations of one kind, under their heading. */
@@ -101,7 +101,7 @@ export function useForwardDestinations(except: string): ForwardSection[] {
       const label = groupNames[i];
       if (label === null) return;
       const to = { kind: "channel", channelId: g.channelId, runtimeId: g.runtimeId } as const;
-      groupRows.push({ ...to, key: conversationKey(to), label, detail: "", face: { kind: "group" } });
+      groupRows.push({ ...to, key: conversationKey(to), label, detail: "", face: { kind: "group", channelId: g.channelId } });
     });
     const peopleRows: ForwardRow[] = (people ?? []).map((p) => {
       const to = { kind: "channel", channelId: p.channelId, runtimeId: "local", person: true } as const;

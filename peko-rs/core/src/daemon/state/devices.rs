@@ -73,6 +73,9 @@ const MAX_PERSON_NAME_CHARS: usize = 80;
 /// Longest group name a phone may give (as a roster chain allows).
 const MAX_GROUP_NAME_CHARS: usize = 128;
 
+/// The most faces a group's icon shows, as on the desktop.
+const GROUP_FACES: usize = 4;
+
 /// What the daemon keeps for phones and the device list.
 pub(crate) struct DeviceRuntime {
     pub(crate) gate: Arc<DeviceGate>,
@@ -636,6 +639,36 @@ impl AppState {
         config.identity.avatar.clone()
     }
 
+    /// Whose faces make a group's icon, as the desktop picks them
+    /// (`groupFaces`): the first others on its member list, and the person
+    /// while a place is left. Empty when the list can't be read.
+    async fn group_faces(&self, channel: &ChannelId) -> Vec<Value> {
+        let asked = RequestPacket::ChannelInfo {
+            request_id: 1,
+            channel: channel.as_str().to_string(),
+        };
+        let Ok(ResponsePacket::ChannelInfoResult { mut people, .. }) =
+            self.as_local_user(asked).await
+        else {
+            return Vec::new();
+        };
+        // Stable: the others keep their order.
+        people.sort_by_key(|p| p.you);
+        let mut faces = Vec::new();
+        for person in people.into_iter().take(GROUP_FACES) {
+            let mut face = json!({
+                "address": person.address,
+                "name": person.display_name.or(person.name),
+            });
+            if let Ok(actor) = ActorRef::from_str(&person.address) {
+                let info = self.channel_port.actor_info(&actor).await;
+                put(&mut face, "avatar", self.hosted_avatar(&info).await);
+            }
+            faces.push(face);
+        }
+        faces
+    }
+
     async fn verb_conversations(&self) -> Result<Value, String> {
         let store = self.store();
         let working = self.working_channels().await;
@@ -742,6 +775,7 @@ impl AppState {
                 }
                 ConversationKind::Group => {
                     row["name"] = json!(store.channel_name(&channel).await.unwrap_or_default());
+                    row["faces"] = json!(self.group_faces(&channel).await);
                 }
             }
             // A conversation nobody has written in yet is as new as the
@@ -4823,6 +4857,22 @@ mod tests {
             .map(|m| m.get("avatar").and_then(Value::as_str))
             .collect();
         assert_eq!(faces.iter().flatten().collect::<Vec<_>>(), [&"garden:fern"]);
+
+        // The list of chats says whose faces make the group's icon: the
+        // others first, then the person.
+        let list = rig.ask("conversations", json!({})).await.unwrap();
+        let row = list["conversations"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|c| c["channel"] == channel.as_str())
+            .unwrap();
+        let faces = row["faces"].as_array().unwrap();
+        assert_eq!(faces.len(), 2, "{row}");
+        assert_eq!(faces[0]["address"], mochi);
+        assert_eq!(faces[0]["name"], "Mochi");
+        assert_eq!(faces[0]["avatar"], "garden:fern");
+        assert_eq!(faces[1]["address"], members[0]["address"]);
 
         // What makes the person's own peko answer, and nobody else's row.
         let wake = |info: &Value, of: &str| {

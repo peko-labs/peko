@@ -344,7 +344,19 @@ function mockRow(peko: string, sender: string, text: string, about: unknown) {
 const channels = [
   { channelId: "chan_launch", name: "launch-plan", kind: "group" },
   { channelId: "chan_reading", name: "reading-club", kind: "group" },
+  { channelId: "chan_weekend", name: "weekend", kind: "group" },
 ];
+const inGroup = (name: string) => ({
+  address: `principal:local:prin_${name}`, aliases: [], kind: "principal", name, you: false, here: true,
+});
+const personInGroup = (name: string) => ({
+  address: `user:hub:${name.toLowerCase()}-account`, aliases: [], kind: "user", name, you: false, here: false,
+});
+/** Who is in a group besides you: the two pekos unless it says otherwise. */
+const mockMembers: Record<string, ReturnType<typeof inGroup>[]> = {
+  chan_reading: [inGroup("aria"), personInGroup("Rin"), personInGroup("Tom"), inGroup("bolt"), personInGroup("Yuki")],
+  chan_weekend: [inGroup("sage")],
+};
 
 /** A person you chat with: the mock's one DM with no peko in it. */
 /** How often other pekos woke one of yours in a group (runtime ADR-128). */
@@ -1227,7 +1239,7 @@ function handle(cmd: string, args: Record<string, unknown> = {}): unknown {
         channelId: c.channelId,
         kind: "group",
         name: c.name,
-        members: ["user:local", "principal:local:prin_aria", "principal:local:prin_bolt"],
+        members: ["user:local", ...(mockMembers[c.channelId] ?? [inGroup("aria"), inGroup("bolt")]).map((m) => m.address)],
         pekos: [
           { name: "aria", localId: "prin_aria", wake: "mention" },
           { name: "bolt", localId: "prin_bolt", wake: "human" },
@@ -1242,8 +1254,7 @@ function handle(cmd: string, args: Record<string, unknown> = {}): unknown {
         },
         people: [
           { address: "user:local", aliases: [], kind: "user", name: "mira", you: true, here: true },
-          { address: "principal:local:prin_aria", aliases: [], kind: "principal", name: "aria", you: false, here: true },
-          { address: "principal:local:prin_bolt", aliases: [], kind: "principal", name: "bolt", you: false, here: true },
+          ...(mockMembers[c.channelId] ?? [inGroup("aria"), inGroup("bolt")]),
         ],
         createdAt: ago(600),
       };
@@ -1332,7 +1343,10 @@ function handle(cmd: string, args: Record<string, unknown> = {}): unknown {
       ];
     // The mock is signed out of PekoHub: no one's face or profile from there.
     case "hub_people":
-      return [];
+      // Rin has a face on PekoHub; anyone else is their initials.
+      return (args.ids as string[]).includes(RIN.account)
+        ? [{ id: RIN.account, handle: "rin", displayName: RIN.name, preset: "garden:daisy", picture: null }]
+        : [];
     case "hub_person": {
       const person = MOCK_PEOPLE.find((p) => p.handle === String(args.handle).replace(/^@/, ""));
       return person

@@ -6,7 +6,7 @@ import GroupSharePanel from "../GroupSharePanel";
 import SettingsShell, { type ShellGroup } from "../SettingsShell";
 import { useChannel, useChannelInfo, useRenameGroup } from "../../hooks/useChannels";
 import { mayRename } from "../../lib/channelPeople";
-import { groupMonogram } from "../../lib/format";
+import GroupFace from "../GroupFace";
 
 /** The longest name the engine takes for a group. */
 const NAME_MAX = 128;
@@ -84,9 +84,7 @@ export default function GroupSettingsModal({
       testId="group-settings"
       head={
         <div className="flex min-w-0 items-center gap-2.5 px-1">
-          <span className="tile h-8 w-8 shrink-0 rounded-lg text-xs font-semibold">
-            {groupMonogram(current || channelId)}
-          </span>
+          <GroupFace channelId={channelId} name={current || channelId} />
           <div className="min-w-0">
             <h2 className="truncate text-sm font-semibold leading-tight text-fg">{current || channelId}</h2>
             <p className="truncate text-xs leading-tight text-fg-muted">{t("channel.header.group")}</p>
