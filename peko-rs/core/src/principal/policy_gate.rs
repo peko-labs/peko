@@ -2259,11 +2259,7 @@ async fn introduction_link(
     .await
     .map_err(|e| anyhow::anyhow!("the group was made, but PekoHub did not take it: {e}"))?;
     let (link, _) = port
-        .group_invite_link(
-            &channel,
-            &principal.id,
-            crate::tunnel::tunnel_channel_port::INVITE_LINK_DAYS,
-        )
+        .group_invite_link(&channel, &principal.id, peko_channel::INVITE_LINK_DAYS)
         .await
         .map_err(|e| anyhow::anyhow!("the group was made, but not its link: {e}"))?;
     Ok(link)

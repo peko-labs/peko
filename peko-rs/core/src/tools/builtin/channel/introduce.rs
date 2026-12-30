@@ -47,7 +47,7 @@ impl Tool for IntroduceTool {
 
     fn description(&self) -> String {
         format!(
-            r#"Put a person who wrote to you in touch with your owner. Your owner sees who it is, what the person would get and your exact words, and allows or refuses it; also when they have just asked you for it. The person does not know your owner's address: told to write to your owner, they have no way to until an introduction gives it.
+            r#"Put a person who wrote to you in touch with your owner. Your owner sees who it is, what the person would get and your exact words, and allows or refuses it; also when they have just asked you for it.
 
 On their yes, Peko does all of it: for `group` it makes the group with your owner and you in it, makes the link and sends it to the person; for `chat` it sends them your owner's address, so they can write to your owner directly. Your `text` goes with it, in your direct conversation with that person.
 
