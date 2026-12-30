@@ -378,7 +378,7 @@ impl ContactsTool {
             .await?;
         self.remember(id, &actor, Some(&result.agent_did)).await?;
         Ok(
-            json!({"actor":actor,"runtime_id":result.runtime_id,"local":result.runtime_id==context.caller_runtime_id}),
+            json!({"actor":actor,"owner":whose(self.port.as_ref(), &id.0, Some(&result.owner_principal), result.owner_handle.as_deref()).await,"runtime_id":result.runtime_id,"local":result.runtime_id==context.caller_runtime_id}),
         )
     }
 
@@ -540,6 +540,31 @@ impl ContactsTool {
     }
 }
 
+/// Whose peko another one is, as `me` is told: `your owner`, the owner's
+/// PekoHub handle, or `someone else`. `None` when its owner is not known.
+pub(super) async fn whose(
+    port: &dyn ChannelPort,
+    me: &str,
+    owner: Option<&ActorRef>,
+    handle: Option<&str>,
+) -> Option<String> {
+    let owner = owner.filter(|owner| !matches!(owner, ActorRef::Public))?;
+    // PekoHub names an account by its bare id; this computer's own
+    // directory gives the owner as it is.
+    let account = crate::tunnel::hub_directory::hub_owner(owner);
+    let mine = crate::security::owners::owner_of(me)
+        .and_then(|mine| mine.parse::<ActorRef>().ok())
+        .map(|mine| port.key_of(&mine));
+    if mine.is_some_and(|mine| mine == port.key_of(owner) || mine == port.key_of(&account)) {
+        return Some("your owner".into());
+    }
+    let handle = match handle {
+        Some(handle) => Some(handle.to_string()),
+        None => port.actor_info(&account).await.handle,
+    };
+    Some(handle.map_or_else(|| "someone else".into(), |handle| format!("@{handle}")))
+}
+
 /// Whether `actor` goes by `name`: its name, handle, display name or id.
 pub(super) fn is_named(actor: &Value, name: &str) -> bool {
     // ADR-124: a person by their PekoHub handle (@maya). ADR-142 D7: a
@@ -597,7 +622,8 @@ impl Tool for ContactsTool {
          talks with (`owner_conversations`: where; you may not be in it, and `Draft` writes a \
          message there for your owner to send), or a group of your owner's by its name, or a peko \
          elsewhere by \
-         its owner's PekoHub handle or its Hub ID, which adds it to your contacts. When several \
+         its owner's PekoHub handle or its Hub ID, which adds it to your contacts; `owner` says \
+         whose peko it is. When several \
          share a name the call fails and lists them. Use the `address` in ChannelSend `to`. \
          `reachable: false`: this computer cannot route to them."
             .into()
@@ -648,13 +674,27 @@ impl Tool for ContactsTool {
                     .get("reference")
                     .and_then(Value::as_str)
                     .ok_or_else(|| anyhow::anyhow!("Contacts resolve requires reference"))?;
-                match self.resolve_reference(&id, &stamp, reference).await {
-                    Ok(resolved) => self.with_owners_own(&id, &stamp, resolved).await,
+                let mut found = match self.resolve_reference(&id, &stamp, reference).await {
+                    Ok(resolved) => self.with_owners_own(&id, &stamp, resolved).await?,
                     Err(refused) => self
                         .owners_group(&id, &stamp, reference)
                         .await?
-                        .ok_or(refused),
+                        .ok_or(refused)?,
+                };
+                if found["owner"].is_null() && found["actor"]["kind"] == json!("principal") {
+                    let actor = &found["actor"];
+                    let owner = actor["local_id"]
+                        .as_str()
+                        .and_then(crate::security::owners::owner_of)
+                        .or_else(|| {
+                            let hub_id = actor["hub_id"].as_str()?;
+                            crate::security::owners::owner_of_remote(hub_id)
+                        })
+                        .and_then(|owner| owner.parse::<ActorRef>().ok());
+                    let owner = whose(self.port.as_ref(), &id.0, owner.as_ref(), None).await;
+                    found["owner"] = json!(owner);
                 }
+                Ok(found)
             }
             _ => anyhow::bail!("Contacts action must be list or resolve"),
         }

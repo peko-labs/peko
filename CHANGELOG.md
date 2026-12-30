@@ -6,6 +6,9 @@ All notable changes to Peko.
 
 ### Added
 
+- **A peko sees whose peko it is writing to.** Looking up another peko, or
+  sending it a message, now says whether it works for the same owner or for
+  someone else, and for whom.
 - **Your peko can introduce someone to you.** When a person who wrote to your
   peko suits you, it asks: you see who they are, what they would get and what it
   will write to them. On your yes, Peko makes a group with the three of you and

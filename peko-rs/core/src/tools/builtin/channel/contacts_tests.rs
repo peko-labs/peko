@@ -947,3 +947,51 @@ async fn an_owner_run_finds_a_peko_hosted_here_by_name() {
     );
     assert_eq!(book(&fx.caller).len(), 1);
 }
+
+/// Whose peko another one is comes with it: the owner's handle, `your
+/// owner` for a peko of the same owner, `someone else` without a handle,
+/// and nothing when the directory does not say.
+#[tokio::test]
+async fn resolve_says_whose_peko_it_is() {
+    let fx = Fixture::new().await;
+    let me = &fx.caller.id;
+    let mine: peko_auth::ActorRef = "user:hub:whose-me".parse().unwrap();
+    crate::security::owners::register(&me.0, &mine);
+    let said = |owner: &str, handle: Option<&str>| {
+        let mut hit = fx.directory.response.lock().unwrap();
+        hit.owner_principal = owner.parse().unwrap();
+        hit.owner_handle = handle.map(str::to_string);
+        hit.clone()
+    };
+    let port = fx.port.as_ref();
+    for (owner, handle, expected) in [
+        ("user:hub:whose-rob", Some("rob"), "@rob"),
+        ("user:hub:whose-rob", None, "someone else"),
+        // The directory's own spelling of an account: its bare id.
+        ("user:local:whose-me", Some("me"), "your owner"),
+        ("user:hub:whose-me", None, "your owner"),
+    ] {
+        let hit = said(owner, handle);
+        let whose = super::whose(
+            port,
+            &me.0,
+            Some(&hit.owner_principal),
+            hit.owner_handle.as_deref(),
+        )
+        .await;
+        assert_eq!(whose.as_deref(), Some(expected), "{owner}");
+    }
+    let nobody = super::whose(port, &me.0, Some(&peko_auth::ActorRef::Public), None).await;
+    assert!(nobody.is_none());
+
+    said("user:hub:whose-rob", Some("rob"));
+    let learned = fx.resolve(me, "principal:hub:remote-hub").await.unwrap();
+    assert_eq!(learned["owner"], "@rob");
+    // A peko on this computer: its owner is known here.
+    crate::security::owners::register(&fx.other.id.0, &mine);
+    let here = fx
+        .resolve(me, &format!("principal:local:{}", fx.other.id.0))
+        .await
+        .unwrap();
+    assert_eq!(here["owner"], "your owner");
+}
