@@ -368,6 +368,10 @@ request of kind `draft`; `ApprovalInfo.draft` holds the message, and
 `channel_drafts { channel_id }` → `channel_drafts_result { drafts: [{ peko,
 request }] }` lists one conversation's, for local callers. A phone reads a
 waiting draft's files with the `file` verb, the draft's id as `msg_id`.
+`Introduce` (`tools::builtin::IntroduceTool`, `principal::introductions`)
+files one of kind `introduction`, whose parts are in
+`ApprovalInfo.introduction`; approving it makes the group and its link, or
+takes the owner's address, and sends it to the person as the peko.
 IPC, local callers only and only for a conversation the person is a member
 of: `channel_annotations { channel_id }` →
 `channel_annotations_result { channel, rev, annotations }`;

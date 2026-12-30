@@ -366,6 +366,29 @@ const mockDraft = (id: string, peko: string, draft: Record<string, unknown>) => 
     draft,
   },
 });
+/** Someone who wrote to a peko, to be introduced to you (runtime ADR-165 D6). */
+let mockIntroductions = [
+  {
+    peko: "bolt",
+    request: {
+      id: "apr_intro1",
+      actor: "user:local",
+      trust: "trusted",
+      summary: "",
+      reason: "",
+      created_at: ago(1),
+      expires_at: ago(-1400),
+      kind: "introduction",
+      introduction: {
+        with: "user:hub:lena-account",
+        name: "Lena",
+        meet: "group",
+        group: "Climbing on Sunday",
+        text: "Hi Lena, Sunday at ten works. Here is a group with all of us, so you can settle where to meet.",
+      },
+    },
+  },
+];
 let mockDrafts = [
   mockDraft("apr_msg1", "aria", {
     channel: RIN.channelId,
@@ -1240,11 +1263,15 @@ function handle(cmd: string, args: Record<string, unknown> = {}): unknown {
       return args.decline ? "Declined." : "Saved.";
     // One message a peko wrote for you to send (runtime ADR-165).
     case "principal_approvals":
-      return mockDrafts.filter((d) => d.peko === args.name).map((d) => d.request);
+      return [
+        ...mockDrafts.filter((d) => d.peko === args.name).map((d) => d.request),
+        ...mockIntroductions.filter((d) => d.peko === args.name).map((d) => d.request),
+      ];
     case "channel_drafts":
       return mockDrafts.filter((d) => d.request.draft.channel === args.channelId);
     case "principal_decide_approval":
       mockDrafts = mockDrafts.filter((d) => d.request.id !== args.id);
+      mockIntroductions = mockIntroductions.filter((d) => d.request.id !== args.id);
       return "";
     case "channel_list":
       return channels.map((c) => ({ channelId: c.channelId, runtimeId: "local" }));

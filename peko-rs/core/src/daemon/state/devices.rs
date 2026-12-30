@@ -2260,6 +2260,7 @@ impl AppState {
                     "expires_at": record.expires_at.to_rfc3339(),
                     "kind": crate::principal::policy_gate::request_kind(&record),
                     "draft": crate::principal::drafts::draft_of(&record),
+                    "introduction": crate::principal::introductions::introduction_of(&record),
                 }));
             }
         }
@@ -6933,6 +6934,82 @@ mod tests {
             })
             .await
             .unwrap()
+    }
+
+    /// ADR-165 D6: the phone shows who would be introduced, and decides it.
+    /// Without PekoHub no link can be made: nothing is sent, that is said,
+    /// and the request is spent.
+    #[tokio::test]
+    async fn a_phone_decides_an_introduction() {
+        use crate::principal::introductions;
+        use peko_channel::ChannelPort as _;
+
+        const LENA: &str = "user:hub:3f0f3c55-0a53-4f0e-9f0e-1a2b3c4d5e6f";
+        let mut rig = Rig::new().await;
+        let peko = mochi(&rig).await;
+        let port = Arc::clone(&rig.app.tunnel_channel_port);
+        let dm = port
+            .ensure_dm(&peko.id, &LENA.parse().unwrap(), "/lena")
+            .await
+            .unwrap();
+        let sessions = peko.memory.sessions_dir();
+        let dir = sessions.parent().unwrap().join("approvals");
+        let file = || {
+            let params = json!({
+                "with": LENA, "name": "Lena", "channel": dm.as_str(), "meet": "group",
+                "group": "Lessons", "owner": "", "text": "Kai says yes.",
+            });
+            let call = crate::security::judge::GatedCall {
+                call_id: None,
+                principal_id: peko.id.0.clone(),
+                principal_name: Some("mochi".into()),
+                session_id: None,
+                agent_id: None,
+                workspace: None,
+                stamp: peko_tools_core::ActingFor::runtime(),
+                tool_name: introductions::INTRODUCE_TOOL_NAME.into(),
+                params,
+            };
+            introductions::file(&dir, call).unwrap().id
+        };
+
+        let id = file();
+        let listed = rig.ask("approvals", json!({})).await.unwrap();
+        let row = &listed["approvals"][0];
+        assert_eq!(row["kind"], "introduction", "{row}");
+        assert_eq!(row["introduction"]["name"], "Lena", "{row}");
+        assert_eq!(row["introduction"]["group"], "Lessons", "{row}");
+        let decide =
+            |id: &str, approve: bool| json!({"peko": "mochi", "id": id, "approve": approve});
+        rig.ask("approval_decide", decide(&id, false))
+            .await
+            .unwrap();
+        rig.ask("approval_decide", decide(&id, true))
+            .await
+            .unwrap_err();
+
+        let id = file();
+        let said = rig
+            .ask("approval_decide", decide(&id, true))
+            .await
+            .unwrap()
+            .to_string();
+        assert!(said.contains("not finished"), "{said}");
+        rig.ask("approval_decide", decide(&id, true))
+            .await
+            .unwrap_err();
+        let listed = rig.ask("approvals", json!({})).await.unwrap();
+        assert_eq!(listed["approvals"], json!([]));
+        let events = port
+            .peek_with_ids(&dm, &peko_channel::Checkpoint::zero())
+            .await
+            .unwrap();
+        assert!(
+            !events
+                .iter()
+                .any(|(_, e)| matches!(e, peko_channel::ChannelEvent::Posted { .. })),
+            "nothing reached Lena"
+        );
     }
 
     /// ADR-165: what a peko wrote for the person shows on the phone and in

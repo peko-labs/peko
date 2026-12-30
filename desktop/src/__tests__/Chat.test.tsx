@@ -59,6 +59,7 @@ vi.mock("../hooks/useAnnotations", () => ({
   useAnnotations: () => ({ on: () => [], add: async () => {}, remove: async () => {} }),
 }));
 vi.mock("../hooks/usePrincipals", () => ({
+  useLocalUserAccount: () => ({ data: null }),
   usePrincipals: () => principalsState,
   usePrincipalSend: () => sendMut,
   usePrincipalLog: () => ({
@@ -600,6 +601,47 @@ describe("Chat ToS gate", () => {
     await waitFor(() =>
       expect(decideMut.mutateAsync).toHaveBeenCalledWith(
         expect.objectContaining({ id: "apr_ab0123456789", approve: true, always: false }),
+      ),
+    );
+  });
+
+  // Runtime ADR-165 D6: someone the peko wants to introduce to you.
+  it.each([
+    ["group", "Lena gets a link to a new group, \u201cLessons\u201d", "Anyone who has the link can join."],
+    ["chat", "Lena gets your PekoHub address", "can write to you"],
+  ] as const)("shows a whole introduction in a %s, and decides it once", async (meet, what, who) => {
+    approvalsState.data = [
+      {
+        id: "apr_intro0123456789",
+        actor: "user:local:me",
+        trust: "trusted",
+        summary: "",
+        reason: "",
+        createdAt: "2026-12-30T10:00:00Z",
+        expiresAt: "2026-12-31T10:00:00Z",
+        kind: "introduction",
+        introduction: {
+          with: "user:hub:lena",
+          name: "Lena",
+          meet,
+          group: meet === "group" ? "Lessons" : "",
+          text: "Kai says yes.\nSee you there.",
+        },
+      },
+    ];
+    decideMut.mutateAsync.mockResolvedValue("");
+    render(<Chat />);
+    const card = screen.getByTestId("introduction-card");
+    expect(card).toHaveTextContent("alice wants to introduce Lena to you");
+    expect(screen.getByTestId("introduction-address")).toHaveTextContent("lena");
+    expect(screen.getByTestId("introduction-what")).toHaveTextContent(what);
+    expect(screen.getByTestId("introduction-what")).toHaveTextContent(who);
+    expect(screen.getByTestId("introduction-text").textContent).toBe("Kai says yes.\nSee you there.");
+    expect(screen.queryByRole("button", { name: "Always allow" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Introduce" }));
+    await waitFor(() =>
+      expect(decideMut.mutateAsync).toHaveBeenCalledWith(
+        expect.objectContaining({ id: "apr_intro0123456789", approve: true, always: false }),
       ),
     );
   });

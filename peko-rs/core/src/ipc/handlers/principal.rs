@@ -2880,6 +2880,7 @@ async fn approval_info(
             Some(port) => crate::principal::drafts::shown(port.as_ref(), record).await,
             None => None,
         },
+        introduction: crate::principal::introductions::introduction_of(record),
     }
 }
 

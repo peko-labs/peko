@@ -6,6 +6,11 @@ All notable changes to Peko.
 
 ### Added
 
+- **Your peko can introduce someone to you.** When a person who wrote to your
+  peko suits you, it asks: you see who they are, what they would get and what it
+  will write to them. On your yes, Peko makes a group with the three of you and
+  sends them the link, or gives them your address for a direct chat. Before, a
+  peko could not bring you together, and sometimes said that it had.
 - **Your peko can edit a message it sent.** It can write "looking into it" and
   later change that message to what it found, in your chat or in a group; when
   background work ends, it is shown its last message there so it can. The

@@ -1239,6 +1239,12 @@ registered to, while the computer is on their device list; the answer is
   `approve: false` and `sent_text` closes one the owner edited and sent
   themself. `channel_drafts {channel_id}` → `channel_drafts_result {drafts:
   [{peko, request}]}` lists those of one conversation (local callers only).
+  `kind: "introduction"` (ADR-165 D6) introduces someone who wrote to the peko
+  to its owner (`Introduce`, id `apr_intro<12 hex>`): its `params` are `{with,
+  name, channel, meet: chat|group, group, owner, text}`, which the row carries
+  as `introduction`, and once carried out `came` (`"sent"` or `{failed}`). It
+  is marked approved before anything is made or sent, so it is done at most
+  once; `always` is refused.
 - `Permission::Trusted` (`"trusted"`) is retired (ADR-113 D1). It still
   parses in an old `peko.toml`, confers nothing, and is refused when
   granted. At boot each named actor's grant becomes a `[contact."<address>"]`

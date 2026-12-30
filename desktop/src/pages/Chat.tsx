@@ -44,6 +44,7 @@ import { Loader2, MessageCircle, Plus, Paperclip, AlertTriangle, FileClock } fro
 import NoticeLine from "../components/chat/NoticeLine";
 import type { Answers, ApprovalRequest, ChatLogMessage, DraftedMessage, RunFailure } from "../types";
 import DraftCard from "../components/chat/DraftCard";
+import IntroductionCard from "../components/chat/IntroductionCard";
 import { ReplyingBar } from "../components/chat/Reactions";
 import { showsQuote } from "../lib/reactions";
 import { principalReact } from "../lib/api";
@@ -149,7 +150,7 @@ function askerName(request: ApprovalRequest): string {
 }
 
 /** Requests approved once, never *always*: a task run as you. */
-const ONCE_ONLY_KINDS = new Set(["page", "owner_task", "access_change", "access_request", "visitor_budget"]);
+const ONCE_ONLY_KINDS = new Set(["page", "owner_task", "access_change", "access_request", "visitor_budget", "introduction"]);
 
 /**
  * What is about your account rather than this peko's runs (runtime
@@ -206,6 +207,14 @@ function ApprovalCards({
           draft={r.draft}
           runtimeId={runtimeId}
           onOpen={runtimeId === "local" ? () => openDraft(r.draft!) : undefined}
+        />
+      ) : r.introduction ? (
+        <IntroductionCard
+          key={r.id}
+          peko={peko}
+          introduction={r.introduction}
+          busy={decide.isPending}
+          onDecide={(approve) => void act(r.id, approve)}
         />
       ) : (
         <div key={r.id} className="rounded-xl border border-warn/25 bg-warn-soft p-3.5 text-sm">

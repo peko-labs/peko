@@ -23,6 +23,7 @@ import type {
   AccessRule,
   Answers,
   ApprovalRequest,
+  Introduction,
   DraftedMessage,
   SecretRequest,
   SharedBrowser,
@@ -861,6 +862,7 @@ interface WireApproval {
   expires_at: string;
   kind?: string | null;
   group?: string | null;
+  introduction?: Introduction | null;
   draft?: {
     channel: string;
     conversation: "dm" | "group";
@@ -884,6 +886,7 @@ function approvalOf(a: WireApproval): ApprovalRequest {
     expiresAt: a.expires_at,
     kind: a.kind ?? null,
     group: a.group ?? null,
+    introduction: a.introduction ?? null,
     draft: a.draft
       ? {
           channel: a.draft.channel,

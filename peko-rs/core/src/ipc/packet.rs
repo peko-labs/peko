@@ -2672,6 +2672,10 @@ pub struct ApprovalInfo {
     /// sends it as the owner; it is never *always*.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub draft: Option<crate::principal::drafts::Draft>,
+    /// `introduction`: who would be introduced to the owner, how, and the
+    /// peko's words to them (ADR-165 D6). Never *always*.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub introduction: Option<crate::principal::introductions::Introduction>,
 }
 
 /// One of `ChannelDraftsResult`'s rows: whose draft, and the request.

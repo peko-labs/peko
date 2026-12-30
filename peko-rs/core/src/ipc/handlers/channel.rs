@@ -2130,6 +2130,7 @@ impl ChannelHandler {
                             // Its summary says all of it; the parts do not
                             // cross PekoHub yet.
                             draft: None,
+                            introduction: None,
                         })
                         .collect(),
                 }

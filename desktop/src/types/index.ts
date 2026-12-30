@@ -336,6 +336,21 @@ export interface ApprovalRequest {
   group?: string | null;
   /** `draft`: a message a peko wrote for you to send (runtime ADR-165). */
   draft?: DraftedMessage | null;
+  /** `introduction`: someone a peko wants to put you in touch with (runtime ADR-165 D6). */
+  introduction?: Introduction | null;
+}
+
+/** Someone who wrote to a peko, and what they get once you allow it. */
+export interface Introduction {
+  /** Their address and name. */
+  with: string;
+  name: string;
+  /** `chat`: your address. `group`: a link to a new group with you and the peko in it. */
+  meet: "chat" | "group";
+  /** The new group's name. */
+  group: string;
+  /** The peko's words to them; the link or your address follows. */
+  text: string;
 }
 
 /** A message a peko wrote for you to send as yourself, exactly as it would go out. */
