@@ -1554,8 +1554,9 @@ async fn retire_trusted(
 }
 
 /// Turn `keepalive` and `memory` on again where a model that could not be
-/// used, or an outage, switched them off, as 0.20.0 and earlier did. Now
-/// neither does. Returns the jobs turned on.
+/// used, or an outage, switched them off, as 0.20.0 and earlier did, or a
+/// conversation that was busy each time, as 0.22.1 did. Now none does.
+/// Returns the jobs turned on.
 ///
 /// A job its owner paused stays off. A pause leaves the failure count where
 /// it was, below the limit; only one paused and then fired by hand until it
@@ -1568,13 +1569,16 @@ fn resume_jobs_a_model_switched_off(
     now: DateTime<Utc>,
 ) -> Result<Vec<&'static str>> {
     use crate::common::disruption;
+    let busy = crate::session::ownership::is_run_active_message;
     let forgiven = |recorded: &str| {
         // A keepalive's run has a line for each conversation it answered.
-        recorded.lines().any(|line| {
-            !crate::session::ownership::is_run_active_message(line)
-                && (disruption::model_unusable(line).is_some()
-                    || disruption::failure_kind(&anyhow::anyhow!("{line}")) != disruption::FAILED)
-        })
+        (busy(recorded) && recorded.lines().all(busy))
+            || recorded.lines().any(|line| {
+                !busy(line)
+                    && (disruption::model_unusable(line).is_some()
+                        || disruption::failure_kind(&anyhow::anyhow!("{line}"))
+                            != disruption::FAILED)
+            })
     };
     let mut resumed = Vec::new();
     for id in [KEEPALIVE_JOB_ID, MEMORY_JOB_ID, ROUND_JOB_ID] {
@@ -2899,6 +2903,8 @@ mod tests {
         const IN_A_CONVERSATION: &str =
             "#dm_1: HTTP error 404: {\"code\":\"model_not_found\"}\nScheduled turn failed: \
              session root:self already has an active run in flight";
+        const BUSY: &str = "#dm_1: session 'root:peer' has an active run in flight \u{2014} \
+             retry after the run completes";
         const OUTAGE: &str = "Scheduled turn failed: HTTP error 429: insufficient_quota";
         const OTHER: &str = "Scheduled turn failed: HTTP error 400: invalid_request_error";
 
@@ -2906,6 +2912,7 @@ mod tests {
             (KEEPALIVE_JOB_ID, KEY),
             (KEEPALIVE_JOB_ID, IN_A_CONVERSATION),
             (KEEPALIVE_JOB_ID, OUTAGE),
+            (KEEPALIVE_JOB_ID, BUSY),
             (MEMORY_JOB_ID, KEY),
         ] {
             left(id, why, 3, "failed");
