@@ -2428,6 +2428,12 @@ async fn list_approvals(name: &str, json: bool) -> Result<()> {
                         println!("    {}", a.reason);
                         continue;
                     }
+                    if a.kind.as_deref() == Some("publication") {
+                        // ADR-165 D6: a post nobody else reads before your yes.
+                        println!("{}  {}", a.id, a.summary);
+                        println!("    expires {}", a.expires_at);
+                        continue;
+                    }
                     let who = a.actor_name.as_deref().map_or_else(
                         || super::shown_address(&a.actor),
                         |n| format!("{n} ({})", super::shown_address(&a.actor)),
@@ -2437,10 +2443,11 @@ async fn list_approvals(name: &str, json: bool) -> Result<()> {
                     println!("    expires {}", a.expires_at);
                 }
                 println!();
-                // ADR-100: a task run as you is approved once, never always.
+                // ADR-100, ADR-165 D6: a task run as you and a post are
+                // approved once, never always.
                 let always = if approvals
                     .iter()
-                    .any(|a| a.kind.as_deref() != Some("owner_task"))
+                    .any(|a| !matches!(a.kind.as_deref(), Some("owner_task" | "publication")))
                 {
                     " [--always]"
                 } else {
