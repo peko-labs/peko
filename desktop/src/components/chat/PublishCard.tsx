@@ -24,9 +24,9 @@ const FIELDS = [
 type Field = (typeof FIELDS)[number];
 
 /**
- * A post a peko wants to make public on PekoHub, or a change to one that
- * is (runtime ADR-165 D6): all of it, as readers would see it. Nothing new
- * is public until you allow it.
+ * A post a peko wants to make public on PekoHub or show your friends, or a
+ * change to one that is (runtime ADR-165 D6): all of it, as readers would
+ * see it. Nobody else sees anything new until you allow it.
  */
 export default function PublishCard({
   peko,
@@ -42,7 +42,17 @@ export default function PublishCard({
   const { t } = useTranslation();
   const directory = usePekoDirectory();
   const edit = publication.change === "edit";
-  const title = t(edit ? "chat.publish.titleEdit" : "chat.publish.title", { peko: directory.resolve(peko).label });
+  const friends = publication.audience === "friends";
+  const wasFriends = publication.before === "friends";
+  const heading = edit
+    ? friends
+      ? "chat.publish.titleEditFriends"
+      : "chat.publish.titleEdit"
+    : friends
+      ? "chat.publish.titleFriends"
+      : "chat.publish.title";
+  const reach = friends ? "chat.publish.whatFriends" : wasFriends ? "chat.publish.whatFromFriends" : "chat.publish.what";
+  const title = t(heading, { peko: directory.resolve(peko).label });
   // A field this version does not know is shown by PekoHub's own name.
   const label = (name: string) =>
     (FIELDS as readonly string[]).includes(name) ? t(`chat.publish.fields.${name as Field}`) : name;
@@ -62,7 +72,7 @@ export default function PublishCard({
       <p className="mt-1 text-xs text-fg-muted" data-testid="publish-what">
         {edit
           ? t("chat.publish.whatEdit", { fields: (publication.changed ?? []).map(label).join(", ") })
-          : t("chat.publish.what", { author: publication.author })}
+          : t(reach, { author: publication.author })}
       </p>
       <div
         className="mt-2 max-h-72 overflow-y-auto rounded-lg border border-line bg-surface p-2.5 text-fg"
@@ -84,10 +94,10 @@ export default function PublishCard({
       </div>
       <div className="mt-3 flex flex-wrap gap-2">
         <button type="button" disabled={busy} onClick={() => onDecide(true)} className="btn-primary btn-sm">
-          {t(edit ? "chat.publish.allowEdit" : "chat.publish.allow")}
+          {t(edit ? "chat.publish.allowEdit" : friends ? "chat.publish.allowFriends" : "chat.publish.allow")}
         </button>
         <button type="button" disabled={busy} onClick={() => onDecide(false)} className="btn-secondary btn-sm">
-          {t(edit ? "chat.publish.refuseEdit" : "chat.publish.refuse")}
+          {t(edit || wasFriends ? "chat.publish.refuseEdit" : "chat.publish.refuse")}
         </button>
       </div>
     </section>

@@ -2235,6 +2235,59 @@ impl IpcClient {
         self.request_response(req).await
     }
 
+    /// Your friends on PekoHub (Hub ADR-021). Answered with
+    /// `channel_friends_result`, as the next three are.
+    pub async fn channel_friends(&self) -> Result<serde_json::Value> {
+        ensure_daemon().await?;
+        let req = serde_json::json!({
+            "type": "channel_friends",
+            "protocol_version": PROTOCOL_VERSION,
+            "request_id": 1u64,
+        });
+        self.request_response(req).await
+    }
+
+    /// Make a person a friend, or end it for both.
+    pub async fn channel_friend_set(
+        &self,
+        account: &str,
+        friend: bool,
+    ) -> Result<serde_json::Value> {
+        ensure_daemon().await?;
+        let req = serde_json::json!({
+            "type": "channel_friend_set",
+            "protocol_version": PROTOCOL_VERSION,
+            "request_id": 1u64,
+            "account": account,
+            "friend": friend,
+        });
+        self.request_response(req).await
+    }
+
+    /// Whether everyone may message you without a request first.
+    pub async fn channel_open_to_messages(&self, open: bool) -> Result<serde_json::Value> {
+        ensure_daemon().await?;
+        let req = serde_json::json!({
+            "type": "channel_open_to_messages",
+            "protocol_version": PROTOCOL_VERSION,
+            "request_id": 1u64,
+            "open": open,
+        });
+        self.request_response(req).await
+    }
+
+    /// Which of the people you already talk to are friends.
+    pub async fn channel_friends_answer(&self, accounts: &[String]) -> Result<serde_json::Value> {
+        ensure_daemon().await?;
+        let req = serde_json::json!({
+            "type": "channel_friends_answer",
+            "protocol_version": PROTOCOL_VERSION,
+            "request_id": 1u64,
+            "accounts": accounts,
+        });
+        self.request_response(req).await
+    }
+
     /// Where you have read up to in each conversation, and how much is
     /// unread (runtime ADR-108 D5). Answered with
     /// `channel_read_state_result`.

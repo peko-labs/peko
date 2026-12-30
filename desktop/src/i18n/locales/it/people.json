@@ -7,14 +7,32 @@
   },
   "requests": {
     "title": "Richieste di messaggio",
-    "body": "vuole scriverti. Vedrai cosa ha scritto dopo aver accettato."
+    "body": "vuole scriverti. Vedrai cosa ha scritto dopo aver accettato. Accettando diventate amici."
+  },
+  "friends": {
+    "title": "Amici",
+    "hint": "Gli amici vedono i post che mostri solo agli amici su PekoHub. Diventate amici quando uno chiede di chattare e l’altro accetta. Se rimuovi qualcuno finisce per entrambi e la chat si chiude.",
+    "empty": "Ancora nessun amico.",
+    "open": "Tutti possono scrivermi",
+    "openHint": "Senza richiesta prima. Non rende nessuno tuo amico.",
+    "add": "Aggiungi agli amici",
+    "remove": "Rimuovi dagli amici",
+    "askTitle": "Queste persone sono tuoi amici?",
+    "askBody": "Chatti già con loro. Gli amici vedono i post che mostri solo agli amici. PekoHub saprà chi scegli, mai cosa scrivi, e sarete amici quando anche loro sceglieranno te.",
+    "askYes": "Sì, amici",
+    "askNo": "Non ora",
+    "removeTitle": "Rimuovere {{name}} dagli amici?",
+    "removeBody": "Finisce per entrambi e la chat si chiude. Quello che avete scritto resta. Per scrivere di nuovo, uno chiede e l’altro accetta.",
+    "closed": "Tu e {{name}} non siete più amici, quindi questa chat è chiusa.",
+    "askAgain": "Chiedi di tornare amici",
+    "asked": "Richiesta inviata. La chat si riapre quando {{name}} accetta."
   },
   "invited": "invitato",
   "accountPlaceholder": "Il suo @handle o ID account PekoHub",
   "namePlaceholder": "Come chiamare questa persona (facoltativo)",
   "opening": "Apertura…",
   "message": "Scrivi",
-  "requestHint": "Riceverà una richiesta di messaggio. Quello che scrivi arriverà quando avrà accettato.",
+  "requestHint": "Riceverà una richiesta di messaggio. Quello che scrivi arriverà quando avrà accettato. Chiedendo dici che è un tuo amico; se accetta, lo siete entrambi.",
   "noSuchHandle": "Nessuno su PekoHub usa @{{handle}}.",
   "signInFirst": "Accedi a PekoHub per chattare con altre persone."
 }

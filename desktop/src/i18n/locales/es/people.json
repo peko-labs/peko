@@ -7,14 +7,32 @@
   },
   "requests": {
     "title": "Solicitudes de mensaje",
-    "body": "quiere escribirte. Verás lo que escribió cuando aceptes."
+    "body": "quiere escribirte. Verás lo que escribió cuando aceptes. Al aceptar os hacéis amigos."
+  },
+  "friends": {
+    "title": "Amigos",
+    "hint": "Tus amigos ven las publicaciones que solo muestras a amigos en PekoHub. Os hacéis amigos cuando uno pide chatear y el otro acepta. Si quitas a alguien, termina para los dos y el chat se cierra.",
+    "empty": "Todavía no tienes amigos.",
+    "open": "Cualquiera puede escribirme",
+    "openHint": "Sin solicitud previa. No convierte a nadie en amigo.",
+    "add": "Añadir como amigo",
+    "remove": "Quitar de amigos",
+    "askTitle": "¿Estas personas son tus amigos?",
+    "askBody": "Ya chateas con ellas. Tus amigos ven las publicaciones que solo muestras a amigos. PekoHub sabrá a quién eliges, nunca lo que escribes, y seréis amigos cuando también te elijan.",
+    "askYes": "Sí, amigos",
+    "askNo": "Ahora no",
+    "removeTitle": "¿Quitar a {{name}} de tus amigos?",
+    "removeBody": "Termina para los dos y el chat se cierra. Lo que escribisteis se queda. Para volver a escribir, uno lo pide y el otro acepta.",
+    "closed": "{{name}} y tú ya no sois amigos, así que este chat está cerrado.",
+    "askAgain": "Pedir ser amigos de nuevo",
+    "asked": "Lo has pedido. El chat se abrirá de nuevo cuando {{name}} acepte."
   },
   "invited": "invitado",
   "accountPlaceholder": "Su @alias o ID de cuenta de PekoHub",
   "namePlaceholder": "Cómo llamarle (opcional)",
   "opening": "Abriendo…",
   "message": "Escribir",
-  "requestHint": "Recibirá una solicitud de mensaje. Lo que escribas le llegará cuando acepte.",
+  "requestHint": "Recibirá una solicitud de mensaje. Lo que escribas le llegará cuando acepte. Al pedirlo dices que es tu amigo; si acepta, lo sois los dos.",
   "noSuchHandle": "Nadie en PekoHub usa @{{handle}}.",
   "signInFirst": "Inicia sesión en PekoHub para chatear con otras personas."
 }

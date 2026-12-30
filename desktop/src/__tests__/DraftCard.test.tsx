@@ -55,6 +55,7 @@ vi.mock("../lib/api", () => ({
   personGroups: async () => [],
   personDms: () => personDmsMock(),
   channelUndelivered: async () => [],
+  friends: async () => ({ friends: [], waiting: [], openToMessages: false, askAbout: [] }),
   channelAnnotations: async () => ({ rev: 0, annotations: [] }),
   channelDrafts: (channel: string) => channelDraftsMock(channel),
   principalDecideApproval: (params: Record<string, unknown>) => decideMock(params),
@@ -195,6 +196,18 @@ describe("a message a peko wrote for you to send", () => {
     fireEvent.click(screen.getByTestId("channel-composer-send"));
     await waitFor(() => expect(postMock).toHaveBeenCalled());
     expect(decideMock).not.toHaveBeenCalled();
+  });
+
+  it("can only be dismissed once you and they are no longer friends", async () => {
+    personDmsMock.mockResolvedValue([
+      { channelId: "chan_alpha", peer: "user:hub:bob-id", account: "bob-id", name: "Bob", waiting: false, closed: true },
+    ]);
+    channelDraftsMock.mockResolvedValue([drafted({ files: [] })]);
+    wrap(<ChannelView />);
+    const card = await screen.findByTestId("draft-card");
+    await waitFor(() => expect(within(card).getByRole("button", { name: "Send" })).toBeDisabled());
+    expect(within(card).queryByRole("button", { name: "Edit" })).toBeNull();
+    expect(within(card).getByRole("button", { name: "Dismiss" })).toBeEnabled();
   });
 
   it("is dismissed without sending", async () => {

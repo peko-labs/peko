@@ -7,14 +7,32 @@
   },
   "requests": {
     "title": "Message requests",
-    "body": "wants to message you. You'll see what they wrote once you accept."
+    "body": "wants to message you. You'll see what they wrote once you accept. Accepting makes you friends."
+  },
+  "friends": {
+    "title": "Friends",
+    "hint": "Friends see the posts you show only to friends on PekoHub. You become friends when one of you asks to chat and the other accepts. Removing someone ends it for both of you and closes your chat.",
+    "empty": "No friends yet.",
+    "open": "Everyone can message me",
+    "openHint": "No request first. It makes nobody a friend.",
+    "add": "Add friend",
+    "remove": "Remove friend",
+    "askTitle": "Are these people your friends?",
+    "askBody": "You already chat with them. Friends see the posts you show only to friends. PekoHub learns who you choose, never what you write, and you are friends once they choose you too.",
+    "askYes": "Yes, friends",
+    "askNo": "Not now",
+    "removeTitle": "Remove {{name}} as a friend?",
+    "removeBody": "It ends for both of you, and your chat closes. What you wrote stays. To write again, one of you asks and the other accepts.",
+    "closed": "You and {{name}} are no longer friends, so this chat is closed.",
+    "askAgain": "Ask to be friends again",
+    "asked": "You asked. The chat opens again once {{name}} accepts."
   },
   "invited": "invited",
   "accountPlaceholder": "Their @handle or PekoHub account ID",
   "namePlaceholder": "What to call them (optional)",
   "opening": "Opening…",
   "message": "Message",
-  "requestHint": "They get a message request. What you write reaches them once they accept.",
+  "requestHint": "They get a message request. What you write reaches them once they accept. Asking says they are your friend, and accepting makes it mutual.",
   "noSuchHandle": "No one on PekoHub goes by @{{handle}}.",
   "signInFirst": "Sign in to PekoHub to chat with other people."
 }

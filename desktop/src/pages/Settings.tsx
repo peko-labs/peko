@@ -30,6 +30,7 @@ import PekoMark from "../components/PekoMark";
 import ChatgptPlanModal from "../components/modals/ChatgptPlanModal";
 import ModelGalleryCard from "../components/models/ModelGalleryCard";
 import BlockedPeople from "../components/BlockedPeople";
+import FriendsSetting from "../components/Friends";
 import YourNameSetting from "../components/YourNameSetting";
 import YourPekoSetting from "../components/YourPekoSetting";
 import KeepAwakeSetting from "../components/KeepAwakeSetting";
@@ -151,6 +152,7 @@ function AccountSection() {
       <YourNameSetting className={CARD} />
       <YourPekoSetting className={CARD} />
       <HubListingSetting className={CARD} />
+      <FriendsSetting className={CARD} />
       <BlockedPeople className={CARD} />
     </div>
   );

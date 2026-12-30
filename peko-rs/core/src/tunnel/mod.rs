@@ -63,8 +63,8 @@ pub use protocol::{
 };
 pub use tunnel_channel_audit::{emit_forwarded_outbound, emit_received_inbound};
 pub use tunnel_channel_port::{
-    human_dm_channel_id, person_dm_channel_id, AvatarPeko, DmRequestAnswer, HistoryPage, HubDm,
-    PersonDm, TunnelChannelPort, ATTACHMENT_CHUNK_BYTES, HISTORY_PAGE_LIMIT,
+    human_dm_channel_id, person_dm_channel_id, AvatarPeko, DmRequestAnswer, FriendRow, FriendsList,
+    HistoryPage, HubDm, PersonDm, TunnelChannelPort, ATTACHMENT_CHUNK_BYTES, HISTORY_PAGE_LIMIT,
 };
 pub use tunnel_channel_signature::{
     browser_text_digest, verify_peko_browser, verify_peko_browser_request, PekoBrowserPayload,

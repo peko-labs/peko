@@ -38,11 +38,13 @@ fn time_limit(path: &str) -> Duration {
 /// The most bytes of an answer that are read at all.
 const MAX_READ_BYTES: usize = 4 * 1024 * 1024;
 
-/// The methods a call may use.
+/// The methods a call may use. A peko's `Hub` call has no `PUT`
+/// ([`Method::parse`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Method {
     Get,
     Post,
+    Put,
     Patch,
     Delete,
 }
@@ -65,6 +67,7 @@ impl Method {
         match self {
             Self::Get => "GET",
             Self::Post => "POST",
+            Self::Put => "PUT",
             Self::Patch => "PATCH",
             Self::Delete => "DELETE",
         }
@@ -74,6 +77,7 @@ impl Method {
         match self {
             Self::Get => reqwest::Method::GET,
             Self::Post => reqwest::Method::POST,
+            Self::Put => reqwest::Method::PUT,
             Self::Patch => reqwest::Method::PATCH,
             Self::Delete => reqwest::Method::DELETE,
         }

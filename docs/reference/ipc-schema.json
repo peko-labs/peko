@@ -518,6 +518,27 @@
       ],
       "type": "object"
     },
+    "Audience": {
+      "description": "Who a post is there for, the fewest first.",
+      "oneOf": [
+        {
+          "enum": [
+            "public"
+          ],
+          "type": "string"
+        },
+        {
+          "const": "private",
+          "description": "The owner and their pekos.",
+          "type": "string"
+        },
+        {
+          "const": "friends",
+          "description": "Also the owner's friends, and their pekos.",
+          "type": "string"
+        }
+      ]
+    },
     "AuditEvent": {
       "description": "Audit event",
       "properties": {
@@ -4343,6 +4364,101 @@
           "type": "object"
         },
         {
+          "description": "This runtime's person's friends as PekoHub keeps them (Hub ADR-021),\nand the people they already talk to and were never asked about.\nLocal callers only, as the next three; each is answered with\n`channel_friends_result`.",
+          "properties": {
+            "request_id": {
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": {
+              "const": "channel_friends",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "request_id"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Make a person a friend by PekoHub account, or end it for both. They\nare friends once both said so.",
+          "properties": {
+            "account": {
+              "type": "string"
+            },
+            "friend": {
+              "type": "boolean"
+            },
+            "request_id": {
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": {
+              "const": "channel_friend_set",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "request_id",
+            "account",
+            "friend"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Whether everyone may message this runtime's person without a request\nfirst.",
+          "properties": {
+            "open": {
+              "type": "boolean"
+            },
+            "request_id": {
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": {
+              "const": "channel_open_to_messages",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "request_id",
+            "open"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Answer which of the people in `ask_about` are friends: these, maybe\nnone. Asked once per account.",
+          "properties": {
+            "accounts": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "request_id": {
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": {
+              "const": "channel_friends_answer",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "request_id",
+            "accounts"
+          ],
+          "type": "object"
+        },
+        {
           "description": "Scroll-back in a DM with a remote peko (ADR-091 D4): the page of\nposts before `before` (a `msg_id`), from the peko's host. Not\nstored on this runtime. Local callers only; answered with\n`ChannelHistoryPage`.",
           "properties": {
             "before": {
@@ -6229,12 +6345,12 @@
       "oneOf": [
         {
           "const": "publish",
-          "description": "A private post becomes public.",
+          "description": "More people may read the post.",
           "type": "string"
         },
         {
           "const": "edit",
-          "description": "A public post changes.",
+          "description": "A post that others read changes.",
           "type": "string"
         }
       ]
@@ -7268,6 +7384,31 @@
         "local_only"
       ],
       "type": "string"
+    },
+    "FriendRow": {
+      "description": "Someone in a person's list.",
+      "properties": {
+        "account": {
+          "description": "Their PekoHub account ID.",
+          "type": "string"
+        },
+        "handle": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "name": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "account"
+      ],
+      "type": "object"
     },
     "GroupInvitation": {
       "description": "A group's invitation waiting for the person's answer (ADR-092 D2),\nkept on each of their runtimes until they accept or decline.",
@@ -8580,6 +8721,10 @@
           "$ref": "#/$defs/ChannelId",
           "description": "The DM (`dm_<sha256>`) on this runtime."
         },
+        "closed": {
+          "description": "Their friendship ended (Hub ADR-021 D2): nothing is written here\nuntil they are friends again.",
+          "type": "boolean"
+        },
         "name": {
           "description": "What they are called here, when known.",
           "type": [
@@ -9069,8 +9214,13 @@
       "type": "object"
     },
     "Publication": {
-      "description": "A post as it would be public, as the request holds it.",
+      "description": "A post as it would be shown, as the request holds it.",
       "properties": {
+        "audience": {
+          "$ref": "#/$defs/Audience",
+          "default": "public",
+          "description": "Who may read it after the yes."
+        },
         "author": {
           "description": "Whose name it shows: `@handle`, or the post's alias.",
           "type": "string"
@@ -9078,6 +9228,11 @@
         "base": {
           "description": "When the post had last changed as it was read for the request.",
           "type": "string"
+        },
+        "before": {
+          "$ref": "#/$defs/Audience",
+          "default": "private",
+          "description": "Who may read it now."
         },
         "body": {
           "type": "string"
@@ -9087,7 +9242,7 @@
         },
         "changed": {
           "default": [],
-          "description": "For [`Change::Edit`]: the names of what it changes.",
+          "description": "The names of what the yes changes in it, beside who reads it.",
           "items": {
             "type": "string"
           },
@@ -13190,6 +13345,105 @@
           "x-stability": "stable"
         },
         {
+          "description": "This runtime's person's friends as PekoHub keeps them (Hub ADR-021),\nand the people they already talk to and were never asked about.\nLocal callers only, as the next three; each is answered with\n`channel_friends_result`.",
+          "properties": {
+            "request_id": {
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": {
+              "const": "channel_friends",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "request_id"
+          ],
+          "type": "object",
+          "x-stability": "internal"
+        },
+        {
+          "description": "Make a person a friend by PekoHub account, or end it for both. They\nare friends once both said so.",
+          "properties": {
+            "account": {
+              "type": "string"
+            },
+            "friend": {
+              "type": "boolean"
+            },
+            "request_id": {
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": {
+              "const": "channel_friend_set",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "request_id",
+            "account",
+            "friend"
+          ],
+          "type": "object",
+          "x-stability": "internal"
+        },
+        {
+          "description": "Whether everyone may message this runtime's person without a request\nfirst.",
+          "properties": {
+            "open": {
+              "type": "boolean"
+            },
+            "request_id": {
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": {
+              "const": "channel_open_to_messages",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "request_id",
+            "open"
+          ],
+          "type": "object",
+          "x-stability": "internal"
+        },
+        {
+          "description": "Answer which of the people in `ask_about` are friends: these, maybe\nnone. Asked once per account.",
+          "properties": {
+            "accounts": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "request_id": {
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": {
+              "const": "channel_friends_answer",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "request_id",
+            "accounts"
+          ],
+          "type": "object",
+          "x-stability": "internal"
+        },
+        {
           "description": "Scroll-back in a DM with a remote peko (ADR-091 D4): the page of\nposts before `before` (a `msg_id`), from the peko's host. Not\nstored on this runtime. Local callers only; answered with\n`ChannelHistoryPage`.",
           "properties": {
             "before": {
@@ -16108,6 +16362,54 @@
           ],
           "type": "object",
           "x-stability": "stable"
+        },
+        {
+          "description": "Response to `ChannelFriends` and what changes them (Hub ADR-021).",
+          "properties": {
+            "ask_about": {
+              "description": "The people this person already talks to and was never asked about;\nempty once they answered.",
+              "items": {
+                "$ref": "#/$defs/FriendRow"
+              },
+              "type": "array"
+            },
+            "friends": {
+              "items": {
+                "$ref": "#/$defs/FriendRow"
+              },
+              "type": "array"
+            },
+            "open_to_messages": {
+              "description": "Anyone may message this person without a request first.",
+              "type": "boolean"
+            },
+            "request_id": {
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": {
+              "const": "channel_friends_result",
+              "type": "string"
+            },
+            "waiting": {
+              "description": "They were asked, and have not said yes.",
+              "items": {
+                "$ref": "#/$defs/FriendRow"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "type",
+            "request_id",
+            "friends",
+            "waiting",
+            "open_to_messages",
+            "ask_about"
+          ],
+          "type": "object",
+          "x-stability": "internal"
         },
         {
           "description": "Response to `ChannelBoard` (ADR-101): the board's items worth\nshowing (everything not done, and what was done in the last day),\nin the order they were added. Each item carries its full `id` and\nits `short` reference.\nResponse to `ChannelUndelivered`: undelivered posts by `msg_id`,\noldest first; empty when everything arrived.",

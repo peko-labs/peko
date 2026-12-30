@@ -375,6 +375,9 @@ impl AppState {
             "open_dm" => self.verb_open_dm(args).await,
             "person_block" => self.verb_person_block(args).await,
             "blocked" => self.verb_blocked().await,
+            "friends" | "friend_set" | "open_to_messages" | "friends_answer" => {
+                self.verb_friends(verb, args).await
+            }
             "group_create" => self.verb_group_create(args).await,
             "group_info" => self.verb_group_info(args).await,
             "group_add" => self.verb_group_add(device, args).await,
@@ -711,11 +714,12 @@ impl AppState {
         // ADR-095 D6: the person's DMs with other people, and whether the
         // other person has accepted yet, as the desktop is told; and whom
         // they blocked, since nothing from them arrives there any more.
-        let mut person_dms: HashMap<String, bool> = HashMap::new();
+        let mut person_dms: HashMap<String, (bool, bool)> = HashMap::new();
         let mut blocked = Vec::new();
         if let Some(account) = account.as_deref() {
+            self.tunnel_channel_port.look_at_ended(account);
             for dm in self.tunnel_channel_port.person_dm_summaries(account).await {
-                person_dms.insert(dm.channel.as_str().to_string(), dm.waiting);
+                person_dms.insert(dm.channel.as_str().to_string(), (dm.waiting, dm.closed));
             }
             blocked = store.blocked_people(account).await.unwrap_or_default();
         }
@@ -774,8 +778,12 @@ impl AppState {
             if let Ok(Some(sitting)) = store.sit_in(&channel).await {
                 row["sit_in"] = json!(sitting.on.as_str());
             }
-            if let Some(waiting) = person_dms.get(channel.as_str()) {
+            if let Some((waiting, closed)) = person_dms.get(channel.as_str()) {
                 row["waiting"] = json!(waiting);
+                // Hub ADR-021 D2: read, not written in.
+                if *closed {
+                    row["closed"] = json!(true);
+                }
             }
             match kind {
                 ConversationKind::Dm => {
@@ -908,6 +916,44 @@ impl AppState {
                 "account": id,
                 "blocked": people.contains(&format!("user:hub:{id}")),
             })),
+            _ => Err("unexpected answer".into()),
+        }
+    }
+
+    /// The person's friends (Hub ADR-021), as the desktop shows and changes
+    /// them; every one of these answers with the list as it is then.
+    async fn verb_friends(&self, verb: &str, args: &Value) -> Result<Value, String> {
+        let request_id = 1;
+        let flag = |name: &str| {
+            args.get(name)
+                .and_then(Value::as_bool)
+                .ok_or_else(|| format!("[bad_request] `{name}` is true or false"))
+        };
+        let request = match verb {
+            "friend_set" => RequestPacket::ChannelFriendSet {
+                request_id,
+                account: arg_str(args, "account")?.to_string(),
+                friend: flag("friend")?,
+            },
+            "open_to_messages" => RequestPacket::ChannelOpenToMessages {
+                request_id,
+                open: flag("open")?,
+            },
+            "friends_answer" => RequestPacket::ChannelFriendsAnswer {
+                request_id,
+                accounts: args
+                    .get("accounts")
+                    .and_then(|a| serde_json::from_value(a.clone()).ok())
+                    .ok_or_else(|| {
+                        "[bad_request] `accounts` is a list of PekoHub account IDs".to_string()
+                    })?,
+            },
+            _ => RequestPacket::ChannelFriends { request_id },
+        };
+        match self.as_local_user(request).await? {
+            ResponsePacket::ChannelFriendsResult { list, .. } => {
+                serde_json::to_value(list).map_err(|e| e.to_string())
+            }
             _ => Err("unexpected answer".into()),
         }
     }
@@ -2145,7 +2191,14 @@ impl AppState {
         self.channel_port
             .post(&channel, &me, msg)
             .await
-            .map_err(|e| format!("could not post: {e}"))?;
+            .map_err(|e| match e {
+                peko_channel::ChannelError::Adapter(said)
+                    if said == crate::tunnel::tunnel_channel_port::CHAT_CLOSED =>
+                {
+                    format!("[closed] {said}")
+                }
+                other => format!("could not post: {other}"),
+            })?;
         self.drop_uploads(device, named).await;
         drop(posting);
         // Whose clock this turn, and what the peko schedules, goes by.

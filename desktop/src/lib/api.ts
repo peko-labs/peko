@@ -2613,6 +2613,8 @@ export interface PersonDm {
   name: string | null;
   /** They haven't accepted yet: nothing you wrote has reached them. */
   waiting: boolean;
+  /** You are no longer friends: there to read, not to write in (Hub ADR-021 D2). */
+  closed: boolean;
 }
 
 /**
@@ -2668,6 +2670,43 @@ export async function blockedPeople(): Promise<BlockedPerson[]> {
 /** Block or unblock a person by account ID; returns everyone blocked now. */
 export async function setPersonBlocked(account: string, blocked: boolean): Promise<BlockedPerson[]> {
   return invoke<BlockedPerson[]>("set_person_blocked", { account, blocked });
+}
+
+/** Someone in your friends list on PekoHub (Hub ADR-021). */
+export interface Friend {
+  account: string;
+  name?: string | null;
+  handle?: string | null;
+}
+
+export interface FriendsList {
+  friends: Friend[];
+  /** You asked them, and they have not said yes. */
+  waiting: Friend[];
+  /** Anyone may message you without a request first. */
+  openToMessages: boolean;
+  /** People you already talk to and were never asked about. */
+  askAbout: Friend[];
+}
+
+/** Your friends; null when not signed in. */
+export async function friends(): Promise<FriendsList | null> {
+  return invoke<FriendsList | null>("friends");
+}
+
+/** Make someone a friend, or end it for both of you. */
+export async function setFriend(account: string, friend: boolean): Promise<FriendsList> {
+  return invoke<FriendsList>("set_friend", { account, friend });
+}
+
+/** Whether everyone may message you without a request first. */
+export async function setOpenToMessages(open: boolean): Promise<FriendsList> {
+  return invoke<FriendsList>("set_open_to_messages", { open });
+}
+
+/** Which of the people in `askAbout` are friends; none is an answer too. */
+export async function answerFriends(accounts: string[]): Promise<FriendsList> {
+  return invoke<FriendsList>("answer_friends", { accounts });
 }
 
 /** Where you have read up to in one conversation (runtime ADR-108 D5). */

@@ -21,6 +21,7 @@ export default function DraftCard({
   draft,
   runtimeId,
   quoted,
+  closed,
   onEdit,
   onOpen,
 }: {
@@ -30,6 +31,8 @@ export default function DraftCard({
   runtimeId?: string;
   /** The message it replies to, when it is on screen. */
   quoted?: string;
+  /** The conversation is closed: it can only be dismissed. */
+  closed?: boolean;
   onEdit?: () => void;
   onOpen?: () => void;
 }) {
@@ -81,13 +84,13 @@ export default function DraftCard({
       <div className="mt-3 flex flex-wrap gap-2">
         <button
           type="button"
-          disabled={decide.isPending}
+          disabled={decide.isPending || closed}
           onClick={() => void act(true)}
           className="btn-primary btn-sm"
         >
           {t("chat.draft.send")}
         </button>
-        {onEdit && (
+        {onEdit && !closed && (
           <button type="button" disabled={decide.isPending} onClick={onEdit} className="btn-secondary btn-sm">
             {t("chat.draft.edit")}
           </button>

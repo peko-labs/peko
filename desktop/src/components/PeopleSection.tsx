@@ -64,6 +64,7 @@ export function DmRequests() {
       void qc.invalidateQueries({ queryKey: ["dm-requests"] });
       void qc.invalidateQueries({ queryKey: ["person-dms"] });
       void qc.invalidateQueries({ queryKey: ["blocked-people"] });
+      void qc.invalidateQueries({ queryKey: ["friends"] });
       if (opened) open(opened);
     },
   });
@@ -208,6 +209,7 @@ export function MessagePersonForm({ onClose }: { onClose: () => void }) {
     },
     onSuccess: (channelId) => {
       void qc.invalidateQueries({ queryKey: ["person-dms"] });
+      void qc.invalidateQueries({ queryKey: ["friends"] });
       onClose();
       open(channelId);
     },

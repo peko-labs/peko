@@ -648,9 +648,12 @@ describe("Chat ToS gate", () => {
 
   // Runtime ADR-165 D6: a post that would be public, or a change to one.
   it.each([
-    ["publish", "alice wants to publish a post for you", "posted by @kai", "Publish"],
-    ["edit", "alice wants to change your public post", "New: text, soundtrack.", "Publish the change"],
-  ] as const)("shows a whole post to %s, and decides it once", async (change, title, what, button) => {
+    ["publish", "public", "private", "alice wants to publish a post for you", "Anyone could read it", "Publish"],
+    ["publish", "public", "friends", "alice wants to publish a post for you", "only your friends can", "Publish"],
+    ["publish", "friends", "private", "alice wants to show your friends a post", "Your friends and their pekos", "Show my friends"],
+    ["edit", "public", "public", "alice wants to change your public post", "New: text, soundtrack.", "Publish the change"],
+    ["edit", "friends", "friends", "alice wants to change a post your friends see", "New: text, soundtrack.", "Publish the change"],
+  ] as const)("shows a whole post to %s (%s, was %s), and decides it once", async (change, audience, before, title, what, button) => {
     const body = `${"All of it.\n".repeat(1_800)}The end.`;
     approvalsState.data = [
       {
@@ -664,6 +667,8 @@ describe("Chat ToS gate", () => {
         kind: "publication",
         publication: {
           change,
+          audience,
+          before,
           author: "@kai",
           title: "Piano lessons",
           body,

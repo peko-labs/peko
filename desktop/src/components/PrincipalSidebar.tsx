@@ -61,6 +61,7 @@ import {
   usePeople,
   usePersonDmNavigate,
 } from "./PeopleSection";
+import { AskAboutContacts, ConfirmRemoveFriend, useFriends, useSetFriend } from "./Friends";
 import { PersonProfileModal } from "./PersonFace";
 import { personLabel } from "../lib/people";
 import { MESSAGE_PERSON_EVENT } from "../lib/pekohubSignIn";
@@ -185,6 +186,8 @@ function ChatContextMenu({
     blocked: boolean;
     onBlock: () => void;
     onUnblock: () => void;
+    /** Whether they are your friend (or asked to be); absent while that is not known. */
+    friend?: { is: boolean; onSet: (friend: boolean) => void };
     /** Your peko for this chat, and how to open it beside the chat (runtime ADR-155). */
     peko?: { name: string; onOpen: () => void };
   };
@@ -209,6 +212,11 @@ function ChatContextMenu({
             </MenuItem>
           )}
           <MenuDivider />
+          {person.friend && !person.blocked && (
+            <MenuItem onClick={() => pick(() => person.friend!.onSet(!person.friend!.is))} testId="chat-menu-friend">
+              {t(person.friend.is ? "people.friends.remove" : "people.friends.add")}
+            </MenuItem>
+          )}
           {person.blocked ? (
             <MenuItem onClick={() => pick(person.onUnblock)}>{t("people.blocked.unblock")}</MenuItem>
           ) : (
@@ -457,9 +465,13 @@ export default function PrincipalSidebar({
     onSuccess: (now) => {
       qc.setQueryData(["blocked-people"], now);
       void qc.invalidateQueries({ queryKey: ["person-dms"] });
+      void qc.invalidateQueries({ queryKey: ["friends"] });
     },
   });
+  const { data: friendsList } = useFriends(!!personMenu);
+  const changeFriend = useSetFriend();
   const [blocking, setBlocking] = useState<{ account: string; name: string } | null>(null);
+  const [unfriending, setUnfriending] = useState<{ account: string; name: string } | null>(null);
   // The whole URL's search: the sidebar renders at the `/chat` level,
   // where the child route's `runtimeId` isn't in its own match.
   const routeSearch = useRouterState({ select: (s) => s.location.search }) as Record<
@@ -658,6 +670,7 @@ export default function PrincipalSidebar({
 
       <div className="min-h-0 flex-1 overflow-y-auto border-t border-line px-2 py-2">
         <DmRequests />
+        <AskAboutContacts />
         <GroupInvitations />
         {loadingChats ? (
           <div className="flex flex-col items-center justify-center gap-2 py-8">
@@ -858,6 +871,15 @@ export default function PrincipalSidebar({
             blocked: (blocked ?? []).some((b) => b.account === personMenu.account),
             onBlock: () => setBlocking({ account: personMenu.account, name: personMenu.name }),
             onUnblock: () => setBlocked.mutate({ account: personMenu.account, blocked: false }),
+            friend: friendsList
+              ? {
+                  is: [...friendsList.friends, ...friendsList.waiting].some((f) => f.account === personMenu.account),
+                  onSet: (friend) =>
+                    friendsList.friends.some((f) => f.account === personMenu.account)
+                      ? setUnfriending({ account: personMenu.account, name: personMenu.name })
+                      : changeFriend.mutate({ account: personMenu.account, friend }),
+                }
+              : undefined,
             // Open the chat, then ask its page for your peko's column.
             peko: menuPeko
               ? {
@@ -882,6 +904,14 @@ export default function PrincipalSidebar({
         onConfirm={() => {
           if (blocking) setBlocked.mutate({ account: blocking.account, blocked: true });
           setBlocking(null);
+        }}
+      />
+      <ConfirmRemoveFriend
+        friend={unfriending}
+        onCancel={() => setUnfriending(null)}
+        onConfirm={(account) => {
+          changeFriend.mutate({ account, friend: false });
+          setUnfriending(null);
         }}
       />
 

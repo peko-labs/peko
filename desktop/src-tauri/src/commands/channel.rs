@@ -1749,6 +1749,9 @@ pub struct PersonDmSummary {
     pub name: Option<String>,
     /// They haven't accepted yet: nothing you wrote has reached them.
     pub waiting: bool,
+    /// You are no longer friends: there to read, not to write in (Hub
+    /// ADR-021 D2).
+    pub closed: bool,
 }
 
 /// A person asking to DM you (runtime ADR-095 D6). It names only who
@@ -1794,6 +1797,7 @@ fn person_dms_from(value: &serde_json::Value) -> Result<Vec<PersonDmSummary>, St
                 peer,
                 name: str_field(d, "name"),
                 waiting: d.get("waiting").and_then(|v| v.as_bool()).unwrap_or(false),
+                closed: d.get("closed").and_then(|v| v.as_bool()).unwrap_or(false),
             }
         })
         .collect())
@@ -1850,6 +1854,34 @@ fn blocked_from(value: &serde_json::Value) -> Result<Vec<BlockedPerson>, String>
                 .map(str::to_string),
         })
         .collect())
+}
+
+/// Someone in your friends list (Hub ADR-021).
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct Friend {
+    /// Their PekoHub account ID.
+    pub account: String,
+    #[serde(default)]
+    pub name: Option<String>,
+    #[serde(default)]
+    pub handle: Option<String>,
+}
+
+/// Your friends list, as the engine answers it.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all(serialize = "camelCase"))]
+pub struct FriendsSummary {
+    pub friends: Vec<Friend>,
+    pub waiting: Vec<Friend>,
+    pub open_to_messages: bool,
+    pub ask_about: Vec<Friend>,
+}
+
+fn friends_from(value: &serde_json::Value) -> Result<FriendsSummary, String> {
+    if let Some(message) = refusal_of(value) {
+        return Err(message);
+    }
+    serde_json::from_value(value.clone()).map_err(|e| format!("not a friends list: {e}"))
 }
 
 /// Whether a refusal only says this computer isn't signed in to PekoHub,
@@ -2049,6 +2081,45 @@ pub async fn set_person_blocked(
         .await
         .map_err(|e| format!("channel_block_person failed: {e}"))?;
     blocked_from(&value)
+}
+
+/// Your friends on PekoHub (Hub ADR-021); `None` when this computer isn't
+/// signed in.
+#[tauri::command]
+pub async fn friends() -> Result<Option<FriendsSummary>, String> {
+    let client = crate::ipc::engine().await?;
+    match friends_answered(client.channel_friends().await) {
+        Err(message) if not_signed_in(&message) => Ok(None),
+        other => other.map(Some),
+    }
+}
+
+/// Make a person a friend by account ID, or end it for both.
+#[tauri::command]
+pub async fn set_friend(account: String, friend: bool) -> Result<FriendsSummary, String> {
+    let client = crate::ipc::engine().await?;
+    let account = hub_account(account.trim());
+    friends_answered(client.channel_friend_set(&account, friend).await)
+}
+
+/// Whether everyone may message you without a request first.
+#[tauri::command]
+pub async fn set_open_to_messages(open: bool) -> Result<FriendsSummary, String> {
+    let client = crate::ipc::engine().await?;
+    friends_answered(client.channel_open_to_messages(open).await)
+}
+
+/// Which of the people you already talk to are friends.
+#[tauri::command]
+pub async fn answer_friends(accounts: Vec<String>) -> Result<FriendsSummary, String> {
+    let client = crate::ipc::engine().await?;
+    friends_answered(client.channel_friends_answer(&accounts).await)
+}
+
+fn friends_answered(
+    answer: Result<serde_json::Value, crate::ipc::IpcError>,
+) -> Result<FriendsSummary, String> {
+    friends_from(&answer.map_err(|e| format!("friends failed: {e}"))?)
 }
 
 /// Groups you joined from other computers (runtime ADR-092 D2). Empty when
@@ -2391,7 +2462,7 @@ mod group_people_tests {
         let dms = serde_json::json!({
             "type": "channel_person_dms_result", "request_id": 1,
             "dms": [{"channel": "dm_ab", "peer": "user:hub:bob-id", "name": "bob", "waiting": true},
-                    {"channel": "dm_cd", "peer": "user:hub:eve-id", "waiting": false}],
+                    {"channel": "dm_cd", "peer": "user:hub:eve-id", "waiting": false, "closed": true}],
         });
         assert_eq!(
             person_dms_from(&dms).unwrap(),
@@ -2402,6 +2473,7 @@ mod group_people_tests {
                     account: "bob-id".into(),
                     name: Some("bob".into()),
                     waiting: true,
+                    closed: false,
                 },
                 PersonDmSummary {
                     channel_id: "dm_cd".into(),
@@ -2409,6 +2481,7 @@ mod group_people_tests {
                     account: "eve-id".into(),
                     name: None,
                     waiting: false,
+                    closed: true,
                 },
             ]
         );
@@ -2444,6 +2517,15 @@ mod group_people_tests {
                 },
             ]
         );
+        let friends = friends_from(&serde_json::json!({
+            "type": "channel_friends_result", "request_id": 1,
+            "friends": [{"account": "bob-id", "name": "Bob", "handle": "bob"}],
+            "waiting": [], "open_to_messages": true, "ask_about": [{"account": "eve-id"}]}))
+        .unwrap();
+        assert_eq!(friends.friends[0].name.as_deref(), Some("Bob"));
+        let shown = serde_json::to_value(&friends).unwrap();
+        assert_eq!(shown["openToMessages"], true);
+        assert_eq!(shown["askAbout"][0]["account"], "eve-id");
         let unregistered = serde_json::json!({"type": "error",
             "message": "Register this runtime with PekoHub first (peko runtime register)"});
         assert!(not_signed_in(&dm_requests_from(&unregistered).unwrap_err()));
