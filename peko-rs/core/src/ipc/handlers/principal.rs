@@ -8122,6 +8122,26 @@ mod tests {
                 manager.attachments_dir(&fx.principal, &owner, None).await,
                 "attachments"
             );
+
+            // In a group the owner's run has a visitor's limits: what they
+            // send there is kept where that run reads.
+            let group = peko_channel::ChannelId("chan_trip".into());
+            let dir =
+                PrincipalManager::conversation_files_dir(&fx.principal, &port, &owner, &group);
+            assert!(dir.ends_with("chan_trip/attachments"), "{dir}");
+            let in_group = crate::security::access::reach_by_keys(
+                workspace,
+                &peko_tools_core::ActingFor {
+                    owner_request: true,
+                    ..stamp_in(&owner.canonical_address(), group.as_str())
+                },
+                &keys,
+            )
+            .unwrap();
+            let photo = workspace.join(&dir).join("photo.jpg");
+            assert!(in_group.path_refusal(workspace, &photo, false).is_none());
+            let direct = workspace.join("attachments/photo.jpg");
+            assert!(in_group.path_refusal(workspace, &direct, false).is_some());
         }
 
         /// `peko log --sent`: the peko's own posts in every one-to-one

@@ -1654,6 +1654,21 @@ impl PrincipalManager {
                 peko_channel::dm_channel_id(&me.dm_key(), &other.dm_key())
             }
         };
+        Self::conversation_files_dir(principal, &port, peer, &channel)
+    }
+
+    /// Where the files of a conversation others share are kept,
+    /// workspace-relative: a folder of its own, which every run in it
+    /// reads, also one its owner starts (ADR-100: there they work with a
+    /// visitor's limits). `attachments/` when the owner's rules give
+    /// conversations no folder.
+    pub(crate) fn conversation_files_dir(
+        principal: &Principal,
+        port: &Arc<dyn peko_channel::ChannelPort>,
+        peer: &ActorRef,
+        channel: &peko_channel::ChannelId,
+    ) -> String {
+        let shared = crate::principal::attachments::DIR;
         let access = crate::security::access::Access::load(&principal.workspace_path);
         let keys = peko_channel::PortKeys(port.as_ref());
         let same_actor = |a: &str, b: &str| match (a.parse::<ActorRef>(), b.parse::<ActorRef>()) {
@@ -1664,11 +1679,15 @@ impl PrincipalManager {
             channel: channel.to_string(),
         };
         match access
-            .rule_for(&peer.canonical_address(), &same_actor)
+            .rule_in(
+                &peer.canonical_address(),
+                Some(channel.as_str()),
+                &same_actor,
+            )
             .own_dir(&compartment)
         {
             Some(own) => format!("{own}/{shared}"),
-            None => shared,
+            None => shared.to_string(),
         }
     }
 
