@@ -45,6 +45,7 @@ import NoticeLine from "../components/chat/NoticeLine";
 import type { Answers, ApprovalRequest, ChatLogMessage, DraftedMessage, RunFailure } from "../types";
 import DraftCard from "../components/chat/DraftCard";
 import IntroductionCard from "../components/chat/IntroductionCard";
+import CardApproval from "../components/chat/CardApproval";
 import PublishCard from "../components/chat/PublishCard";
 import { ReplyingBar } from "../components/chat/Reactions";
 import { showsQuote } from "../lib/reactions";
@@ -151,7 +152,7 @@ function askerName(request: ApprovalRequest): string {
 }
 
 /** Requests approved once, never *always*: a task run as you. */
-const ONCE_ONLY_KINDS = new Set(["page", "owner_task", "access_change", "access_request", "visitor_budget", "introduction", "publication"]);
+const ONCE_ONLY_KINDS = new Set(["page", "owner_task", "access_change", "access_request", "visitor_budget", "introduction", "publication", "card"]);
 
 /**
  * What is about your account rather than this peko's runs (runtime
@@ -222,6 +223,14 @@ function ApprovalCards({
           key={r.id}
           peko={peko}
           publication={r.publication}
+          busy={decide.isPending}
+          onDecide={(approve) => void act(r.id, approve)}
+        />
+      ) : r.card ? (
+        <CardApproval
+          key={r.id}
+          peko={peko}
+          change={r.card}
           busy={decide.isPending}
           onDecide={(approve) => void act(r.id, approve)}
         />

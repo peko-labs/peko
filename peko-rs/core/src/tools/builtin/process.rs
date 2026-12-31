@@ -26,6 +26,7 @@ pub(crate) fn spawn_group_with_stdin(
     stdin: std::process::Stdio,
 ) -> std::io::Result<(Child, KillTreeOnDrop)> {
     cmd.stdin(stdin).kill_on_drop(true);
+    cmd.env(peko_protocol::ipc::STARTED_FOR_A_PEKO, "1");
     #[cfg(unix)]
     cmd.process_group(0);
     let child = cmd.spawn()?;

@@ -375,6 +375,17 @@
             "null"
           ]
         },
+        "card": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CardChange"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "`card`: a change to the owner's or the peko's profile card, with the\ncard as it is and as it would be (ADR-167). Never *always*."
+        },
         "created_at": {
           "description": "RFC 3339.",
           "type": "string"
@@ -663,6 +674,10 @@
       "properties": {
         "credential": {
           "$ref": "#/$defs/AuthCredential"
+        },
+        "for_a_peko": {
+          "description": "A program the engine runs for a peko sends this ([`STARTED_FOR_A_PEKO`]).\nIt cannot give the owner's yes.",
+          "type": "boolean"
         }
       },
       "required": [
@@ -4323,7 +4338,7 @@
           "type": "object"
         },
         {
-          "description": "Block (`blocked: true`) or unblock a person by PekoHub account\n(ADR-095 D6). Local callers only; answered with\n`channel_blocked_people`.",
+          "description": "Block (`blocked: true`) or unblock a person by PekoHub account, or\nby `mark-<personMark>-<handle>` from a community message (ADR-159)\n(ADR-095 D6). Local callers only; answered with\n`channel_blocked_people`.",
           "properties": {
             "account": {
               "type": "string"
@@ -6345,6 +6360,115 @@
       ],
       "type": "object"
     },
+    "CardChange": {
+      "description": "A change to a card, as the request holds it.",
+      "properties": {
+        "after": {
+          "$ref": "#/$defs/CardLook",
+          "description": "The card after a yes."
+        },
+        "before": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CardLook"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The card now; none when there is no card yet."
+        },
+        "changed": {
+          "description": "What the peko changes, by the names of a card's fields.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "draft": {
+          "description": "PekoHub's draft of it.",
+          "type": "string"
+        },
+        "whose": {
+          "$ref": "#/$defs/Whose"
+        }
+      },
+      "required": [
+        "draft",
+        "whose",
+        "changed",
+        "after"
+      ],
+      "type": "object"
+    },
+    "CardLook": {
+      "description": "How a profile looks, as PekoHub has it.",
+      "properties": {
+        "bases": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "default": {},
+          "description": "The average colour of a `background` or `nameplate` where words lie\non it, `#rrggbb`: the apps pick light or dark words by it.",
+          "type": "object"
+        },
+        "links": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "name_color": {
+          "default": null,
+          "description": "`#rrggbb`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "name_font": {
+          "default": null,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "page": {
+          "default": null,
+          "description": "The address of a page of one's own that the card opens (Hub ADR-025 D8).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "pictures": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "default": {},
+          "description": "Part (`banner`, `background`, `frame`, `frameMoving`, `effect`,\n`nameplate`) to the address of its picture.",
+          "type": "object"
+        },
+        "status": {
+          "default": null,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "widget": {
+          "default": null,
+          "description": "The address of a small one that runs on the card (Hub ADR-025 D9).",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
     "Change": {
       "description": "What a yes does.",
       "oneOf": [
@@ -7532,6 +7656,13 @@
         "name": {
           "type": "string"
         },
+        "note": {
+          "description": "Its owner's note on what it does there.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "peko_id": {
           "format": "uuid",
           "type": "string"
@@ -7554,6 +7685,13 @@
         },
         "invite": {
           "description": "The code of an invite link, to bring a peko into an invite-only\ncommunity (ADR-159 D2a).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "note": {
+          "description": "What its owner wants it to do there, in their words (ADR-159 D2c).\nKept on this computer; empty clears it, absent leaves it.",
           "type": [
             "string",
             "null"
@@ -13349,7 +13487,7 @@
           "x-stability": "stable"
         },
         {
-          "description": "Block (`blocked: true`) or unblock a person by PekoHub account\n(ADR-095 D6). Local callers only; answered with\n`channel_blocked_people`.",
+          "description": "Block (`blocked: true`) or unblock a person by PekoHub account, or\nby `mark-<personMark>-<handle>` from a community message (ADR-159)\n(ADR-095 D6). Local callers only; answered with\n`channel_blocked_people`.",
           "properties": {
             "account": {
               "type": "string"
@@ -16382,7 +16520,7 @@
           "x-stability": "stable"
         },
         {
-          "description": "Response to `ChannelBlockPerson` / `ChannelBlocked`: everyone\nblocked now, `user:hub:<account>`.",
+          "description": "Response to `ChannelBlockPerson` / `ChannelBlocked`: everyone\nblocked now, `user:hub:<account>` (or `user:hub:mark-…`).",
           "properties": {
             "names": {
               "additionalProperties": {
@@ -20857,6 +20995,22 @@
         {
           "const": "off",
           "description": "Nothing; posts wait for `ChannelRead` or the unread summary.",
+          "type": "string"
+        }
+      ]
+    },
+    "Whose": {
+      "description": "Whose card it is.",
+      "oneOf": [
+        {
+          "enum": [
+            "owner"
+          ],
+          "type": "string"
+        },
+        {
+          "const": "peko",
+          "description": "The peko that asks.",
           "type": "string"
         }
       ]

@@ -126,7 +126,11 @@ impl TunnelChannelPort {
         let people = self.local.blocked_people(account).await?;
         let mut names = std::collections::BTreeMap::new();
         for person in &people {
-            if let Ok(subject) = person.parse::<ActorRef>() {
+            if peko_channel::is_block_mark(person) {
+                if let Some(handle) = peko_channel::block_mark_handle(person) {
+                    names.insert(person.clone(), handle.to_string());
+                }
+            } else if let Ok(subject) = person.parse::<ActorRef>() {
                 if let Some(name) = self.local.actor_info(&subject).await.name {
                     names.insert(person.clone(), name);
                 }
@@ -415,18 +419,47 @@ impl TunnelChannelPort {
         }
     }
 
-    /// Block or unblock a person (`user:hub:<account>`). Blocking ends a
-    /// friendship (Hub ADR-021 D2); unblocking does not bring it back.
+    /// The account behind `who`, when it is a mark from a community message
+    /// (ADR-159) of someone they already talk to, or who asked to.
+    async fn known_by_mark(&self, account: &str, who: &str) -> Option<String> {
+        if !peko_channel::is_block_mark(who) {
+            return None;
+        }
+        let dms = self.local.person_dms(account).await.unwrap_or_default();
+        let asked = self.local.dm_requests(account).await.unwrap_or_default();
+        let mut known: Vec<String> = dms.into_iter().map(|(_, peer)| peer).collect();
+        known.extend(asked.into_iter().map(|request| request.from));
+        if let Ok(list) = self.friends().await {
+            let friends = list.friends.into_iter().chain(list.waiting);
+            known.extend(friends.map(|row| format!("user:hub:{}", row.account)));
+        }
+        let mark = peko_channel::person_mark(account, who);
+        known
+            .into_iter()
+            .find(|person| peko_channel::person_mark(account, person) == mark)
+    }
+
+    /// Block or unblock a person (`user:hub:<account>`, or their mark from
+    /// a community message). Blocking ends a friendship (Hub ADR-021 D2);
+    /// unblocking does not bring it back.
     pub(crate) async fn block_person(
         self: &Arc<Self>,
         account: &str,
         who: &str,
         blocked: bool,
     ) -> anyhow::Result<()> {
+        // The block first: finding out who it is may take a while.
         self.local
             .set_blocked(account, &[who.to_string()], blocked)
             .await?;
         if blocked {
+            let known = self.known_by_mark(account, who).await;
+            let Some(who) = known.as_deref().or_else(|| {
+                // Nothing here is theirs yet, and what comes is refused.
+                (!peko_channel::is_block_mark(who)).then_some(who)
+            }) else {
+                return Ok(());
+            };
             // A waiting request from them goes too.
             let pair = person_dm_channel_id(&person(account), who);
             let _ = self.local.take_dm_request(&pair).await;

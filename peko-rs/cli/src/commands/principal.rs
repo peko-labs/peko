@@ -2428,8 +2428,9 @@ async fn list_approvals(name: &str, json: bool) -> Result<()> {
                         println!("    {}", a.reason);
                         continue;
                     }
-                    if a.kind.as_deref() == Some("publication") {
-                        // ADR-165 D6: a post nobody else reads before your yes.
+                    if matches!(a.kind.as_deref(), Some("publication" | "card")) {
+                        // ADR-165 D6, ADR-167: a post or a profile card that
+                        // nobody else sees before your yes.
                         println!("{}  {}", a.id, a.summary);
                         println!("    expires {}", a.expires_at);
                         continue;
@@ -2445,10 +2446,12 @@ async fn list_approvals(name: &str, json: bool) -> Result<()> {
                 println!();
                 // ADR-100, ADR-165 D6: a task run as you and a post are
                 // approved once, never always.
-                let always = if approvals
-                    .iter()
-                    .any(|a| !matches!(a.kind.as_deref(), Some("owner_task" | "publication")))
-                {
+                let always = if approvals.iter().any(|a| {
+                    !matches!(
+                        a.kind.as_deref(),
+                        Some("owner_task" | "publication" | "card")
+                    )
+                }) {
                     " [--always]"
                 } else {
                     ""

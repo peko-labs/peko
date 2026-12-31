@@ -1271,3 +1271,27 @@ fn several_actions_go_in_one_call_and_stop_at_the_first_refused() {
         "stale"
     );
 }
+
+/// The owner allows what a peko asks for in Peko Chat, so a peko sees the
+/// window and sends it nothing: neither at a point nor by a control.
+#[test]
+fn a_peko_sends_nothing_to_peko_chat() {
+    for name in ["Peko Desktop", "peko-desktop"] {
+        let (fake, desk) = desk();
+        form(&fake);
+        for window in &mut fake.state().windows {
+            window.app = name.into();
+        }
+        let me = caller("r1");
+        let r = read(&desk, &me, 2);
+        let save = number(&r.text, "Save");
+        let by_control = refused(control(&desk, &me, 2, save, ControlVerb::Click));
+        assert!(matches!(by_control, Refusal::Blocked(_)), "{by_control:?}");
+
+        let s = shot(&desk, &me, ShotRequest::default());
+        let at_a_point = refused(act(&desk, &me, click(s.frame.id, 300.0, 200.0, 1)));
+        assert!(matches!(at_a_point, Refusal::Blocked(_)), "{at_a_point:?}");
+        assert!(fake.posted().is_empty() && fake.acted().is_empty());
+        assert!(fake.state().raised.is_empty());
+    }
+}

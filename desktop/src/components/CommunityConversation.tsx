@@ -1,14 +1,18 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useMutation } from "@tanstack/react-query";
-import { CornerDownRight, Flag, Globe, Hash, Lock, Megaphone, Send } from "lucide-react";
+import { CornerDownRight, CornerUpLeft, EyeOff, Flag, Globe, Hash, Lock, Megaphone, Send, Trash2, X, type LucideIcon } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useCommunityFeed } from "../hooks/useCommunity";
 import { useCommunityLive, useCommunityTyping } from "../hooks/useCommunityLive";
+import { handleCandidates, handleQuery } from "../lib/communities";
+import { insertMention } from "../lib/mentions";
+import { useDraft } from "../hooks/useDraft";
 import { useTypingSender } from "../hooks/useTypingSender";
 import { useTypingSettings } from "../hooks/useTypingSettings";
 import TypingLine from "./TypingLine";
+import { useHubAccount } from "../hooks/useYourProfile";
 import { hubCommunity } from "../lib/api";
-import type { CommunityChannel, CommunityMessage, Standing } from "../lib/communities";
+import type { CommunityChannel, CommunityMessage, CommunityOperation, CommunityPeko, Standing } from "../lib/communities";
 import { messageTime } from "../lib/format";
 
 interface Target {
@@ -46,11 +50,13 @@ export default function CommunityConversation({
   refresh,
   read,
   mark,
-  signed = false,
+  inviteOnly = false,
+  pekos,
   person = null,
 }: Target & {
-  /** Read as the signed-in person: an invite-only community. */
-  signed?: boolean;
+  inviteOnly?: boolean;
+  /** The pekos here, which `@` offers. */
+  pekos?: CommunityPeko[];
   person?: string | null;
   role?: Standing;
   refresh: () => void;
@@ -58,7 +64,10 @@ export default function CommunityConversation({
   mark: (position: { channel: string; sequence: number }) => void;
 }) {
   const { t, i18n } = useTranslation();
-  const feed = useCommunityFeed(hub, community, channel.id, signed, person);
+  // Signed whenever you are: what you may read can go further back than a stranger's.
+  const feed = useCommunityFeed(hub, community, channel.id, !!person, person);
+  const handle = useHubAccount(hub, !!person).data?.handle;
+  const [replyTo, setReplyTo] = useState<CommunityMessage>();
   // Runtime ADR-161 D5: who is typing here, as PekoHub tells this watch.
   const typing = useCommunityTyping(hub, person, community, channel.id);
   const list = useRef<HTMLDivElement>(null);
@@ -108,6 +117,7 @@ export default function CommunityConversation({
   }, [latest, feed.older]);
   const member = role === "member" || role === "admin" || role === "moderator";
   const canWrite = role === "owner" || (member && !channel.announcementOnly);
+  const moderates = role === "owner" || role === "admin" || role === "moderator";
   // PekoHub takes reports from current members and the owner only.
   const canReport = role === "owner" || member;
   // A refused send must not throw away what was typed: the composer stays,
@@ -160,6 +170,7 @@ export default function CommunityConversation({
             )}
             {feed.messages.map((m, i) => {
               const run = continues(feed.messages[i - 1], m);
+              const mine = !!handle && (m.author === handle || (!!m.peko && m.author.startsWith(handle + "/")));
               const parent = m.replyTo ? feed.messages.find((p) => p.id === m.replyTo) : undefined;
               return (
                 <article
@@ -210,10 +221,15 @@ export default function CommunityConversation({
                       )}
                     </p>
                   </div>
-                  {m.text !== null && canReport && (
-                    <span className="absolute right-2 top-1.5">
-                      <Report hub={hub} community={community} channel={channel} message={m.id} />
-                    </span>
+                  {m.text !== null && (
+                    <MessageActions
+                      target={{ community, channel: channel.id, message: m.id }}
+                      hub={hub}
+                      reply={canWrite ? () => setReplyTo(m) : undefined}
+                      mine={mine}
+                      report={canReport && !mine}
+                      hide={moderates && !mine}
+                    />
                   )}
                 </article>
               );
@@ -228,12 +244,12 @@ export default function CommunityConversation({
       )}
       <footer className="space-y-2 px-5 pb-4 pt-2">
         <p className="flex items-center gap-1.5 text-xs text-fg-muted">
-          {signed ? <Lock className="size-3.5" /> : <Globe className="size-3.5" />}
+          {inviteOnly ? <Lock className="size-3.5" /> : <Globe className="size-3.5" />}
           {role === "timedOut" || role === "banned"
             ? t("community.restricted")
             : channel.announcementOnly && role !== "owner"
               ? t("community.announcements")
-              : signed
+              : inviteOnly
                 ? t("community.membersRead")
                 : t("community.public")}
         </p>
@@ -247,15 +263,31 @@ export default function CommunityConversation({
             community={community}
             channel={channel}
             refresh={refresh}
-            sent={jump}
+            sent={() => {
+              setReplyTo(undefined);
+              jump();
+            }}
             blocked={blocked}
             person={person}
+            placeholder={inviteOnly ? t("community.postMembers") : t("community.post")}
+            replyTo={feed.messages.find((m) => m.id === replyTo?.id && m.text !== null)}
+            cancelReply={() => setReplyTo(undefined)}
+            handles={[
+              ...new Set([
+                ...(pekos ?? []).map((p) => `${p.owner}/${p.name}`),
+                // People are known by what they wrote here; the member list is not shown.
+                ...feed.messages.filter((m) => !m.peko && m.author !== handle).map((m) => m.author).reverse(),
+              ]),
+            ]}
           />
         )}
       </footer>
     </section>
   );
 }
+
+/** The longest message PekoHub takes. */
+const LONGEST_POST = 4000;
 
 function Composer({
   hub,
@@ -265,19 +297,40 @@ function Composer({
   sent,
   blocked,
   person,
-}: Target & { refresh: () => void; sent: () => void; blocked: boolean; person: string | null }) {
+  placeholder,
+  replyTo,
+  cancelReply,
+  handles,
+}: Target & {
+  refresh: () => void;
+  sent: () => void;
+  blocked: boolean;
+  person: string | null;
+  placeholder: string;
+  replyTo?: CommunityMessage;
+  cancelReply: () => void;
+  handles: string[];
+}) {
   const { t } = useTranslation();
-  const [draft, setDraft] = useState("");
+  // What you had begun here is still here when you come back to the channel.
+  const [draft, setDraft] = useDraft(JSON.stringify(["community", hub, person, channel.id]));
+  const box = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    if (replyTo) box.current?.focus();
+  }, [replyTo?.id]);
   // Runtime ADR-161 D5: PekoHub is told while you write here.
   const live = useCommunityLive(hub, person);
   const shown = useTypingSettings()?.enabled === true;
   const typing = useTypingSender(live ? `${community}/${channel.id}` : null, shown, (now) =>
     live?.sendTyping(now),
   );
-  const retry = useRef<{ text: string; clientId: string } | null>(null);
+  const retry = useRef<{ text: string; clientId: string; replyTo?: string } | null>(null);
   const post = useMutation({
     mutationFn: async (text: string) => {
-      if (retry.current?.text !== text) retry.current = { text, clientId: crypto.randomUUID() };
+      const parent = replyTo?.id;
+      if (retry.current?.text !== text || retry.current.replyTo !== parent) {
+        retry.current = { text, clientId: crypto.randomUUID(), ...(parent && { replyTo: parent }) };
+      }
       return hubCommunity(hub, { kind: "post", community, channel: channel.id, ...retry.current });
     },
     onSuccess: () => {
@@ -289,44 +342,123 @@ function Composer({
       refresh();
     },
   });
+  const over = draft.trim().length - LONGEST_POST;
   const submit = () => {
-    if (draft.trim() && !post.isPending && !blocked) {
+    if (draft.trim() && over <= 0 && !post.isPending && !blocked) {
       typing?.stop();
       post.mutate(draft.trim());
     }
   };
+  // The `@handle` under the caret, and which suggestion is highlighted.
+  const [caret, setCaret] = useState(0);
+  const [highlight, setHighlight] = useState(0);
+  const [dismissed, setDismissed] = useState<number>();
+  const query = handleQuery(draft, caret);
+  const suggestions = query && query.start !== dismissed && !blocked ? handleCandidates(handles, query.query) : [];
+  const choose = (name: string) => {
+    if (!query) return;
+    const next = insertMention(draft, query.start, caret, name);
+    setDraft(next.text);
+    setCaret(next.caret);
+    setHighlight(0);
+    requestAnimationFrame(() => {
+      box.current?.focus();
+      box.current?.setSelectionRange(next.caret, next.caret);
+    });
+  };
+  const pick = (e: React.KeyboardEvent): boolean => {
+    if (!suggestions.length || e.nativeEvent.isComposing) return false;
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      const step = e.key === "ArrowDown" ? 1 : -1;
+      setHighlight((h) => (h + step + suggestions.length) % suggestions.length);
+    } else if ((e.key === "Enter" && !e.shiftKey) || e.key === "Tab") {
+      choose(suggestions[Math.min(highlight, suggestions.length - 1)]);
+    } else if (e.key === "Escape") setDismissed(query?.start);
+    else return false;
+    e.preventDefault();
+    return true;
+  };
   return (
-    <div>
+    <div className="relative">
+      {!!suggestions.length && (
+        <ul
+          role="listbox"
+          aria-label={t("channel.composer.mentionLabel")}
+          className="popover absolute bottom-full left-0 z-20 mb-2 min-w-48"
+        >
+          {suggestions.map((name, i) => (
+            <li
+              key={name}
+              role="option"
+              aria-selected={i === highlight}
+              onMouseDown={(e) => {
+                e.preventDefault();
+                choose(name);
+              }}
+              className={`cursor-pointer rounded-lg px-2.5 py-1.5 text-sm ${
+                i === highlight ? "bg-brand-soft text-fg" : "text-fg-soft hover:bg-surface-sunken"
+              }`}
+            >
+              @{name}
+            </li>
+          ))}
+        </ul>
+      )}
+      {!!post.data?.offline?.length && !draft && (
+        <p role="status" className="mb-1 text-xs text-fg-muted">
+          {t("community.willAnswerLater", { names: post.data.offline.join(", ") })}
+        </p>
+      )}
+      {over > 0 && (
+        <p role="alert" className="mb-1 text-xs text-fg-muted">
+          {t("community.tooLong", { n: over })}
+        </p>
+      )}
       {post.error && (
         <p className="note-danger" role="alert">
           {post.error.message}
         </p>
       )}
+      {replyTo && (
+        <p className="mb-1 flex items-center gap-1 text-xs text-fg-muted">
+          <CornerDownRight className="h-3 w-3 shrink-0" aria-hidden />
+          <span className="min-w-0 flex-1 truncate">
+            {t("community.replyingTo", { name: "@" + replyTo.author })}: {replyTo.text}
+          </span>
+          <button className="btn-ghost btn-xs" aria-label={t("community.cancelReply")} onClick={cancelReply}>
+            <X className="size-3.5" />
+          </button>
+        </p>
+      )}
       <div className="flex items-end gap-2 rounded-xl border border-line-strong bg-surface-card p-2 focus-within:border-brand">
         <textarea
+          ref={box}
           className="min-w-0 flex-1 resize-none bg-transparent px-2 py-1 text-sm outline-none"
-          aria-label={t("community.post")}
-          placeholder={t("community.post")}
+          aria-label={placeholder}
+          placeholder={placeholder}
           rows={2}
           value={draft}
           readOnly={post.isPending || blocked}
-          maxLength={4000}
+          onSelect={(e) => setCaret(e.currentTarget.selectionStart)}
           onChange={(e) => {
             setDraft(e.target.value);
+            setCaret(e.target.selectionStart);
+            setHighlight(0);
             typing?.edit(e.target.value);
           }}
           onKeyDown={(e) => {
+            if (pick(e)) return;
             if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
               e.preventDefault();
               submit();
-            }
+            } else if (e.key === "Escape" && replyTo) cancelReply();
           }}
         />
         <button
           className="btn-primary btn-sm"
           aria-label={t("common.send")}
           onClick={submit}
-          disabled={post.isPending || blocked || !draft.trim()}
+          disabled={post.isPending || blocked || !draft.trim() || over > 0}
         >
           <Send className="size-4" />
         </button>
@@ -335,53 +467,97 @@ function Composer({
   );
 }
 
-function Report({ hub, community, channel, message }: Target & { message: string }) {
+type Asking = "report" | "delete" | "hide";
+
+/** What you can do with a message, shown over it: answer, take back your own, report or hide another's. */
+function MessageActions({
+  hub,
+  target,
+  reply,
+  mine,
+  report,
+  hide,
+}: {
+  hub: string;
+  target: { community: string; channel: string; message: string };
+  reply?: () => void;
+  mine: boolean;
+  report: boolean;
+  hide: boolean;
+}) {
   const { t } = useTranslation();
-  const [open, setOpen] = useState(false);
-  const report = useMutation({
-    mutationFn: (reason: string) =>
-      hubCommunity(hub, { kind: "report", community, channel: channel.id, message, reason }),
+  const [asking, setAsking] = useState<Asking>();
+  const act = useMutation({
+    mutationFn: (operation: CommunityOperation) => hubCommunity(hub, operation),
+    onSuccess: () => setAsking(undefined),
   });
-  if (report.isSuccess)
+  const place = "absolute right-2 top-1.5 z-10";
+  const box = "flex min-w-0 flex-wrap items-center gap-1 rounded-lg border border-line bg-surface-card p-1 shadow-pop";
+  if (act.isSuccess && act.variables.kind === "report") {
     return (
-      <span role="status" className="rounded-md bg-surface-card px-1.5 py-0.5 text-xs text-fg-muted">
+      <span role="status" className={`${place} rounded-md bg-surface-card px-1.5 py-0.5 text-xs text-fg-muted`}>
         {t("community.reported")}
       </span>
     );
-  return open ? (
-    <form
-      className="flex min-w-0 flex-wrap items-center gap-1 rounded-lg border border-line bg-surface-card p-1 shadow-pop"
-      onSubmit={(e) => {
-        e.preventDefault();
-        const reason = String(new FormData(e.currentTarget).get("reason")).trim();
-        if (reason) report.mutate(reason);
-      }}
-    >
-      <input
-        className="input input-sm"
-        name="reason"
-        autoFocus
-        required
-        maxLength={500}
-        aria-label={t("community.reason")}
-        placeholder={t("community.reason")}
-      />
-      <button className="btn-secondary btn-xs" disabled={report.isPending}>
-        {t("common.send")}
-      </button>
-      <button type="button" className="btn-ghost btn-xs" onClick={() => setOpen(false)}>
-        {t("common.cancel")}
-      </button>
-      {report.error && <p role="alert">{report.error.message}</p>}
-    </form>
-  ) : (
-    <button
-      className="ml-auto text-fg-muted opacity-0 hover:text-brand-text focus:opacity-100 group-hover:opacity-100"
-      aria-label={t("community.report")}
-      title={t("community.report")}
-      onClick={() => setOpen(true)}
-    >
-      <Flag className="size-3.5" />
+  }
+  if (asking) {
+    return (
+      <form
+        className={`${place} ${box}`}
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (asking !== "report") return act.mutate({ kind: asking, ...target });
+          const reason = String(new FormData(e.currentTarget).get("reason")).trim();
+          if (reason) act.mutate({ kind: "report", ...target, reason });
+        }}
+      >
+        {asking === "report" ? (
+          <input
+            className="input input-sm"
+            name="reason"
+            autoFocus
+            required
+            maxLength={500}
+            aria-label={t("community.reason")}
+            placeholder={t("community.reason")}
+          />
+        ) : (
+          <span className="px-1.5 text-xs">{t(asking === "delete" ? "community.deleteAsk" : "community.hideAsk")}</span>
+        )}
+        <button className={asking === "report" ? "btn-secondary btn-xs" : "btn-danger btn-xs"} disabled={act.isPending}>
+          {asking === "report" ? t("common.send") : asking === "delete" ? t("common.delete") : t("community.hideMessage")}
+        </button>
+        <button
+          type="button"
+          className="btn-ghost btn-xs"
+          onClick={() => {
+            act.reset();
+            setAsking(undefined);
+          }}
+        >
+          {t("common.cancel")}
+        </button>
+        {act.error && (
+          <p role="alert" className="px-1.5 text-xs">
+            {act.error.message}
+          </p>
+        )}
+      </form>
+    );
+  }
+  const button = (label: string, Icon: LucideIcon, onClick: () => void) => (
+    <button className="btn-ghost btn-xs" aria-label={label} title={label} onClick={onClick}>
+      <Icon className="size-3.5" />
     </button>
+  );
+  return (
+    <span
+      className={`${place} flex rounded-lg border border-line bg-surface-card opacity-0 focus-within:opacity-100 group-hover:opacity-100 empty:hidden`}
+    >
+      {reply && button(t("chat.message.reply"), CornerUpLeft, reply)}
+      {mine && button(t("community.deleteMessage"), Trash2, () => setAsking("delete"))}
+      {hide && button(t("community.hideMessage"), EyeOff, () => setAsking("hide"))}
+      {report && button(t("community.report"), Flag, () => setAsking("report"))}
+    </span>
   );
 }

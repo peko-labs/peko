@@ -31,7 +31,12 @@ vi.mock("../hooks/useRemotePrincipals", () => ({
   }),
   useRemotePrincipalRemove: () => ({ mutate: removeMutate, isPending: false, error: null }),
 }));
-vi.mock("../components/peko/ReportPicture", () => ({ default: () => null }));
+vi.mock("../hooks/useCards", () => ({
+  useCard: () => ({ full: null, look: null, basic: false, plain: false }),
+  useCardPicture: () => null,
+  useLessMotion: () => false,
+}));
+vi.mock("../hooks/useSettings", () => ({ useSettings: () => ({ data: [] }) }));
 vi.mock("../components/IdentityCode", () => ({ IdentityCodeRow: () => null }));
 vi.mock("../components/peko/UsageMeter", () => ({
   default: ({ runtimeId, setOn }: { runtimeId?: string; setOn?: string }) => (

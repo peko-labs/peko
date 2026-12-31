@@ -250,7 +250,6 @@
     "tooLarge": "ファイルが大きすぎます。20 MB 未満のものを選んでください。",
     "unreadable": "このファイルは使える画像ではありません。PNG、JPEG、WebP を選んでください。",
     "tooDetailed": "この画像は細部が多すぎて収まりません。別の画像を試すか、拡大してください。",
-    "report": "画像を報告",
     "reportReason": "理由",
     "reportSend": "報告を送る",
     "reportSent": "ありがとうございます。PekoHub のモデレーターが確認します。",

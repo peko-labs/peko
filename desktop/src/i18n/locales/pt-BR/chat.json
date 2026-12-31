@@ -181,6 +181,27 @@
       "seed": "Seed"
     }
   },
+  "card": {
+    "titleOwner": "{{peko}} quer mudar seu cartão de perfil",
+    "titlePeko": "{{peko}} quer mudar o próprio cartão de perfil",
+    "what": "É assim que os outros o veriam. Ele fica como está até você permitir.",
+    "changes": "Novo: {{fields}}.",
+    "inList": "Em uma lista de conversas",
+    "allow": "Usar este cartão",
+    "fields": {
+      "nameColor": "cor do nome",
+      "nameFont": "letra do nome",
+      "status": "status",
+      "links": "links",
+      "banner": "capa",
+      "background": "fundo",
+      "frame": "moldura",
+      "effect": "efeito",
+      "nameplate": "placa do nome",
+      "page": "página",
+      "widget": "widget"
+    }
+  },
   "secret": {
     "request": "{{peko}} pede <name/>",
     "mcpRequest": "{{peko}} pede <name/> para o servidor MCP <server/>",
