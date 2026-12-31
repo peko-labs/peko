@@ -24,7 +24,7 @@ vi.mock("../hooks/usePrincipals", () => ({
 }));
 vi.mock("../hooks/useChannels", () => ({ useChannelInfo: () => ({ data: undefined }) }));
 
-import { MessageAttachments } from "../components/chat/Attachments";
+import { forgetShownPages, MessageAttachments } from "../components/chat/Attachments";
 import ChannelEventRow from "../components/ChannelEventRow";
 import {
   PAGE_SEND_GAP_MS,
@@ -41,7 +41,14 @@ const render = (ui: ReactElement) =>
   renderBare(<QueryClientProvider client={new QueryClient()}>{ui}</QueryClientProvider>);
 
 let now = 1_000_000;
+/** The page's frame, once its reader has asked for it. */
+function shownFrame() {
+  fireEvent.click(screen.getByRole("button", { name: "Show page" }));
+  return screen.getByTestId("page-frame") as HTMLIFrameElement;
+}
+
 beforeEach(() => {
+  forgetShownPages();
   now = 1_000_000;
   vi.spyOn(Date, "now").mockImplementation(() => now);
 });
@@ -99,7 +106,7 @@ describe("page sends", () => {
 
   it("hands a page no port where its reader can't reply", () => {
     render(<MessageAttachments attachments={PAGE} />);
-    expect(load(screen.getByTestId("page-frame") as HTMLIFrameElement)).toBeNull();
+    expect(load(shownFrame())).toBeNull();
     expect(screen.queryByTestId("page-send-strip")).toBeNull();
   });
 
@@ -110,7 +117,7 @@ describe("page sends", () => {
         <MessageAttachments attachments={PAGE} />
       </PageSendContext.Provider>,
     );
-    const frame = screen.getByTestId("page-frame") as HTMLIFrameElement;
+    const frame = shownFrame();
     const port = load(frame)!;
     expect(port).not.toBeNull();
     // No strip until the page says it has marked buttons.
@@ -166,7 +173,7 @@ describe("page sends", () => {
         <MessageAttachments attachments={PAGE} />
       </PageSendContext.Provider>,
     );
-    const frame = screen.getByTestId("page-frame") as HTMLIFrameElement;
+    const frame = shownFrame();
     const port = load(frame)!;
     focus(frame);
     await say(port, { kind: "show", text: "Show details" });
@@ -193,7 +200,7 @@ describe("page sends", () => {
         <MessageAttachments attachments={PAGE} />
       </PageSendContext.Provider>,
     );
-    const frame = screen.getByTestId("page-frame") as HTMLIFrameElement;
+    const frame = shownFrame();
     const port = load(frame)!;
     focus(frame);
     await say(port, { kind: "show", text: "Refresh" });
@@ -212,7 +219,7 @@ describe("page sends", () => {
         <MessageAttachments attachments={PAGE} />
       </PageSendContext.Provider>,
     );
-    const frame = screen.getByTestId("page-frame") as HTMLIFrameElement;
+    const frame = shownFrame();
     const first = load(frame)!;
     focus(frame);
     await say(first, { kind: "show", text: "Refresh" });
@@ -243,7 +250,7 @@ describe("page sends", () => {
     const { unmount } = render(
       <ChannelEventRow event={posted("principal:local:prin_alice")} onPageSend={onPageSend} />,
     );
-    const frame = screen.getByTestId("page-frame") as HTMLIFrameElement;
+    const frame = shownFrame();
     const port = load(frame)!;
     focus(frame);
     await say(port, { kind: "show", text: "Go with plan B" });
@@ -251,8 +258,9 @@ describe("page sends", () => {
     await say(port, { kind: "send", text: "Go with plan B" });
     expect(onPageSend).toHaveBeenCalledWith("Go with plan B");
     unmount();
+    forgetShownPages();
 
     render(<ChannelEventRow event={posted("user:hub:7777")} onPageSend={onPageSend} />);
-    expect(load(screen.getByTestId("page-frame") as HTMLIFrameElement)).toBeNull();
+    expect(load(shownFrame())).toBeNull();
   });
 });
