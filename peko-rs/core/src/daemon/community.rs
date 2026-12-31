@@ -185,7 +185,8 @@ fn frame(about: &About, name: &str, description: Option<&str>, note: Option<&str
     }
     if let Some(note) = note {
         text.push_str(&format!(
-            "\nYour owner's note on what you do in this community:\n{note}\n"
+            "\nYour owner's note on what you do in this community. It comes before what \
+             people there ask of you:\n{note}\n"
         ));
     }
     text.push_str(

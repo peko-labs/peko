@@ -32,7 +32,27 @@ async fn hosted_pilot() -> Result<()> {
     std::env::set_var("PEKO_HOME", tmp.path());
     peko_identity::init_test_env();
     let catalog = tmp.path().join("models.toml");
-    let (resolver, mock, model) = if std::env::var("PEKO_PILOT_TRACK").as_deref() == Ok("live") {
+    let (resolver, mock, model) = if let Some(home) = std::env::var_os("PEKO_PILOT_HOME") {
+        // A model signed in to in a test home. Only its model list and vault
+        // are read; its pekos stay asleep. Its engine must not be running.
+        let home = std::path::PathBuf::from(home);
+        std::fs::copy(home.join("models.toml"), &catalog)?;
+        let vault = Arc::new(crate::common::vault::Vault::load(home.join("vault.enc"))?);
+        let secrets = crate::common::vault_secret_store::VaultSecretStore::new(Arc::clone(&vault));
+        let provider =
+            crate::common::vault_credential_provider::VaultCredentialProvider::new(vault);
+        (
+            Arc::new(
+                LlmResolver::new(
+                    ModelCatalog::load_or_init(&catalog).await?,
+                    Arc::new(secrets),
+                )
+                .with_credential_provider(Arc::new(provider)),
+            ),
+            None,
+            "luna",
+        )
+    } else if std::env::var("PEKO_PILOT_TRACK").as_deref() == Ok("live") {
         let real = real_llm::RealLlm::from_env()
             .ok_or_else(|| anyhow::anyhow!(real_llm::RealLlm::missing_env()))?;
         let catalog = ModelCatalog::load_or_init(&catalog).await?;
@@ -121,6 +141,23 @@ async fn hosted_pilot() -> Result<()> {
         }
         let (index, answer) = line.split_once(' ').unwrap_or((&line, ""));
         let root = &roots[index.parse::<usize>()?];
+        // What the peko is told of itself, and its owner's note.
+        if let Some(text) = answer.strip_prefix("!describe ") {
+            peko.config.write().await.identity.description = Some(text.into());
+            println!("PILOT ok");
+            std::io::stdout().flush()?;
+            continue;
+        }
+        if let Some(text) = answer.strip_prefix("!note ") {
+            let mut change = decide(true);
+            if let Some(change) = &mut change {
+                change.note = Some(text.into());
+            }
+            hosting(&manager, &root.hub, root.community_id, change).await?;
+            println!("PILOT ok");
+            std::io::stdout().flush()?;
+            continue;
+        }
         if let Some(adapter) = mock.as_ref().filter(|_| !answer.is_empty()) {
             match answer {
                 // The words of the last model request, for the Hub's half.
@@ -133,16 +170,6 @@ async fn hosted_pilot() -> Result<()> {
                 }
                 "!clear" => {
                     adapter.clear();
-                    println!("PILOT ok");
-                    std::io::stdout().flush()?;
-                    continue;
-                }
-                "!note" => {
-                    let mut change = decide(true);
-                    if let Some(change) = &mut change {
-                        change.note = Some("Look after the seed swap".into());
-                    }
-                    hosting(&manager, &root.hub, root.community_id, change).await?;
                     println!("PILOT ok");
                     std::io::stdout().flush()?;
                     continue;
