@@ -11,6 +11,11 @@ and the first sentence of the description. Its first call to one runs nothing an
 says so; the full definition is there from the next request on. Which tools start
 in full is in [short_tools.rs](../../peko-rs/engine/src/short_tools.rs).
 
+A conversation has 12 seldom used tools in short form throughout: `Browser`,
+`Changes`, `Channel`, `Computer`, `Contacts`, `Hub`, `MCP`, `Machines`,
+`ModelCall`, `Page`, `Secret` and `Workflow`. The first call to one runs nothing and
+returns its full description; the next call runs.
+
 Every registered tool appears in the native wire catalog (ADR-066), except the
 ones the ADR-078 trust floor refuses the run (`Plan`, `Bash`, `Secret`, `Changes`, `Browser`, `Computer`, `Machines`, `Hub` and `Page` below owner)
 and, for an untrusted run, the ones the owner's `ACCESS.toml` does not list

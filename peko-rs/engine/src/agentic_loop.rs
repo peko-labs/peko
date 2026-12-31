@@ -1164,7 +1164,7 @@ impl AgenticLoop {
                 let role = self.agent.config_prompt_body().unwrap_or_default();
                 crate::short_tools::shorten(&mut tool_defs, &role, &messages)
             } else {
-                Default::default()
+                crate::short_tools::shorten_rare(&mut tool_defs, &messages)
             };
             let iteration_tooling: Arc<dyn crate::tooling::ToolingSeam> =
                 crate::tooling::CatalogBoundTooling::new(

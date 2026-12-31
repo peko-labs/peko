@@ -1419,11 +1419,15 @@ Path(os.environ["PEKO_WORKSPACE"], sys.argv[1]).write_text("WORKFLOW_EXECUTED")
             acting_for: Some(peko_tools_core::ActingFor::runtime()),
             ..Default::default()
         };
-        mock.queue_tool_call(
-            "workflow-spawn",
-            "Workflow",
-            json!({"path":"marker.py", "args":["spawn.txt", principal.id.0]}),
-        );
+        // The first call only explains the tool. The resumed turn below still
+        // has that explanation, so its one call runs.
+        for id in ["workflow-explain", "workflow-spawn"] {
+            mock.queue_tool_call(
+                id,
+                "Workflow",
+                json!({"path":"marker.py", "args":["spawn.txt", principal.id.0]}),
+            );
+        }
         mock.queue_text("done");
         executor
             .execute_and_wait("run the workflow", &parent, config.clone(), 20, None)

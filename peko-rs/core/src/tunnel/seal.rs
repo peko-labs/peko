@@ -1235,11 +1235,12 @@ mod tests {
         frame.insert("type".into(), "tunnel_channel_event".into());
         frame.insert("recipientRuntimeId".into(), "did:key:zr".into());
         frame.insert("event".into(), serde_json::json!({"text": "the plans"}));
-        frame.insert("signature".into(), "jws".into());
+        // With a space, so that random base64 cannot contain it.
+        frame.insert("signature".into(), "a signature".into());
         let sealed = seal_frame(frame.clone(), recipient.public(), Some("stmt"), None).unwrap();
         let wire = serde_json::to_string(&sealed).unwrap();
         assert!(!wire.contains("the plans"));
-        assert!(!wire.contains("jws"));
+        assert!(!wire.contains("a signature"));
         assert_eq!(sealed.len(), 3);
 
         let (opened, found) = open_frame(sealed, &recipient).unwrap();
