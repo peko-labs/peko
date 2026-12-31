@@ -193,6 +193,7 @@ impl Client {
             Transport::Stdio { command, args } => {
                 let mut command = tokio::process::Command::new(command);
                 command.args(args).env_clear().envs(env).kill_on_drop(true);
+                command.env(peko_protocol::ipc::STARTED_FOR_A_PEKO, "1");
                 for name in [
                     "PATH",
                     "HOME",

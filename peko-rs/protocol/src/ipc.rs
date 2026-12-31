@@ -59,6 +59,20 @@ pub enum AuthCredential {
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct AuthHeader {
     pub credential: AuthCredential,
+    /// A program the engine runs for a peko sends this ([`STARTED_FOR_A_PEKO`]).
+    /// It cannot give the owner's yes.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub for_a_peko: bool,
+}
+
+/// Set in the environment of what the engine starts for a peko: its shell,
+/// its skills' commands, workflows, hooks and MCP servers.
+pub const STARTED_FOR_A_PEKO: &str = "PEKO_STARTED_FOR_A_PEKO";
+
+/// Whether this process, or one it comes from, was started for a peko.
+#[must_use]
+pub fn started_for_a_peko() -> bool {
+    std::env::var_os(STARTED_FOR_A_PEKO).is_some()
 }
 
 #[cfg(test)]

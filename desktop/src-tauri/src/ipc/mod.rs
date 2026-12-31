@@ -2491,7 +2491,7 @@ impl IpcClient {
         &self,
         hub: &str,
         community: &str,
-        change: Option<(&str, bool, Option<&str>)>,
+        change: Option<serde_json::Value>,
     ) -> Result<serde_json::Value> {
         ensure_daemon().await?;
         let req = serde_json::json!({
@@ -2500,10 +2500,7 @@ impl IpcClient {
             "request_id": 1u64,
             "hub":hub,
             "community_id":community,
-            "change": change.map(|(id, enabled, invite)| match invite {
-                Some(code) => serde_json::json!({"peko_id":id, "enabled":enabled, "invite":code}),
-                None => serde_json::json!({"peko_id":id, "enabled":enabled}),
-            }),
+            "change": change,
         });
         self.request_response(req).await
     }

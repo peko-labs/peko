@@ -217,7 +217,11 @@ pub(crate) async fn send(
         .context("could not make an HTTP client")?;
     let mut request = client
         .request(method.reqwest(), url)
-        .header("authorization", format!("PekoRuntime {proof}"));
+        .header("authorization", format!("PekoRuntime {proof}"))
+        // Hub ADR-024 D6: the `Hub` tool shows the owner a post for a
+        // community's members first. PekoHub takes one from no engine that
+        // does not say so.
+        .header("x-peko-asks-owner", "community");
     if let Some(body) = body {
         request = request.json(body);
     }

@@ -27,6 +27,7 @@ pub mod channel_send;
 pub mod channel_tool;
 pub mod contacts;
 pub mod draft;
+mod find;
 mod introduce;
 pub(crate) mod invite_links;
 pub mod suggest;

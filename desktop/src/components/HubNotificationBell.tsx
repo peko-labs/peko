@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Bell } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { currentLocale, t as translate } from "../i18n";
+import { useNavigate } from "@tanstack/react-router";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { usePekohubBundle } from "../hooks/useRuntimes";
 import { useSettings } from "../hooks/useSettings";
@@ -41,6 +42,7 @@ export default function HubNotificationBell({
   variant?: "rail" | "bar";
 } = {}) {
   const { t } = useTranslation();
+  const navigate = useNavigate();
   const { data: settings } = useSettings();
   const { data: bundle } = usePekohubBundle();
   const queryClient = useQueryClient();
@@ -104,7 +106,12 @@ export default function HubNotificationBell({
 
   function openItem(item: HubNotification) {
     setOpen(false);
-    if (item.url) void openUrl(item.url);
+    // Communities are talked in here; everything else is on the website,
+    // where also a community's owner hands it over.
+    const [, section, community, channel] = item.path?.split("/") ?? [];
+    if (section === "c" && community && item.kind !== "community.offered") {
+      void navigate({ to: "/c/{-$community}/{-$channel}", params: { community, channel } });
+    } else if (item.url) void openUrl(item.url);
   }
 
   return (
