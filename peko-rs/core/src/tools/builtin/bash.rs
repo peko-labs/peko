@@ -22,7 +22,6 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
-use tokio::process::Command;
 
 use crate::principal::secret_requests::SecretDesk;
 use peko_tools_core::{BackgroundSpawn, Tool, ToolContext};
@@ -190,9 +189,10 @@ impl BashTool {
         mut abort_rx: Option<tokio::sync::watch::Receiver<bool>>,
         progress: Option<Arc<Mutex<String>>>,
         secrets: Vec<(String, String)>,
+        peko: Option<&str>,
     ) -> Result<serde_json::Value> {
         const CANNOT_RUN: &str = "Failed to execute Bash command";
-        let mut cmd = Command::new(SHELL);
+        let mut cmd = crate::security::shell_sandbox::command(SHELL, peko)?;
         cmd.args(SHELL_ARGS).arg(command);
         cmd.envs(secrets.iter().map(|(k, v)| (k, v)));
         if let Some(dir) = working_dir {
@@ -333,6 +333,8 @@ impl BashTool {
             resolve_secrets(&args.secrets, ctx, self.secret_desk.clone())?
         };
 
+        let peko = ctx.and_then(|c| c.principal_id.as_deref());
+
         // A background-task body streams into the task's live buffer under
         // the task's cancellation and limit, and its own `timeout` when it
         // has one; `run_in_background` inside a task is moot (it is already
@@ -346,6 +348,7 @@ impl BashTool {
                 Some(ctx.abort_signal()),
                 Some(progress),
                 secrets,
+                peko,
             )
             .await
         } else if args.run_in_background {
@@ -359,6 +362,7 @@ impl BashTool {
                 ctx.map(ToolContext::abort_signal),
                 None,
                 secrets,
+                peko,
             )
             .await
         }

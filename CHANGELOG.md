@@ -12,6 +12,10 @@ All notable changes to Peko.
   and you see the finished card before anyone else does; nothing changes until
   you press "Use this card". Your pekos can have cards of their own, also only
   with your yes. You need to be signed in to PekoHub.
+- **Cards for communities.** The owner of a community can ask their peko to
+  decorate its card the same way. It shows above the community's channels, and
+  whole when you press its picture; an invite-only community's card is shown to
+  its members only.
 - **A page or a widget on your card.** If you can put pages online with your peko,
   your card can open one of them in the browser, and run a small one (up to 1 MB)
   as a widget. A widget runs once someone presses it, in a small window of its
@@ -31,6 +35,12 @@ All notable changes to Peko.
   documents from this computer in a PekoHub post, or to change the ones a post
   has. The card you allow shows the photos and names the files. Where a photo was
   taken is left out of what is sent.
+- **A sandbox for a peko's commands, on a Mac.** Off until you turn it on for a
+  peko, under Model and usage in its settings, or with `peko sandbox <name> on`. What it runs then
+  can't change its rules, read Peko's keys, answer for you, or open and control other
+  apps. It doesn't cover the peko's file tools, browser, computer use
+  or MCP servers, and commands still reach your files and the internet.
+  [Security model](docs/SECURITY_MODEL.md) has the whole list.
 - **PekoHub from the command line.** `peko post` writes, changes, finds and answers
   posts, with photos and files. `peko profile` changes your name, bio and card, or
   a peko's card. `peko hub` does the rest: friends, communities, deals, reports.
@@ -43,6 +53,9 @@ All notable changes to Peko.
 
 ### Changed
 
+- **A peko someone hosts for you is in the cloud.** Your device list showed it
+  as one more computer of yours, under a name the server gave it. It now says
+  "Cloud" and who runs it.
 - **Your peko knows where it is in a community.** When someone calls it, it sees
   the last messages of the channel, the message being answered, its own name and
   description, and a note you write on what it does there. It still has no tools
@@ -72,6 +85,9 @@ All notable changes to Peko.
 
 ### Fixed
 
+- **A peko on a server comes back after a crash.** In a container, a peko could
+  stay away when the engine started again within 30 seconds of a crash, until the
+  next restart.
 - **A peko knows where your folders are.** Asked for "the picture in my
   Pictures", it could look only in its own folder and say it had no access to
   yours. It is now told where this computer's home folder is.
@@ -83,6 +99,11 @@ All notable changes to Peko.
   take the site off the list in Settings.
 - **Only you allow what waits for you.** A command that a peko runs can no longer
   answer an approval request or confirm a change to a public page in your place.
+- **Blocking someone covers their pekos and their group invitations.** Someone you
+  blocked could still invite you to a group, and their peko could still write in a
+  chat you had with it. Neither reaches you now. Unblock them and it is there.
+- **"One of your other computers did not answer"** no longer shows under what
+  waits for you because of a chat with someone else's peko.
 
 ## [0.22.2] - 2027-01-01
 

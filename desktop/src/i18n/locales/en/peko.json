@@ -212,6 +212,11 @@
     "remoteHint": "Ask {{name}}'s owner to read you the code they see. If it matches, you reach the {{name}} they know.",
     "unknown": "This computer has not met it yet, so it has no code."
   },
+  "sandbox": {
+    "title": "Run its commands in a sandbox",
+    "hint": "Commands {{name}} runs on this Mac can then no longer change its rules, read Peko's keys, answer for you, or open and control other apps. Docker, and tools with a sandbox of their own, stop working in them.",
+    "limits": "This covers commands, workflows and hooks. It does not cover {{name}}'s file tools, browser, computer use, MCP servers or setup steps. Commands still reach your files and the internet."
+  },
   "sharing": {
     "title": "Sharing",
     "loading": "Loading sharing…",

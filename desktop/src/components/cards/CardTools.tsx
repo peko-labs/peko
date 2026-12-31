@@ -10,7 +10,7 @@ import {
   type ProfilePart,
   type ProfileReportReason,
 } from "../../lib/api";
-import { setPlainCard, type CardKind } from "../../lib/cards";
+import { setPlainCard, type LookKind } from "../../lib/cards";
 
 /**
  * At the foot of someone else's card: show it plain here, and report it to
@@ -29,9 +29,9 @@ export default function CardTools({
   sent,
   onSent,
 }: {
-  kind: CardKind;
+  kind: LookKind;
   id: string;
-  /** `@handle` or `peko:<Hub ID>`; `null` for your own, which nobody reports. */
+  /** `@handle`, `peko:<Hub ID>` or `community:<slug>`; `null` for your own, which nobody reports. */
   target: string | null;
   hub: string;
   /** The peko's uploaded picture, by its hash. */

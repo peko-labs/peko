@@ -95,16 +95,7 @@ export default function PekoAvatar({
     </span>
   );
   if (!dot && !frame) return face;
-  const around = frame && (
-    <img
-      src={frame}
-      alt=""
-      aria-hidden="true"
-      draggable={false}
-      data-testid="card-frame"
-      className="pointer-events-none absolute -left-[23.5%] -top-[23.5%] h-[147%] w-[147%] max-w-none"
-    />
-  );
+  const around = frame && <CardFrame src={frame} />;
   if (!dot) {
     return (
       <span className="relative inline-flex shrink-0">
@@ -195,5 +186,19 @@ export function AvatarGlyph({
     <span aria-hidden="true" className={className}>
       {avatar}
     </span>
+  );
+}
+
+/** A card's frame over what it goes around, which is a circle of 196 in its 288 (hub ADR-025 D3). */
+export function CardFrame({ src }: { src: string }) {
+  return (
+    <img
+      src={src}
+      alt=""
+      aria-hidden="true"
+      draggable={false}
+      data-testid="card-frame"
+      className="pointer-events-none absolute -left-[23.5%] -top-[23.5%] h-[147%] w-[147%] max-w-none"
+    />
   );
 }

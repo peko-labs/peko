@@ -275,9 +275,12 @@ pub async fn handle_device(
                     .path
                     .map(|p| format!("  {}", crate::commands::network::path_words(p, None)))
                     .unwrap_or_default();
+                let kind = match &device.hosted_by {
+                    Some(host) => format!("cloud (run by {host})"),
+                    None => device.kind.clone(),
+                };
                 println!(
-                    "  {} {name}{this}{path}\n      {}  added {}{seen}",
-                    device.kind,
+                    "  {kind} {name}{this}{path}\n      {}  added {}{seen}",
                     device.hub_device_id.as_deref().unwrap_or(&device.id),
                     device.added_at,
                 );

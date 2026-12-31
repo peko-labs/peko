@@ -184,9 +184,11 @@
   "card": {
     "titleOwner": "{{peko}} wants to change your profile card",
     "titlePeko": "{{peko}} wants to change its own profile card",
+    "titleCommunity": "{{peko}} wants to change the card of {{community}}",
     "what": "This is how others would see it. It stays as it is until you allow this.",
     "changes": "New: {{fields}}.",
     "inList": "In a list of chats",
+    "inCommunity": "Above its channels",
     "allow": "Use this card",
     "fields": {
       "nameColor": "name color",

@@ -3470,6 +3470,35 @@
           "type": "object"
         },
         {
+          "description": "Whether the commands a peko runs are in the sandbox\n(`security::shell_sandbox`), and with `on` turn it on or off. Owner\nonly. Answered with `PekoSandbox` as it now is.",
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "on": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            },
+            "request_id": {
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": {
+              "const": "peko_sandbox",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "request_id",
+            "name"
+          ],
+          "type": "object"
+        },
+        {
           "description": "Follow everything a peko posts in its one-to-one conversations\n(owner only): one `PrincipalSentAppended` per post, naming whom it\nwent to, with `Heartbeat` ticks between. For a script that\nrelays a peko's conversations to another service, so a message\nthe peko sends later (after its owner approves a request, say)\nreaches the person too. `since` (RFC 3339) first replays the\npeko's posts newer than it, oldest first; without it the stream\nstarts now. No `Done`: it ends when the client goes away.",
           "properties": {
             "name": {
@@ -6434,6 +6463,17 @@
           },
           "type": "array"
         },
+        "community": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CardCommunity"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "With `whose: community`: which one."
+        },
         "draft": {
           "description": "PekoHub's draft of it.",
           "type": "string"
@@ -6447,6 +6487,27 @@
         "whose",
         "changed",
         "after"
+      ],
+      "type": "object"
+    },
+    "CardCommunity": {
+      "description": "The community whose card it is.",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "slug": {
+          "description": "The name in its address, `/c/<slug>`.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "slug",
+        "name"
       ],
       "type": "object"
     },
@@ -7257,6 +7318,13 @@
         "added_by": {
           "description": "The device that added it (itself, for the first one).",
           "type": "string"
+        },
+        "hosted_by": {
+          "description": "Who runs it, for a computer on a server that hosts pekos for people,\nas PekoHub says. Shown as in the cloud.",
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "hub_device_id": {
           "description": "A phone's id at PekoHub.",
@@ -12634,6 +12702,36 @@
             "request_id",
             "name",
             "visitors"
+          ],
+          "type": "object",
+          "x-stability": "internal"
+        },
+        {
+          "description": "Whether the commands a peko runs are in the sandbox\n(`security::shell_sandbox`), and with `on` turn it on or off. Owner\nonly. Answered with `PekoSandbox` as it now is.",
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "on": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            },
+            "request_id": {
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": {
+              "const": "peko_sandbox",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "request_id",
+            "name"
           ],
           "type": "object",
           "x-stability": "internal"
@@ -19908,6 +20006,38 @@
           "x-stability": "stable"
         },
         {
+          "description": "Whether a peko's commands run in the sandbox. `available` is false\nwhere this computer has none.",
+          "properties": {
+            "available": {
+              "type": "boolean"
+            },
+            "name": {
+              "type": "string"
+            },
+            "on": {
+              "type": "boolean"
+            },
+            "request_id": {
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": {
+              "const": "peko_sandbox",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "request_id",
+            "name",
+            "available",
+            "on"
+          ],
+          "type": "object",
+          "x-stability": "internal"
+        },
+        {
           "description": "A peko's visitor rules (`principal_access_get` / `_set`).\n`problem` says why its `ACCESS.toml` is refused; the lists are\nthen empty and the file must be fixed by hand.",
           "properties": {
             "known": {
@@ -21145,6 +21275,11 @@
         {
           "const": "peko",
           "description": "The peko that asks.",
+          "type": "string"
+        },
+        {
+          "const": "community",
+          "description": "A community of the owner's (Hub ADR-025 D10).",
           "type": "string"
         }
       ]

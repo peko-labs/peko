@@ -184,7 +184,10 @@ Asked to learn a skill, or to do something the same way every time: write `skill
         let body = tokio::select! {
             result = async {
                 if ctx.skill_commands {
-                    preprocess_dynamic_context(body, &frontmatter, &workspace).await
+                    {
+                        let peko = ctx.principal_id.as_deref();
+                        preprocess_dynamic_context(body, &frontmatter, &workspace, peko).await
+                    }
                 } else {
                     without_commands(body, &frontmatter).await
                 }

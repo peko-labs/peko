@@ -1188,6 +1188,7 @@ fn samples() -> Vec<TunnelMessage> {
                 id: RUNTIME_B.into(),
                 last_seen_at: Some("2026-12-12T10:00:00Z".into()),
                 removal_asked_at: Some("2026-12-12T11:00:00Z".into()),
+                hosted_by: Some("Mina".into()),
             }],
         },
         TunnelMessage::DeviceRemovalKeep {

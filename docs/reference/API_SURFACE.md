@@ -365,7 +365,7 @@ me*; a number that doesn't match is an `error` starting `[mismatch]`);
 `signed_in`, or `needs_approval` again (with `ended` once the ask is over);
 `device_list` → `device_list_result { account?, runtime, on_list,
 devices: [{ id, kind, name, hub_device_id?, added_at, added_by, this,
-last_seen? }], security: [{ id, kind, summary, reason, created_at }] }`;
+last_seen?, hosted_by? }], security: [{ id, kind, summary, reason, created_at }] }`;
 `device_remove { device_id }` → `done`; `security_decide
 { id, approve }` → `approval_decided` (owner changes, key changes, device
 resets; `principal::policy_gate::decide_account_claim`). `channel_mark_read { channel, msg_id |
@@ -407,8 +407,9 @@ for a change to one that others read; `ApprovalInfo.publication` holds the post 
 (`pictures`: its photos sent from this computer, small, each a JPEG in base64),
 and approving it makes the one call to PekoHub.
 It files one of kind `card` (`principal::cards`) for a change to the owner's
-profile card on PekoHub or the peko's own (ADR-167); `ApprovalInfo.card` is
-`{draft, whose: owner|peko, changed, before, after}`, the card as it is and as
+profile card on PekoHub, the peko's own or that of a community the owner owns
+(ADR-167); `ApprovalInfo.card` is `{draft, whose: owner|peko|community,
+community?: {id, slug, name}, changed, before, after}`, the card as it is and as
 it would be, its pictures by address. Approving it uses PekoHub's draft.
 IPC, local callers only and only for a conversation the person is a member
 of: `channel_annotations { channel_id }` →

@@ -74,6 +74,18 @@ describe("AccountDevices", () => {
     expect(screen.queryByTestId(`device-path-${phone.id}`)).toBeNull();
   });
 
+  it("shows a computer someone runs for you as in the cloud", async () => {
+    const hosted = { ...desk, id: "did:key:zHosted", name: "testpeko", this: false, hostedBy: "Mina" };
+    accountDevicesMock.mockResolvedValue(view({ devices: [desk, hosted] }));
+    renderCard();
+    const row = await screen.findByTestId("device-did:key:zHosted");
+    expect(row).toHaveTextContent("Cloud");
+    expect(row).toHaveTextContent("Run by Mina");
+    expect(row).not.toHaveTextContent("testpeko");
+    fireEvent.click(screen.getByTestId("device-remove-did:key:zHosted"));
+    expect(row).toHaveTextContent("until Mina adds it again");
+  });
+
   it("lists the account's devices and shows a code that adds one", async () => {
     accountDevicesMock.mockResolvedValue(view());
     deviceAddMock.mockResolvedValue({ code: "K7DX-KQ7R-MTPZ", svg: SVG, expiresAt: new Date(Date.now() + 600_000).toISOString() });

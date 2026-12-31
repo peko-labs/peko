@@ -999,12 +999,10 @@ impl AppState {
     /// The group invitations waiting for the person's answer. One they
     /// asked for with a link waits for the group, not for them.
     async fn waiting_invitations(&self) -> Vec<peko_channel::GroupInvitation> {
-        let Some(account) = self.store().actor_info(&me()).await.hub_id else {
-            return Vec::new();
-        };
-        let mut waiting = self.store().invitations(&account).await.unwrap_or_default();
-        waiting.retain(|i| !i.requested);
-        waiting
+        self.tunnel_channel_port
+            .group_invitations()
+            .await
+            .unwrap_or_default()
     }
 
     /// An invitation as a phone is told of it: which group and who
@@ -3488,6 +3486,7 @@ impl crate::ipc::handlers::device::DeviceHost for AppState {
                     .to_rfc3339(),
                 added_by: m.added_by.clone(),
                 this: m.device.id == status.me,
+                hosted_by: hub.get(&m.device.id).and_then(|d| d.hosted_by.clone()),
                 last_seen: m
                     .device
                     .hub_device_id
@@ -6589,6 +6588,7 @@ mod tests {
             id: phone_id.clone(),
             last_seen_at: Some("2026-11-01T08:00:00Z".into()),
             removal_asked_at: Some("2026-12-12T10:00:00Z".into()),
+            hosted_by: None,
         }];
         let seen = view().await;
         let item = seen

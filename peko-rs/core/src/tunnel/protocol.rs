@@ -1656,6 +1656,10 @@ pub struct DeviceStatusEntry {
     /// When the website asked to remove it, if it did.
     #[serde(default)]
     pub removal_asked_at: Option<String>,
+    /// Who runs it, for a computer on a server that hosts pekos for people:
+    /// apps show it as in the cloud. The server told PekoHub.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hosted_by: Option<String>,
 }
 
 /// A runtime's key statement as PekoHub serves it (ADR-110 D2).

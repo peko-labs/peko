@@ -1,5 +1,6 @@
 //! Profile cards on PekoHub (ADR-167): what a peko changes on its owner's
-//! card, or on its own, once the owner has seen it.
+//! card, on its own or on that of a community its owner owns, once the owner
+//! has seen it.
 //!
 //! The `Hub` tool makes the pictures ([`super::card_image`]) and sends the
 //! change to PekoHub as a draft (Hub ADR-025 D7), which checks all of it and
@@ -45,6 +46,18 @@ pub enum Whose {
     Owner,
     /// The peko that asks.
     Peko,
+    /// A community of the owner's (Hub ADR-025 D10).
+    Community,
+}
+
+/// The community whose card it is.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct CardCommunity {
+    pub id: String,
+    /// The name in its address, `/c/<slug>`.
+    pub slug: String,
+    pub name: String,
 }
 
 /// How a profile looks, as PekoHub has it.
@@ -83,6 +96,9 @@ pub struct CardChange {
     /// PekoHub's draft of it.
     pub draft: String,
     pub whose: Whose,
+    /// With `whose: community`: which one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub community: Option<CardCommunity>,
     /// What the peko changes, by the names of a card's fields.
     pub changed: Vec<String>,
     /// The card now; none when there is no card yet.
@@ -131,10 +147,22 @@ pub(crate) fn change_of(record: &ApprovalRecord) -> Option<CardChange> {
         .flatten()
 }
 
-fn whose_card(whose: Whose) -> &'static str {
-    match whose {
-        Whose::Owner => "your profile card",
-        Whose::Peko => "this peko's own profile card",
+impl CardChange {
+    /// Which card, in words to the owner.
+    fn which(&self) -> String {
+        match (&self.community, self.whose) {
+            (Some(community), _) => format!(
+                "the card of your community {}",
+                peko_tools_core::neutralize_runtime_tags(&community.name)
+            ),
+            (None, Whose::Peko) => "this peko's own profile card".into(),
+            (None, _) => "your profile card".into(),
+        }
+    }
+
+    fn same_card(&self, other: &Self) -> bool {
+        let id = |change: &Self| change.community.as_ref().map(|c| c.id.clone());
+        self.whose == other.whose && id(self) == id(other)
     }
 }
 
@@ -150,7 +178,7 @@ pub(crate) fn summary(change: &CardChange) -> String {
         pictures,
         ..
     } = &change.after;
-    let mut out = format!("Change {} on PekoHub:", whose_card(change.whose));
+    let mut out = format!("Change {} on PekoHub:", change.which());
     let mut add = |name: &str, value: Option<&str>| {
         if change.changed.iter().any(|field| field == name) {
             out.push_str(&format!("\n{name}: {}", value.unwrap_or("taken off")));
@@ -172,12 +200,12 @@ pub(crate) fn summary(change: &CardChange) -> String {
     peko_tools_core::neutralize_runtime_tags(&out)
 }
 
-/// File `call`, whose arguments are a [`CardChange`], for the owner. One
+/// File `call`, whose arguments are `change`, for the owner. One
 /// that waits for the same card gives way to it.
-pub(crate) fn file(dir: &Path, call: GatedCall, whose: Whose) -> Result<ApprovalRecord> {
+pub(crate) fn file(dir: &Path, call: GatedCall, change: &CardChange) -> Result<ApprovalRecord> {
     let mut others = 0;
     for mut record in pending_records(dir) {
-        if change_of(&record).is_some_and(|held| held.whose == whose) {
+        if change_of(&record).is_some_and(|held| held.same_card(change)) {
             record.status = ApprovalStatus::Denied;
             save_record(dir, &record)?;
         } else if record.call.stamp.compartment == call.stamp.compartment
@@ -217,7 +245,7 @@ pub(crate) fn notice(record: &ApprovalRecord, change: &CardChange) -> String {
          and allow or refuse it in the Peko app, or with `peko approve {peko} {id}` / `peko deny \
          {peko} {id}`. Expires {exp}.",
         id = record.id,
-        what = whose_card(change.whose),
+        what = change.which(),
         changed = change.changed.join(", "),
         exp = record.expires_at.format("%Y-%m-%d %H:%M UTC"),
     )
@@ -258,7 +286,7 @@ pub(crate) async fn carry_out(dir: &Path, door: &dyn CardDoor, id: &str) -> Resu
 
 /// What the peko and its owner read once it is decided.
 pub(crate) fn outcome(record: &ApprovalRecord) -> Option<String> {
-    let what = whose_card(change_of(record)?.whose);
+    let what = change_of(record)?.which();
     match record.status {
         ApprovalStatus::Pending => None,
         ApprovalStatus::Denied => Some(format!("🚫 A change to {what} was not made.")),

@@ -34,6 +34,7 @@ pub mod peko_keys;
 pub mod policy;
 pub mod proposals;
 pub mod recovery_key;
+pub mod shell_sandbox;
 pub mod stamps;
 
 pub use stamps::{

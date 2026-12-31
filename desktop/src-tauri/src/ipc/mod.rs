@@ -2844,6 +2844,21 @@ impl IpcClient {
         self.request_response(req).await
     }
 
+    /// Mirror of `RequestPacket::PekoSandbox`: whether a peko's commands
+    /// run in the sandbox, after setting it to `on` when that is given.
+    /// Owner only.
+    pub async fn peko_sandbox(&self, name: &str, on: Option<bool>) -> Result<serde_json::Value> {
+        ensure_daemon().await?;
+        let req = serde_json::json!({
+            "type": "peko_sandbox",
+            "protocol_version": PROTOCOL_VERSION,
+            "request_id": 1u64,
+            "name": name,
+            "on": on,
+        });
+        self.request_response(req).await
+    }
+
     /// Mirror of `RequestPacket::ApprovalList`: the approval requests
     /// waiting for the peko's owner (ADR-078), oldest first.
     pub async fn approval_list(&self, name: &str) -> Result<serde_json::Value> {

@@ -213,6 +213,11 @@
     "remoteHint": "Peça ao dono de {{name}} que leia o código que ele vê. Se for igual, você fala com o {{name}} que ele conhece.",
     "unknown": "Este computador ainda não o conheceu, então não tem código."
   },
+  "sandbox": {
+    "title": "Executar os comandos em uma sandbox",
+    "hint": "Os comandos que {{name}} executa neste Mac não podem mais mudar as próprias regras, ler as chaves do Peko, responder por você nem abrir e controlar outros apps. O Docker e ferramentas com sandbox própria deixam de funcionar neles.",
+    "limits": "Isso vale para comandos, workflows e hooks. Não vale para as ferramentas de arquivos, o navegador, o uso do computador, os servidores MCP nem as etapas de configuração de {{name}}. Os comandos ainda acessam seus arquivos e a internet."
+  },
   "sharing": {
     "title": "Compartilhamento",
     "loading": "Carregando o compartilhamento…",

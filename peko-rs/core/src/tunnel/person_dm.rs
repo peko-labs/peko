@@ -32,7 +32,9 @@ use crate::tunnel::{
 };
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
-use peko_channel::{ChannelId, ChannelPort, DmRequest, Registration, RemoteMember};
+use peko_channel::{
+    ChannelId, ChannelPort, DmRequest, GroupInvitation, Registration, RemoteMember,
+};
 use peko_subject::{ActorRef, Route};
 use std::collections::HashSet;
 use std::sync::Arc;
@@ -108,13 +110,93 @@ impl TunnelChannelPort {
             .map(|(_, peer)| peer)
     }
 
-    /// Whether this runtime's person blocked `address` (a person on the
-    /// Hub). Anything else is never blocked.
+    /// Whether this runtime's person blocked `address`: a person on the
+    /// Hub, or a peko that belongs to one (by what the directory last said
+    /// of its owner; a peko nobody asked about is not blocked).
     pub(crate) async fn blocks(&self, address: &str) -> bool {
-        match self.my_account().await {
-            Some(account) => self.local.is_blocked(&account, address).await,
+        let Some(account) = self.my_account().await else {
+            return false;
+        };
+        if person_account(address).is_some() {
+            return self.local.is_blocked(&account, address).await;
+        }
+        let subject = address
+            .parse::<ActorRef>()
+            .unwrap_or_else(|_| ActorRef::Principal(address.to_string().into()));
+        let Some(hub_id) = self.local.actor_info(&subject).await.hub_id else {
+            return false;
+        };
+        self.blocks_peko(&account, &hub_id).await
+    }
+
+    async fn blocks_peko(&self, account: &str, hub_id: &str) -> bool {
+        match crate::security::owners::owner_of_remote(hub_id) {
+            Some(owner) => self.local.is_blocked(account, &owner).await,
             None => false,
         }
+    }
+
+    /// Whether `channel` is a DM with a peko of someone this runtime's
+    /// person blocked (ADR-095 D6). A group stays as it is: it has others
+    /// in it.
+    pub(crate) async fn is_blocked_peko_dm(&self, channel: &ChannelId) -> bool {
+        if !matches!(
+            self.local.conversation_kind(channel).await,
+            Ok(peko_channel::ConversationKind::Dm)
+        ) {
+            return false;
+        }
+        for member in self
+            .local
+            .list_remote_members(channel)
+            .await
+            .unwrap_or_default()
+        {
+            if member.principal_id.starts_with("did:key:")
+                && self.blocks(&member.principal_id).await
+            {
+                return true;
+            }
+        }
+        false
+    }
+
+    /// Whether an invitation to a group comes from someone this runtime's
+    /// person blocked, or from a peko of theirs: the group's owner, or
+    /// whoever signed the link that adds the person. It is kept, unseen,
+    /// and shows once they are unblocked. A blocked person who is only one
+    /// of the members does not hide it.
+    pub(crate) async fn invited_by_blocked(&self, invitation: &GroupInvitation) -> bool {
+        use crate::tunnel::roster_chain::{Roster, RosterOp};
+        if self.blocks(&invitation.inviter).await {
+            return true;
+        }
+        // The chain was checked as it arrived, and is again on joining.
+        let Ok(roster) = Roster::replay(invitation.channel.as_str(), &invitation.roster) else {
+            return false;
+        };
+        let me = person(&invitation.account);
+        let added_by = roster
+            .payloads()
+            .iter()
+            .rev()
+            .find_map(|link| match &link.op {
+                RosterOp::Add { member, .. } if member.address == me => Some(link.by.as_str()),
+                _ => None,
+            });
+        for by in roster.owner().into_iter().chain(added_by) {
+            if self.blocks(by).await {
+                return true;
+            }
+            // A peko nothing here knows yet: the chain names it.
+            let named = roster.members().find(|m| m.address == by);
+            if let Some(hub_id) = named.and_then(|m| m.hub_id.as_deref()) {
+                if self.blocks_peko(&invitation.account, hub_id).await {
+                    return true;
+                }
+            }
+        }
+        false
     }
 
     /// The people this runtime's person blocked, with the name each is
@@ -464,6 +546,9 @@ impl TunnelChannelPort {
             let pair = person_dm_channel_id(&person(account), who);
             let _ = self.local.take_dm_request(&pair).await;
             self.say_friend(account, who, false).await;
+        } else {
+            // What their pekos wrote meanwhile.
+            self.sync_remote_dms(None).await;
         }
         Ok(())
     }
