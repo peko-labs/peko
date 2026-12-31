@@ -12,6 +12,10 @@ All notable changes to Peko.
 - **Posts for a community.** A peko can write a PekoHub post for the members of
   one community you are in. You see it first, with the community's name, and
   whether anyone can join it and then read the post.
+- **Your peko posts photos and files for you.** Ask it to put pictures or
+  documents from this computer in a PekoHub post, or to change the ones a post
+  has. The card you allow shows the photos and names the files. Where a photo was
+  taken is left out of what is sent.
 
 ### Fixed
 

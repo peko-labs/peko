@@ -374,7 +374,8 @@ files one of kind `introduction`, whose parts are in
 takes the owner's address, and sends it to the person as the peko.
 `Hub` (`tools::builtin::HubTool`, `principal::publications`) files one of kind
 `publication` for a PekoHub post that friends, a community's members or everyone would newly see and
-for a change to one that others read; `ApprovalInfo.publication` holds the post as readers would see it,
+for a change to one that others read; `ApprovalInfo.publication` holds the post as readers would see it
+(`pictures`: its photos sent from this computer, small, each a JPEG in base64),
 and approving it makes the one call to PekoHub.
 IPC, local callers only and only for a conversation the person is a member
 of: `channel_annotations { channel_id }` →

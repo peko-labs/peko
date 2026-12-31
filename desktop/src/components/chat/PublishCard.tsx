@@ -20,6 +20,7 @@ const FIELDS = [
   "peko",
   "site",
   "photos",
+  "files",
   "seed",
 ] as const;
 type Field = (typeof FIELDS)[number];
@@ -105,7 +106,20 @@ export default function PublishCard({
         tabIndex={0}
       >
         <p className="break-words font-medium">{publication.title}</p>
-        <p className="mt-1 whitespace-pre-wrap break-words">{publication.body}</p>
+        {publication.body && <p className="mt-1 whitespace-pre-wrap break-words">{publication.body}</p>}
+        {(publication.pictures ?? []).length > 0 && (
+          <ul className="mt-2 flex flex-wrap gap-1.5" aria-label={label("photos")} data-testid="publish-pictures">
+            {publication.pictures?.map((picture, i) => (
+              <li key={i}>
+                <img
+                  src={`data:image/jpeg;base64,${picture}`}
+                  alt={`${label("photos")} ${i + 1}`}
+                  className="size-24 rounded-md border border-line object-cover"
+                />
+              </li>
+            ))}
+          </ul>
+        )}
         {publication.details.length > 0 && (
           <dl className="mt-3 space-y-1 border-t border-line pt-2 text-xs">
             {publication.details.map((d, i) => (

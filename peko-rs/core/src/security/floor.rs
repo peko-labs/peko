@@ -979,6 +979,16 @@ pub fn file_tool_targets(
             )
         })
         .collect(),
+        // What a post is to carry is read and sent to PekoHub.
+        "Hub" => crate::principal::post_media::paths_in(&params["body"])
+            .map(|raw| {
+                let path = crate::tools::builtin::paths::expand_tilde(raw);
+                (
+                    workspace.map_or_else(|| path.clone(), |ws| ws.join(&path)),
+                    false,
+                )
+            })
+            .collect(),
         _ => Vec::new(),
     }
 }
@@ -1016,6 +1026,22 @@ mod tests {
         assert_eq!(channel_owner_action("ChannelSend", &wake("human")), None);
     }
     use peko_tools_core::{Compartment, Origin, Trust};
+
+    /// What a post carries is opened under the same rules as a `Read`.
+    #[test]
+    fn a_posts_photos_and_files_are_paths_the_floor_checks() {
+        let call = serde_json::json!({"method": "POST", "path": "/v1/posts", "body": {
+            "photos": ["4a0e7c1e-0000-4000-8000-000000000001", "a.jpg"],
+            "files": ["/etc/hosts"],
+        }});
+        assert_eq!(
+            file_tool_targets("Hub", &call, Some(Path::new("/ws"))),
+            [
+                (PathBuf::from("/ws/a.jpg"), false),
+                (PathBuf::from("/etc/hosts"), false)
+            ]
+        );
+    }
 
     fn stamp(trust: Trust) -> ActingFor {
         ActingFor {
