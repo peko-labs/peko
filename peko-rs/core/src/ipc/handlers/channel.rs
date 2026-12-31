@@ -1269,12 +1269,12 @@ impl ChannelHandler {
                     ..
                 } => {
                     let account = account?;
+                    let person = format!("user:hub:{who}");
                     anyhow::ensure!(
-                        uuid::Uuid::parse_str(&who).is_ok(),
+                        uuid::Uuid::parse_str(&who).is_ok() || peko_channel::is_block_mark(&person),
                         "Expected a person's PekoHub account ID (a UUID), got {who:?}"
                     );
-                    port.block_person(&account, &format!("user:hub:{who}"), blocked)
-                        .await?;
+                    port.block_person(&account, &person, blocked).await?;
                     let (people, names) = port.blocked_people_named(&account).await?;
                     Ok(ResponsePacket::ChannelBlockedPeople {
                         request_id,
