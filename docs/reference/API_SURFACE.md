@@ -58,6 +58,31 @@ private `pekohub` repository.
 - [Scheduled messages](#scheduled-messages)
 - [Actor identity (ADR-073, ADR-081)](#actor-identity-adr-073-adr-081)
 
+## PekoHub from the command line
+
+`peko post` and `peko hub` make calls to PekoHub as the owner, for the owner
+and for an agent they run in a terminal. Both use the stable `HubCall` IPC
+request, answered with one or more `HubAnswered`. The engine signs the call as
+this computer and sends it at once. It takes the request from the local
+terminal only: not from an HTTP key, and not from a program that runs for a
+peko. A peko has the `Hub` tool, which asks the owner first.
+
+```sh
+peko post new --title "Soup on Friday" --visibility friends --body-file soup.md --json
+peko post edit "$POST" --photo table.jpg
+peko post list --search "logo design" --json
+peko hub get /v1/me/friends
+peko hub post /v1/reports --body '{"target":"'"$POST"'","reason":"spam"}'
+```
+
+`peko hub` reads any `/v1/` path. It writes under `posts`, `deals`, `seeds`,
+`reports`, `communities` and `me/{friends,searches,notifications,communities,card,cards}`.
+PekoHub decides what a computer may do there. A refusal is on standard error
+in PekoHub's words, with its status, and the command exits with 1.
+
+`peko page publish`, `restore` and `remove` print their review and ask. With
+`--yes` they apply it, also where nobody is at a terminal.
+
 ## Public static pages (ADR-162)
 
 The local CLI and Peko Chat use the stable `PageList`, `PagePreview`,

@@ -16,6 +16,11 @@ All notable changes to Peko.
   documents from this computer in a PekoHub post, or to change the ones a post
   has. The card you allow shows the photos and names the files. Where a photo was
   taken is left out of what is sent.
+- **PekoHub from the command line.** `peko post` writes, changes, finds and answers
+  posts, with photos and files, and `peko hub` does the rest: friends, communities,
+  deals, reports. An agent you run in a terminal can use PekoHub as you with them,
+  with no peko in between. What they send goes out at once; a peko can't use them.
+  `peko page` publishes without asking when you add `--yes`.
 
 ### Fixed
 
