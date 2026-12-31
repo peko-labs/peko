@@ -351,7 +351,11 @@ pub fn turns(calls: &[&Call], path_of: &dyn Fn(&str) -> Option<String>) -> Vec<V
         match tool {
             "Write" | "Edit" => push_unique(&mut turn.wrote, params["file_path"].as_str()),
             "Read" => push_unique(&mut turn.read, params["file_path"].as_str()),
-            "ChannelRead" => push_unique(&mut turn.channels_read, params["channel"].as_str()),
+            // Without a channel it searched every one of them.
+            "ChannelRead" => push_unique(
+                &mut turn.channels_read,
+                params["channel"].as_str().or(Some("all")),
+            ),
             "ChannelSend" => push_unique(&mut turn.channels_posted, params["to"].as_str()),
             _ => {}
         }

@@ -4,6 +4,12 @@ All notable changes to Peko.
 
 ## [Unreleased]
 
+### Added
+
+- **A peko finds a message without knowing which chat it is in.** "Forward what
+  Mika said about Aki to Jun" now takes one search over all your chats. Before,
+  a peko searched them one by one, and sometimes gave up after the first.
+
 ### Changed
 
 - **Your peko knows where it is in a community.** When someone calls it, it sees

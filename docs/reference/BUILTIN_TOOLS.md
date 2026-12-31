@@ -510,12 +510,14 @@ summaries use the same human/group mention rules as turn admission.
 
 
 Read or search channel events with backward/forward pagination, or wait for the next post.
+Without `channel`, an owner run's `query` / `author` search covers every conversation it may read
+([find.rs](../../peko-rs/core/src/tools/builtin/channel/find.rs)); any other run must name its own.
 
 [Implementation](../../peko-rs/core/src/tools/builtin/channel/channel_read.rs)
 
 | Parameter | Type | Required | Schema default / bounds |
 |---|---|---|---|
-| `channel` | string | yes | — |
+| `channel` | string | no | needed except for a search everywhere |
 | `limit` | integer | no | ≥ 1 |
 | `query` | string | no | — |
 | `author` | string | no | — |
