@@ -165,6 +165,10 @@
     "typing": {
       "title": "Mostrar cuando escribo",
       "hint": "Los demás en una conversación ven una línea mientras les escribes. Si lo desactivas aquí, este ordenador y los teléfonos vinculados no se lo dicen a nadie. Sigues viendo cuando otros escriben."
+    },
+    "basicCards": {
+      "title": "Mostrar solo tarjetas de perfil básicas",
+      "hint": "Omite las decoraciones que las personas y los pekos ponen en sus perfiles: imágenes, efectos, colores, letras, páginas y widgets. No se descarga nada de ellas. Vale para este ordenador; los demás siguen viendo tu tarjeta como es."
     }
   },
   "network": {

@@ -2082,6 +2082,9 @@ pub fn request_summary(record: &ApprovalRecord) -> String {
     if let Some(publication) = super::publications::publication_of(record) {
         return super::publications::summary(&publication);
     }
+    if let Some(change) = super::cards::change_of(record) {
+        return super::cards::summary(&change);
+    }
     match record.call.tool_name.as_str() {
         "Page" => return "Change a public page".into(),
         RESET_REQUEST => {
@@ -2206,6 +2209,7 @@ pub fn request_kind(record: &ApprovalRecord) -> Option<String> {
         super::publications::PUBLISH_REQUEST => {
             return Some(super::publications::PUBLICATION_KIND.into())
         }
+        super::cards::CARD_REQUEST => return Some(super::cards::CARD_KIND.into()),
         RESET_REQUEST => return Some("devices_reset".into()),
         OWNER_CHANGE_REQUEST => return Some("owner_change".into()),
         KEY_CHANGE_REQUEST => return Some("key_change".into()),
@@ -2285,13 +2289,14 @@ pub(crate) const OWNER_IN_PERSON: &str =
 /// Whether this decision on request `id` is made by the owner alone, on
 /// their computer or phone, and not by a service holding an HTTP key: who
 /// may do what (ADR-134 D11), and a yes to what goes out in their name (a
-/// message, an introduction or a post, ADR-165).
+/// message, an introduction or a post, ADR-165; a profile card, ADR-167).
 pub(crate) fn owner_in_person(id: &str, approve: bool) -> bool {
     id.starts_with(crate::security::access_edit::REQUEST_ID_PREFIX)
         || (approve
             && (super::drafts::is_draft_id(id)
                 || super::introductions::is_introduction_id(id)
-                || super::publications::is_publication_id(id)))
+                || super::publications::is_publication_id(id)
+                || super::cards::is_card_id(id)))
 }
 
 /// Apply the owner's decision on request `id` and say what happened.
@@ -2340,6 +2345,7 @@ pub async fn decide_request_via(
         && (super::drafts::is_draft_id(id)
             || super::introductions::is_introduction_id(id)
             || super::publications::is_publication_id(id)
+            || super::cards::is_card_id(id)
             || load_record(&dir, id)
                 .is_some_and(|r| is_owner_task(&r.call) || r.call.tool_name == "Page"))
     {
@@ -2401,6 +2407,16 @@ pub async fn decide_request_via(
                 tokio::spawn(settle_publications(Arc::clone(manager)));
             }
             super::publications::outcome(&record).unwrap_or_default()
+        }
+        // ADR-167: the runtime has PekoHub use the draft that was shown.
+        _ if super::cards::is_card_id(id) => {
+            let record = if decision == Decision::Deny {
+                decide(&dir, id, ApprovalStatus::Denied)?
+            } else {
+                let door = super::cards::door()?;
+                super::cards::carry_out(&dir, door.as_ref(), id).await?
+            };
+            super::cards::outcome(&record).unwrap_or_default()
         }
         Decision::Deny => {
             let record = decide(&dir, id, ApprovalStatus::Denied)?;
@@ -2547,6 +2563,9 @@ fn decision_note(record: &ApprovalRecord) -> Option<String> {
     }
     if super::publications::is_publication_id(&record.id) {
         return super::publications::outcome(record);
+    }
+    if super::cards::is_card_id(&record.id) {
+        return super::cards::outcome(record);
     }
     let what = if is_owner_task(&record.call) {
         let brief = owner_task_brief(&record.call);

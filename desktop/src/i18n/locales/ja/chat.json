@@ -181,6 +181,27 @@
       "seed": "シード"
     }
   },
+  "card": {
+    "titleOwner": "{{peko}}があなたのプロフィールカードを変更しようとしています",
+    "titlePeko": "{{peko}}が自分のプロフィールカードを変更しようとしています",
+    "what": "ほかの人にはこのように見えます。許可するまで今のままです。",
+    "changes": "変更点：{{fields}}。",
+    "inList": "チャットの一覧では",
+    "allow": "このカードを使う",
+    "fields": {
+      "nameColor": "名前の色",
+      "nameFont": "名前の文字",
+      "status": "ステータス",
+      "links": "リンク",
+      "banner": "バナー",
+      "background": "背景",
+      "frame": "フレーム",
+      "effect": "エフェクト",
+      "nameplate": "ネームプレート",
+      "page": "ページ",
+      "widget": "ウィジェット"
+    }
+  },
   "secret": {
     "request": "{{peko}} が <name/> を求めています",
     "mcpRequest": "{{peko}} が MCP サーバー <server/> 用に <name/> を求めています",

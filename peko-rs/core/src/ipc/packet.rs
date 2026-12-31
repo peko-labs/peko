@@ -101,6 +101,10 @@ pub struct HostingChange {
     /// community (ADR-159 D2a).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub invite: Option<String>,
+    /// What its owner wants it to do there, in their words (ADR-159 D2c).
+    /// Kept on this computer; empty clears it, absent leaves it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -112,6 +116,9 @@ pub struct HostedPeko {
     pub enabled: bool,
     /// PekoHub lists it as a member of this community.
     pub member: bool,
+    /// Its owner's note on what it does there.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
 }
 
 /// Request sent from CLI → Daemon
@@ -1647,7 +1654,8 @@ pub enum RequestPacket {
         answer: String,
     },
 
-    /// Block (`blocked: true`) or unblock a person by PekoHub account
+    /// Block (`blocked: true`) or unblock a person by PekoHub account, or
+    /// by `mark-<personMark>-<handle>` from a community message (ADR-159)
     /// (ADR-095 D6). Local callers only; answered with
     /// `channel_blocked_people`.
     #[serde(rename = "channel_block_person")]
@@ -2751,6 +2759,10 @@ pub struct ApprovalInfo {
     /// *always*.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub publication: Option<crate::principal::publications::Publication>,
+    /// `card`: a change to the owner's or the peko's profile card, with the
+    /// card as it is and as it would be (ADR-167). Never *always*.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub card: Option<crate::principal::cards::CardChange>,
 }
 
 /// One of `ChannelDraftsResult`'s rows: whose draft, and the request.
@@ -3533,7 +3545,7 @@ pub enum ResponsePacket {
     },
 
     /// Response to `ChannelBlockPerson` / `ChannelBlocked`: everyone
-    /// blocked now, `user:hub:<account>`.
+    /// blocked now, `user:hub:<account>` (or `user:hub:mark-…`).
     #[serde(rename = "channel_blocked_people")]
     ChannelBlockedPeople {
         request_id: u64,

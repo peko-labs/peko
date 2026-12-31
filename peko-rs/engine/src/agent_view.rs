@@ -106,6 +106,13 @@ pub trait AgentView: Send + Sync + 'static {
         false
     }
 
+    /// The whole system prompt of a community run in `session` whose
+    /// message carries the channel's recent messages (ADR-159 D2c). Such a
+    /// run reads that message alone, not what the session kept.
+    fn community_frame(&self, _session: &str) -> Option<String> {
+        None
+    }
+
     /// Whether this is a delegated run, which starts with most tools in
     /// short ([`crate::short_tools`]).
     fn starts_with_short_tools(&self) -> bool {

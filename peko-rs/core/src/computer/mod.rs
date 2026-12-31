@@ -64,6 +64,24 @@ pub const COMPUTER_TOOL_NAME: &str = "Computer";
 /// sees or clicks it.
 pub const INDICATOR_TITLE: &str = "Peko is using this computer";
 
+/// Peko Chat, as each system names the app a window belongs to. Its owner
+/// allows what a peko asks for there, so a peko sends it no input.
+const PEKO_CHAT: [&str; 2] = ["Peko Desktop", "peko-desktop"];
+
+/// Why `window` takes no input from a peko.
+fn owners_own(window: &WindowInfo) -> Option<Refusal> {
+    let of_peko = PEKO_CHAT
+        .iter()
+        .any(|name| window.app.eq_ignore_ascii_case(name));
+    of_peko.then(|| {
+        Refusal::Blocked(
+            "that is Peko Chat, where your owner allows what you ask for. You can look at it, but \
+             only they click or type there. Nothing was sent."
+                .into(),
+        )
+    })
+}
+
 /// Frames kept per run (D1).
 pub const KEPT_FRAMES: usize = 8;
 
@@ -1508,6 +1526,9 @@ impl ComputerDesk {
             ))
             .into());
         };
+        if let Some(r) = owners_own(&window) {
+            return Ok(r.into());
+        }
         if let Some(why) = self.platform.unreachable(&window) {
             return Ok(Refusal::Blocked(why).into());
         }
@@ -2046,6 +2067,9 @@ impl ComputerDesk {
             Outcome::Done(w) => w,
             Outcome::Refused(r) => return Ok(r.into()),
         };
+        if let Some(r) = owners_own(&window) {
+            return Ok(r.into());
+        }
         let found = {
             let st = self.state();
             st.controls

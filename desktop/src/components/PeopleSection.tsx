@@ -17,7 +17,10 @@ import SignInOffer from "./SignInOffer";
 import { personLabel } from "../lib/people";
 import ChatLabel from "./ChatLabel";
 import TypingPreview from "./TypingPreview";
-import { PersonFace } from "./PersonFace";
+import { useNameplate } from "./cards/Nameplate";
+import { useCardFrame } from "./cards/ProfileCard";
+import { useCard } from "../hooks/useCards";
+import { accountOf, PersonFace } from "./PersonFace";
 
 /** Open a DM with a person: it sits with the chats (runtime ADR-095 D6). */
 export function usePersonDmNavigate() {
@@ -159,15 +162,19 @@ export function PersonRow({
 }) {
   const { t } = useTranslation();
   const open = usePersonDmNavigate();
+  const { look } = useCard("people", accountOf(person.peer));
+  const frame = useCardFrame(look, false);
+  const plate = useNameplate(look, active);
   return (
     <button
       onClick={() => open(person.channelId)}
       onContextMenu={onContextMenu}
       data-testid={`person-dm-row-${person.channelId}`}
-      className={rowClass}
+      className={`${rowClass} ${plate?.className ?? ""}`}
+      style={plate?.style}
       aria-current={active ? "page" : undefined}
     >
-      <PersonFace address={person.peer} name={personLabel(person)} size="md" />
+      <PersonFace address={person.peer} name={personLabel(person)} size="md" frame={frame} />
       <ChatLabel name={personLabel(person)} at={at} unread={unread}
         detail={
           <TypingPreview channel={person.channelId}>

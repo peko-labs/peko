@@ -15,10 +15,12 @@ const SIZES = {
   md: "h-8 w-8 text-xs",
   lg: "h-12 w-12 text-base",
   xl: "h-11 w-11 text-sm",
+  // On a profile card with pictures.
+  card: "h-20 w-20 text-2xl",
 } as const;
 
 /** The presence dot's width at each face size, in px. */
-const DOT = { fill: 6, xs: 6, ic: 6, sm: 8, md: 10, lg: 14, xl: 12 } as const;
+const DOT = { fill: 6, xs: 6, ic: 6, sm: 8, md: 10, lg: 14, xl: 12, card: 18 } as const;
 
 /** The dot's fill: lime lives, grey is away (a ring, so it isn't told by colour alone). */
 const DOT_TONE: Record<Exclude<PrincipalStatusValue, "unknown">, string> = {
@@ -39,17 +41,22 @@ const DOT_TONE: Record<Exclude<PrincipalStatusValue, "unknown">, string> = {
  * cut out of the face (so it sits on any row colour), and greys the face
  * of one that is offline. The same for a peko of this computer and one
  * on another. No dot while nobody has said (`unknown`).
+ *
+ * `frame` (a `data:` URL) is the profile card's frame around the face; it
+ * reaches past the face and takes no room.
  */
 export default function PekoAvatar({
   peko,
   size = "md",
   picture,
   presence,
+  frame,
 }: {
   peko: PekoIdentity;
   size?: keyof typeof SIZES;
   picture?: string | null;
   presence?: PrincipalStatusValue;
+  frame?: string | null;
 }) {
   const dot = presence && presence !== "unknown" ? presence : null;
   const hash = pictureHash(peko.avatar);
@@ -87,7 +94,25 @@ export default function PekoAvatar({
       )}
     </span>
   );
-  if (!dot) return face;
+  if (!dot && !frame) return face;
+  const around = frame && (
+    <img
+      src={frame}
+      alt=""
+      aria-hidden="true"
+      draggable={false}
+      data-testid="card-frame"
+      className="pointer-events-none absolute -left-[23.5%] -top-[23.5%] h-[147%] w-[147%] max-w-none"
+    />
+  );
+  if (!dot) {
+    return (
+      <span className="relative inline-flex shrink-0">
+        {face}
+        {around}
+      </span>
+    );
+  }
   const label = statusBadge(dot).label;
   return (
     <span
@@ -96,6 +121,7 @@ export default function PekoAvatar({
       title={label}
     >
       {face}
+      {around}
       <span className={`presence-dot ${DOT_TONE[dot]}`} data-testid="presence-dot" data-presence={dot}>
         <span className="sr-only">{label}</span>
       </span>

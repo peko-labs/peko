@@ -181,6 +181,27 @@
       "seed": "种子"
     }
   },
+  "card": {
+    "titleOwner": "{{peko}} 想更改你的资料卡",
+    "titlePeko": "{{peko}} 想更改它自己的资料卡",
+    "what": "别人看到的会是这样。在你允许之前保持原样。",
+    "changes": "新的：{{fields}}。",
+    "inList": "在聊天列表中",
+    "allow": "使用这张卡",
+    "fields": {
+      "nameColor": "名字颜色",
+      "nameFont": "名字字体",
+      "status": "状态",
+      "links": "链接",
+      "banner": "横幅",
+      "background": "背景",
+      "frame": "头像框",
+      "effect": "特效",
+      "nameplate": "名牌",
+      "page": "页面",
+      "widget": "小组件"
+    }
+  },
   "secret": {
     "request": "{{peko}} 请求 <name/>",
     "mcpRequest": "{{peko}} 为其 MCP 服务器 <server/> 请求 <name/>",

@@ -12,6 +12,7 @@ use std::sync::Arc;
 use serde_json::Value;
 
 use super::hub::{a_path, send_carried, HubDoor};
+use super::hub_card;
 use crate::tunnel::hub_call::{HubAnswer, Method};
 
 /// Most characters of an answer in one packet: JSON writes a character in
@@ -21,7 +22,7 @@ const PIECE_CHARS: usize = 9_000;
 /// What may be written, by the first parts of its path. PekoHub decides
 /// what a computer's proof may do; this keeps a mistaken command from the
 /// account's devices, keys and pekos, which have commands of their own.
-const WRITES: [&[&str]; 13] = [
+const WRITES: [&[&str]; 14] = [
     &["posts"],
     &["deals"],
     &["seeds"],
@@ -35,6 +36,7 @@ const WRITES: [&[&str]; 13] = [
     &["me", "cards"],
     &["me", "listing"],
     &["me", "pekos"],
+    &["people", "me"],
 ];
 
 /// Make the call and give PekoHub's answer, whatever its status.
@@ -68,6 +70,12 @@ async fn call_through(
     pairs.extend(query);
     reach(method, &path)?;
     // Paths are absolute: the command line made them so.
+    let body = match body {
+        Some(Value::Object(card)) if method == Method::Patch && path == hub_card::CARD => {
+            Some(hub_card::with_pictures(&card, None).await?.into())
+        }
+        body => body,
+    };
     let carried = match &body {
         Some(body) => send_carried(&door, method, &path, body, Path::new("/"), None).await?,
         None => None,
@@ -166,6 +174,30 @@ mod tests {
         assert_eq!(taken.len(), 2);
     }
 
+    #[tokio::test]
+    async fn a_card_is_changed_at_once_with_its_pictures_made() {
+        let dir = tempfile::tempdir().unwrap();
+        let banner = dir.path().join("banner.svg");
+        std::fs::write(
+            &banner,
+            r##"<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="480"><rect width="1200" height="480" fill="#2a9d8f"/></svg>"##,
+        )
+        .unwrap();
+        let hub = Arc::new(Taken::default());
+        let body = json!({"status": "out for ramen", "frame": null, "banner": [banner]});
+        call_through(hub.clone(), "patch", "/v1/me/card", vec![], Some(body))
+            .await
+            .unwrap();
+        let taken = hub.0.lock().unwrap();
+        assert_eq!(taken.len(), 1);
+        assert_eq!(taken[0].0, "PATCH /v1/me/card");
+        let sent = taken[0].1.as_ref().unwrap();
+        assert_eq!(sent["status"], "out for ramen");
+        assert!(sent["frame"].is_null() && sent["frameMoving"].is_null());
+        // A WebP begins with "RIFF".
+        assert!(sent["banner"].as_str().unwrap().starts_with("UklGR"));
+    }
+
     #[test]
     fn everything_is_read_and_only_what_people_do_on_pekohub_is_written() {
         for path in ["/v1/posts", "/v1/me/communities", "/v1/people/ada"] {
@@ -175,6 +207,7 @@ mod tests {
             (Method::Post, "/v1/posts/p_1/replies"),
             (Method::Put, "/v1/me/friends/0b6c7a4e"),
             (Method::Post, "/v1/reports"),
+            (Method::Put, "/v1/people/me/bio"),
         ] {
             assert!(reach(method, path).is_ok(), "{path}");
         }

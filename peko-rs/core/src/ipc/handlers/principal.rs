@@ -2883,6 +2883,7 @@ async fn approval_info(
         },
         introduction: crate::principal::introductions::introduction_of(record),
         publication: crate::principal::publications::publication_of(record),
+        card: crate::principal::cards::change_of(record),
     }
 }
 

@@ -326,7 +326,12 @@ fn call_of(cmd: PostCommands) -> Result<Call> {
 }
 
 /// PekoHub's answer. A refusal is an error in PekoHub's own words.
-async fn send(method: String, path: String, query: Query, body: Option<Value>) -> Result<Value> {
+pub(super) async fn send(
+    method: String,
+    path: String,
+    query: Query,
+    body: Option<Value>,
+) -> Result<Value> {
     let client = DaemonClient::connect()
         .await
         .map_err(|_| anyhow::anyhow!("Peko is not running. Start it with `peko engine start`."))?;

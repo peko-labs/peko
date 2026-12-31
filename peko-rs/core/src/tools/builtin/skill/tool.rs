@@ -667,6 +667,7 @@ mod tests {
                 "operating-peko",
                 "owners-conversations",
                 "pages-in-chat",
+                "profile-cards",
                 "publishing",
                 "schedules",
                 "seeds",

@@ -4,7 +4,8 @@ import { useTranslation } from "react-i18next";
 
 import PekoAvatar from "../peko/PekoAvatar";
 import UsageMeter from "../peko/UsageMeter";
-import ReportPicture from "../peko/ReportPicture";
+import CardTools from "../cards/CardTools";
+import ProfileCard, { CardLinks, CardName, CardStatus, hasPictures } from "../cards/ProfileCard";
 import AnchoredCard from "../AnchoredCard";
 import { openSettings } from "../../lib/settingsModal";
 import { IdentityCodeRow } from "../IdentityCode";
@@ -20,7 +21,10 @@ import { usePrincipalStatus, type PrincipalStatusValue } from "../../hooks/usePr
 import { useRemotePeko, useRemotePrincipalRemove } from "../../hooks/useRemotePrincipals";
 import { pekoIdentity, pekoTitle, type PekoIdentity } from "../../lib/pekoIdentity";
 import { pictureHash } from "../../lib/avatarPresets";
-import { hubWebOrigin } from "../../lib/api";
+import { isDecorated } from "../../lib/cards";
+import { configuredHubUrl, hubWebOrigin } from "../../lib/api";
+import { useCard } from "../../hooks/useCards";
+import { useSettings } from "../../hooks/useSettings";
 
 interface Props {
   open: boolean;
@@ -77,6 +81,9 @@ function PekoCard({
   meter,
   facts,
   foot,
+  hubId,
+  hub,
+  mine,
   anchor,
   onClose,
 }: {
@@ -92,33 +99,78 @@ function PekoCard({
   meter?: ReactNode;
   facts?: ReactNode;
   foot?: ReactNode;
+  /** Its Hub ID and PekoHub: where its card is, once it is there. */
+  hubId?: string | null;
+  hub: string;
+  /** Yours: nothing to report. */
+  mine: boolean;
   anchor?: HTMLElement | null;
   onClose: () => void;
 }) {
   const { t } = useTranslation();
+  const { full: card, look, basic, plain } = useCard("pekos", hubId);
+  const [reported, setReported] = useState(false);
   const label = t("peko.remote.profileLabel", { name: title });
-  const body = (
+  const corner = (meter || !anchor) && (
     <>
-      <div className="flex min-h-9 items-center justify-end gap-1 p-2 pb-0">
-        {meter}
-        {!anchor && (
-          <button onClick={onClose} className="btn-icon" aria-label={t("common.close")} title={t("common.close")}>
-            <X className="h-4 w-4" />
-          </button>
-        )}
-      </div>
+      {meter}
+      {!anchor && (
+        <button onClick={onClose} className="btn-icon" aria-label={t("common.close")} title={t("common.close")}>
+          <X className="h-4 w-4" />
+        </button>
+      )}
+    </>
+  );
+  const canBePlain = !basic && !plain && !!card && isDecorated(card);
+  const tools = hubId && (!mine || canBePlain || plain) && (
+    <CardTools
+      kind="pekos"
+      id={hubId}
+      target={mine ? null : `peko:${hubId}`}
+      hub={hub}
+      picture={pictureHash(peko.avatar)}
+      plain={plain}
+      canBePlain={canBePlain}
+      sent={reported}
+      onSent={() => setReported(true)}
+    />
+  );
+  const gone = missing && <p className="mt-1.5 text-xs text-fg-subtle">{missing}</p>;
+  const body = hasPictures(look) ? (
+    <ProfileCard
+      look={look}
+      face={(frame) => <PekoAvatar peko={peko} size="card" presence={presence} frame={frame} />}
+      name={title}
+      handle={name}
+      bio={bio}
+      corner={corner}
+      testId="peko-profile-card"
+    >
+      {gone}
+      {facts && <div className="mt-3 space-y-2.5 border-t border-line pt-3">{facts}</div>}
+      {tools}
+      {foot && <div className="mt-3 flex justify-end">{foot}</div>}
+    </ProfileCard>
+  ) : (
+    <>
+      <div className="flex min-h-9 items-center justify-end gap-1 p-2 pb-0">{corner}</div>
       <div className="flex items-start gap-3 px-5" data-testid="peko-profile-card">
         <PekoAvatar peko={peko} size="lg" presence={presence} />
         <div className="min-w-0 flex-1">
-          <p className="truncate text-sm font-semibold text-fg">{title}</p>
+          <p className="truncate text-sm font-semibold text-fg">
+            <CardName look={look} name={title} size={14} />
+          </p>
           <p className="truncate text-xs text-fg-muted" data-testid="peko-handle">
             @{name}
           </p>
+          <CardStatus look={look} />
           {bio && <p className="mt-1.5 whitespace-pre-line break-words text-xs text-fg-soft">{bio}</p>}
-          {missing && <p className="mt-1.5 text-xs text-fg-subtle">{missing}</p>}
+          <CardLinks look={look} name={name} />
+          {gone}
         </div>
       </div>
       {facts && <div className="mx-5 mt-4 space-y-2.5 border-t border-line pt-4">{facts}</div>}
+      {tools && <div className="px-5">{tools}</div>}
       {foot ? <div className="flex justify-end px-5 pb-5 pt-4">{foot}</div> : <div className="pb-5" />}
     </>
   );
@@ -146,6 +198,7 @@ function LocalPekoCard({ open, principalName, onClose, onRemoved, anchor, usageE
   const { data: models } = useModels();
   const { data: linked } = useLocalUserAccount();
   const you = useYou();
+  const { data: appSettings } = useSettings();
   const status = usePrincipalStatus("local", principalName).data?.status ?? "unknown";
   // Its settings take the card's place, at its usage when asked from there.
   const [settings, setSettings] = useState<false | "profile" | "usage">(false);
@@ -179,6 +232,9 @@ function LocalPekoCard({ open, principalName, onClose, onRemoved, anchor, usageE
       presence={status}
       bio={principal?.description}
       missing={principal ? null : t("peko.profile.notFound")}
+      hubId={principal?.hubId}
+      hub={configuredHubUrl(appSettings)}
+      mine
       anchor={anchor}
       onClose={onClose}
       // Its spend, only to its owner.
@@ -259,7 +315,6 @@ function RemotePekoCard({
       : null;
   const removeError =
     removeMut.error instanceof Error ? removeMut.error.message : removeMut.error ? String(removeMut.error) : null;
-  const picture = pictureHash(identity.avatar);
   const computer = record?.runtimeName?.trim() || t("peko.remote.yourOtherComputer");
 
   function copyShareUrl() {
@@ -291,6 +346,9 @@ function RemotePekoCard({
       presence={status.data?.status ?? "unknown"}
       bio={description}
       missing={record ? null : t("peko.remote.gone")}
+      hubId={record?.hubId}
+      hub={record?.hubUrl ?? ""}
+      mine={mine}
       anchor={anchor}
       onClose={onClose}
       // Its spend, read from the computer it runs on; only to its owner.
@@ -340,7 +398,6 @@ function RemotePekoCard({
                 </button>
               </div>
             )}
-            {!mine && picture && <ReportPicture hub={record.hubUrl} hash={picture} />}
           </>
         )
       }

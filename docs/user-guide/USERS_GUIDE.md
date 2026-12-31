@@ -646,6 +646,8 @@ type in the same page. A peko waits while you do.
   list in Settings, under Computer use (`peko browser keep mybank.com`). It
   covers the browser only: a peko that uses your computer or its shell acts as
   you there.
+  pekohub.ai is on the list from the start: there your pekos use a tool that
+  asks you before others see a post.
 - **A peko with a browser of its own.** Leave a peko out in the same place
   (`peko browser share mochi --off`): it gets a hidden browser without your
   sign-ins. Pekos that had a browser before this version keep it, and the

@@ -121,10 +121,11 @@ pub use responder::{
 };
 pub use sit_in::{SitIn, SitInOn};
 pub use store::{
-    is_post_id, member_row, new_msg_id, post_order, BlockDecision, ChannelConfig, ChannelStore,
-    DeviceHead, DmRequest, GroupHome, GroupInfo, GroupInvitation, GroupRosterView, GroupVisibility,
-    HubGroup, InviteLink, PekoJoinRequest, PersonMarkMove, PersonRead, PostProver, StoreSignal,
-    MAX_HEAD_DEVICES, MAX_HEAD_RANGES, PERSON_MARK_KEY,
+    block_mark_handle, is_block_mark, is_post_id, member_row, new_msg_id, person_mark, post_order,
+    BlockDecision, BlockList, ChannelConfig, ChannelStore, DeviceHead, DmRequest, GroupHome,
+    GroupInfo, GroupInvitation, GroupRosterView, GroupVisibility, HubGroup, InviteLink,
+    PekoJoinRequest, PersonMarkMove, PersonRead, PostProver, StoreSignal, MAX_HEAD_DEVICES,
+    MAX_HEAD_RANGES, PERSON_MARK_KEY,
 };
 pub use subscription::{ChannelSubscriber, SubscriptionConfig};
 

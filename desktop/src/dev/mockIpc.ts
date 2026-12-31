@@ -7,6 +7,7 @@
 import type { FriendsList } from "../lib/api";
 import type { PageAppAction, PageAppEntry, PageAppView } from "../lib/api";
 import type { CommunityOperation } from "../lib/communities";
+import { mockCardChange, mockCardPicture, mockCards } from "./mockCards";
 import { mockCommunity, mockHosting } from "./mockCommunity";
 import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 
@@ -411,6 +412,23 @@ let mockFriends: FriendsList = {
   openToMessages: false,
   askAbout: [{ account: RIN.account, name: "Rin", handle: null }],
 };
+/** A profile card a peko drew for you (runtime ADR-167). */
+let mockCardRequests = [
+  {
+    peko: "aria",
+    request: {
+      id: "apr_card1",
+      actor: "user:local",
+      trust: "trusted",
+      summary: "",
+      reason: "",
+      created_at: ago(1),
+      expires_at: ago(-1400),
+      kind: "card",
+      card: mockCardChange,
+    },
+  },
+];
 /** Posts a peko wants to make public, or to change (runtime ADR-165 D6). */
 let mockPublications = (
   [
@@ -1372,6 +1390,7 @@ function handle(cmd: string, args: Record<string, unknown> = {}): unknown {
         ...mockDrafts.filter((d) => d.peko === args.name).map((d) => d.request),
         ...mockIntroductions.filter((d) => d.peko === args.name).map((d) => d.request),
         ...mockPublications.filter((d) => d.peko === args.name).map((d) => d.request),
+        ...mockCardRequests.filter((d) => d.peko === args.name).map((d) => d.request),
       ];
     case "channel_drafts":
       return mockDrafts.filter((d) => d.request.draft.channel === args.channelId);
@@ -1379,6 +1398,7 @@ function handle(cmd: string, args: Record<string, unknown> = {}): unknown {
       mockDrafts = mockDrafts.filter((d) => d.request.id !== args.id);
       mockIntroductions = mockIntroductions.filter((d) => d.request.id !== args.id);
       mockPublications = mockPublications.filter((d) => d.request.id !== args.id);
+      mockCardRequests = mockCardRequests.filter((d) => d.request.id !== args.id);
       return "";
     case "channel_list":
       return channels.map((c) => ({ channelId: c.channelId, runtimeId: "local" }));
@@ -1504,6 +1524,12 @@ function handle(cmd: string, args: Record<string, unknown> = {}): unknown {
         { id: "cred_1", namespace: "anthropic", name: "Anthropic key", kind: "api_key", hasKey: true, lastTestedOk: true },
       ];
     // The mock is signed out of PekoHub: no one's face or profile from there.
+    case "hub_cards":
+      return mockCards(args);
+    case "hub_card_picture":
+      return mockCardPicture(String(args.address));
+    case "hub_report_profile":
+      return { status: 201, body: "{}" };
     case "hub_people":
       // Rin has a face on PekoHub; anyone else is their initials.
       return (args.ids as string[]).includes(RIN.account)

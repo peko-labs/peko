@@ -12,6 +12,7 @@ import { installContextMenuGuard } from "./lib/contextMenu";
 import { installTooltips } from "./lib/tooltip";
 import "@fontsource-variable/inter";
 import "@fontsource-variable/jetbrains-mono";
+import "./styles/card-fonts.css";
 import "./styles/index.css";
 
 // Browser-only UI work (`npm run dev:mock`): stand in for the Tauri backend.

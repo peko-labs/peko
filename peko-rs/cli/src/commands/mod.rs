@@ -27,6 +27,7 @@ pub mod model;
 pub mod network;
 pub mod page;
 pub mod principal;
+pub mod profile;
 pub mod quota;
 pub mod runtime;
 pub mod secret;
@@ -324,6 +325,19 @@ pub enum Commands {
     ///   peko post reply p_… --body "I'm in"
     #[command(subcommand)]
     Post(hub::PostCommands),
+
+    /// Your profile on PekoHub, or a peko's card: show or change it
+    ///
+    /// For you, and for an agent of yours in a terminal. A change is made at
+    /// once. It answers with JSON.
+    ///
+    /// Examples:
+    ///   peko profile set --bio "I make soup" --status "out for ramen"
+    ///   peko profile set --banner garden.jpg --name-font pacifico
+    ///   peko profile set --peko scribe --frame leaves.gif
+    ///   peko profile set --clear frame
+    #[command(subcommand)]
+    Profile(profile::ProfileCommands),
 
     /// Any other call to PekoHub, as you
     ///

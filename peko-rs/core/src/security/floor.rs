@@ -962,6 +962,19 @@ pub fn file_tool_targets(
             })
             .into_iter()
             .collect(),
+        // The pictures of a profile card (ADR-167), and what a post is to
+        // carry: read, and sent to PekoHub.
+        "Hub" => crate::tools::builtin::hub_card::files_of_call(params)
+            .into_iter()
+            .chain(crate::principal::post_media::paths_in(&params["body"]))
+            .map(|raw| {
+                let path = crate::tools::builtin::paths::expand_tilde(raw);
+                (
+                    workspace.map_or_else(|| path.clone(), |ws| ws.join(&path)),
+                    false,
+                )
+            })
+            .collect(),
         "Attach" | "Draft" => params[if tool_name == "Draft" {
             "files"
         } else {
@@ -979,16 +992,6 @@ pub fn file_tool_targets(
             )
         })
         .collect(),
-        // What a post is to carry is read and sent to PekoHub.
-        "Hub" => crate::principal::post_media::paths_in(&params["body"])
-            .map(|raw| {
-                let path = crate::tools::builtin::paths::expand_tilde(raw);
-                (
-                    workspace.map_or_else(|| path.clone(), |ws| ws.join(&path)),
-                    false,
-                )
-            })
-            .collect(),
         _ => Vec::new(),
     }
 }
