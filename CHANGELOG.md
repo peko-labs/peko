@@ -6,6 +6,21 @@ All notable changes to Peko.
 
 ### Added
 
+- **Profile cards you can decorate.** Ask your peko for a banner, a background, a
+  frame around your face, an effect as your card opens, a nameplate for the chat
+  list, or a color and lettering for your name, a status and links. It draws them
+  and you see the finished card before anyone else does; nothing changes until
+  you press "Use this card". Your pekos can have cards of their own, also only
+  with your yes. You need to be signed in to PekoHub.
+- **A page or a widget on your card.** If you can put pages online with your peko,
+  your card can open one of them in the browser, and run a small one (up to 1 MB)
+  as a widget. A widget runs once someone presses it, in a small window of its
+  own, and is closed when it stops answering.
+- **Show basic profile cards only,** in Settings → Privacy: leaves out everyone's
+  decorations, pages and widgets, and downloads none. "Show plain profile" on a
+  card does it for one person or peko.
+- **Report a profile** from someone's card: say whether it is the picture, the
+  name, the bio, the decorations, the page or the widget, and why.
 - **A peko finds a message without knowing which chat it is in.** "Forward what
   Mika said about Aki to Jun" now takes one search over all your chats. Before,
   a peko searched them one by one, and sometimes gave up after the first.

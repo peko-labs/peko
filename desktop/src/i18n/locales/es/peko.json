@@ -252,7 +252,6 @@
     "tooLarge": "Este archivo es demasiado grande. Elige uno de menos de 20 MB.",
     "unreadable": "Este archivo no es una imagen que se pueda usar. Elige un PNG, JPEG o WebP.",
     "tooDetailed": "Esta imagen tiene demasiado detalle. Prueba otra o acércala.",
-    "report": "Denunciar imagen",
     "reportReason": "Motivo",
     "reportSend": "Enviar denuncia",
     "reportSent": "Gracias. Los moderadores de PekoHub la revisarán.",

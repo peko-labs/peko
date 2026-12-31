@@ -1,6 +1,7 @@
 import { ShieldCheck } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
+import { setBasicCards, useCardChoices } from "../lib/cards";
 import { track } from "../lib/usage";
 import { usePrivacy, useSetPrivacy } from "../hooks/usePrivacy";
 import PrivacySwitches from "./PrivacySwitches";
@@ -46,6 +47,7 @@ export default function PrivacySettings({ className }: { className?: string }) {
         </p>
       )}
       <TypingSwitch />
+      <BasicCardsSwitch />
     </div>
   );
 }
@@ -83,6 +85,34 @@ function TypingSwitch() {
           {set.error instanceof Error ? set.error.message : String(set.error)}
         </p>
       )}
+    </div>
+  );
+}
+
+/**
+ * *Show basic cards only* (runtime ADR-167): nobody's decorations are
+ * drawn or downloaded here. A choice of this window's, on every PekoHub.
+ */
+function BasicCardsSwitch() {
+  const { t } = useTranslation();
+  const { basic } = useCardChoices();
+  return (
+    <div className="mt-4 border-t border-line pt-4">
+      <label className="flex cursor-pointer items-start gap-3">
+        <input
+          type="checkbox"
+          role="switch"
+          aria-checked={basic}
+          checked={basic}
+          onChange={(e) => setBasicCards(e.target.checked)}
+          className="mt-1 h-4 w-4 shrink-0"
+          data-testid="basic-cards-toggle"
+        />
+        <span>
+          <span className="text-sm font-medium text-fg">{t("settings.privacy.basicCards.title")}</span>
+          <span className="field-hint mt-0.5 block">{t("settings.privacy.basicCards.hint")}</span>
+        </span>
+      </label>
     </div>
   );
 }

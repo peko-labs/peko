@@ -180,6 +180,27 @@
       "seed": "Seed"
     }
   },
+  "card": {
+    "titleOwner": "{{peko}} vuole cambiare la tua scheda profilo",
+    "titlePeko": "{{peko}} vuole cambiare la propria scheda profilo",
+    "what": "Così la vedrebbero gli altri. Resta com'è finché non lo permetti.",
+    "changes": "Novità: {{fields}}.",
+    "inList": "In un elenco di chat",
+    "allow": "Usa questa scheda",
+    "fields": {
+      "nameColor": "colore del nome",
+      "nameFont": "carattere del nome",
+      "status": "stato",
+      "links": "link",
+      "banner": "banner",
+      "background": "sfondo",
+      "frame": "cornice",
+      "effect": "effetto",
+      "nameplate": "targhetta",
+      "page": "pagina",
+      "widget": "widget"
+    }
+  },
   "secret": {
     "request": "{{peko}} chiede <name/>",
     "mcpRequest": "{{peko}} chiede <name/> per il suo server MCP <server/>",

@@ -210,8 +210,11 @@ impl Daemon {
             ),
         ));
 
-        // ADR-165 D6: how a post the owner allows is made public.
-        crate::tools::builtin::hub::install_post_board();
+        // ADR-165 D6, ADR-167: how a post or a profile card the owner allows
+        // is made so.
+        crate::tools::builtin::hub::install_boards(std::sync::Arc::clone(
+            app_state.principal_manager(),
+        ));
 
         // ADR-157: where each peko's saved-search matches are kept.
         {

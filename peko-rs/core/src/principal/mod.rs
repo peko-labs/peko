@@ -25,6 +25,8 @@ pub mod avatar;
 pub(crate) mod board_prompt;
 pub(crate) mod board_stamps;
 pub mod bootstrap;
+pub(crate) mod card_image;
+pub mod cards;
 pub mod catalog;
 pub(crate) mod channel_digest;
 pub(crate) mod child_turns;

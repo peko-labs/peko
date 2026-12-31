@@ -180,6 +180,27 @@
       "seed": "Seed"
     }
   },
+  "card": {
+    "titleOwner": "{{peko}} veut modifier votre carte de profil",
+    "titlePeko": "{{peko}} veut modifier sa propre carte de profil",
+    "what": "Voici comment les autres la verraient. Elle reste telle quelle tant que vous ne l'autorisez pas.",
+    "changes": "Nouveau : {{fields}}.",
+    "inList": "Dans une liste de discussions",
+    "allow": "Utiliser cette carte",
+    "fields": {
+      "nameColor": "couleur du nom",
+      "nameFont": "police du nom",
+      "status": "statut",
+      "links": "liens",
+      "banner": "bannière",
+      "background": "arrière-plan",
+      "frame": "cadre",
+      "effect": "effet",
+      "nameplate": "plaque de nom",
+      "page": "page",
+      "widget": "widget"
+    }
+  },
   "secret": {
     "request": "{{peko}} demande <name/>",
     "mcpRequest": "{{peko}} demande <name/> pour son serveur MCP <server/>",

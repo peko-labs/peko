@@ -2739,6 +2739,10 @@ pub struct ApprovalInfo {
     /// *always*.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub publication: Option<crate::principal::publications::Publication>,
+    /// `card`: a change to the owner's or the peko's profile card, with the
+    /// card as it is and as it would be (ADR-167). Never *always*.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub card: Option<crate::principal::cards::CardChange>,
 }
 
 /// One of `ChannelDraftsResult`'s rows: whose draft, and the request.

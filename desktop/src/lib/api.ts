@@ -15,6 +15,7 @@
 //! runtime's `RequestPacket`/`ResponsePacket` enums.
 
 import type { CommunityOperation, CommunityResults } from "./communities";
+import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { invoke, Channel } from "@tauri-apps/api/core";
 import { t } from "../i18n";
 
@@ -25,6 +26,8 @@ import type {
   ApprovalRequest,
   Introduction,
   DraftedMessage,
+  CardChange,
+  CardLook,
   Publication,
   SecretRequest,
   SharedBrowser,
@@ -852,6 +855,32 @@ export function relativeTo(root: string, path: string, directory: boolean): stri
 }
 
 /** The request as the engine sends it (snake_case). */
+/** A change to a profile card as the engine sends it. */
+interface WireCardLook {
+  name_color?: string | null;
+  name_font?: string | null;
+  status?: string | null;
+  links?: string[];
+  pictures?: CardLook["pictures"];
+  bases?: CardLook["bases"];
+}
+
+interface WireCardChange {
+  whose: CardChange["whose"];
+  changed: string[];
+  before?: WireCardLook | null;
+  after: WireCardLook;
+}
+
+const cardLookOf = (look: WireCardLook): CardLook => ({
+  nameColor: look.name_color ?? null,
+  nameFont: look.name_font ?? null,
+  status: look.status ?? null,
+  links: look.links ?? [],
+  pictures: look.pictures ?? {},
+  bases: look.bases ?? {},
+});
+
 interface WireApproval {
   id: string;
   actor: string;
@@ -865,6 +894,7 @@ interface WireApproval {
   group?: string | null;
   introduction?: Introduction | null;
   publication?: Publication | null;
+  card?: WireCardChange | null;
   draft?: {
     channel: string;
     conversation: "dm" | "group";
@@ -890,6 +920,14 @@ function approvalOf(a: WireApproval): ApprovalRequest {
     group: a.group ?? null,
     introduction: a.introduction ?? null,
     publication: a.publication ?? null,
+    card: a.card
+      ? {
+          whose: a.card.whose,
+          changed: a.card.changed,
+          before: a.card.before ? cardLookOf(a.card.before) : null,
+          after: cardLookOf(a.card.after),
+        }
+      : null,
     draft: a.draft
       ? {
           channel: a.draft.channel,
@@ -2270,27 +2308,79 @@ export function hubPerson(hub: string, handle: string): Promise<HubPersonFace | 
   return invoke<HubPersonFace | null>("hub_person", { hub, handle });
 }
 
-/** Why a picture is reported (PekoHub's report reasons). */
-export const PICTURE_REPORT_REASONS = [
-  "harassment",
-  "illegal",
-  "impersonation",
-  "spam",
-  "other",
-] as const;
-export type PictureReportReason = (typeof PICTURE_REPORT_REASONS)[number];
-
 /** Report the picture named `hash`; the picture shown here goes with it. */
 export async function hubReportPicture(
   hub: string,
   hash: string,
-  reason: PictureReportReason,
+  reason: ProfileReportReason,
   note?: string,
 ): Promise<void> {
   const resp = await hubAnswer(
     invoke<HubAnswer>("hub_report_picture", { hub, hash, reason, note: note ?? null }),
   );
   if (!resp.ok) throw await hubError(resp);
+}
+
+/** What of a profile a report is about (hub ADR-025 D6). */
+export const PROFILE_PARTS = ["picture", "name", "bio", "decorations", "page", "widget"] as const;
+export type ProfilePart = (typeof PROFILE_PARTS)[number];
+
+/** Why a profile is reported. */
+export const PROFILE_REPORT_REASONS = [
+  "harassment",
+  "illegal",
+  "impersonation",
+  "harmful",
+  "spam",
+  "other",
+] as const;
+export type ProfileReportReason = (typeof PROFILE_REPORT_REASONS)[number];
+
+/** Report a profile: `target` is `@handle`, `@owner/name` or `peko:<Hub ID>`. */
+export async function hubReportProfile(
+  hub: string,
+  target: string,
+  parts: ProfilePart[],
+  reason: ProfileReportReason,
+  note?: string,
+): Promise<void> {
+  const resp = await hubAnswer(
+    invoke<HubAnswer>("hub_report_profile", { hub, target, parts, reason, note: note ?? null }),
+  );
+  if (!resp.ok) throw await hubError(resp);
+}
+
+/** The profile cards of people (account IDs) and pekos (Hub IDs) who have one, by ID. */
+export interface HubCards {
+  people: Record<string, CardLook>;
+  pekos: Record<string, CardLook>;
+}
+
+/** Look up profile cards (hub ADR-025). None from a PekoHub that has no cards yet. */
+export async function hubCards(hub: string, people: string[], pekos: string[]): Promise<HubCards> {
+  const resp = await hubAnswer(invoke<HubAnswer>("hub_cards", { hub, people, pekos }));
+  if (resp.status === 404) return { people: {}, pekos: {} };
+  if (!resp.ok) throw await hubError(resp);
+  return (await resp.json()) as HubCards;
+}
+
+/** A card's picture at `address` as a `data:` URL, or `null` when it is not shown. */
+/** Run a card's widget in a window of its own, called `title` (hub ADR-025 D9). */
+export function openCardWidget(address: string, title: string): Promise<void> {
+  return invoke("open_card_widget", { address, title });
+}
+
+export function closeCardWidget(): Promise<void> {
+  return invoke("close_card_widget");
+}
+
+/** Call `stopped` when a widget was closed because it no longer answered. */
+export function onCardWidgetStopped(stopped: () => void): Promise<UnlistenFn> {
+  return listen("card-widget-stopped", stopped);
+}
+
+export function hubCardPicture(hub: string, address: string): Promise<string | null> {
+  return invoke<string | null>("hub_card_picture", { hub, address });
 }
 
 /** Something the PekoHub account should hear about (the Hub sends no email). */

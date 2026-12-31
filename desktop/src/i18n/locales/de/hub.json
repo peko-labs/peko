@@ -25,6 +25,27 @@
     "of": "Profil von {{name}}",
     "notOnHub": "Nicht auf PekoHub"
   },
+  "card": {
+    "showPlain": "Einfaches Profil zeigen",
+    "showFull": "Ganzes Profil zeigen",
+    "report": "Profil melden",
+    "reportParts": "Worum geht es?",
+    "parts": {
+      "picture": "Bild",
+      "name": "Name",
+      "bio": "Beschreibung",
+      "decorations": "Verzierungen",
+      "page": "Seite",
+      "widget": "Widget"
+    },
+    "harmful": "Blinkt oder schadet beim Ansehen",
+    "reportHide": "Dieses Profil ab jetzt einfach zeigen",
+    "openPage": "Seite öffnen",
+    "openWidget": "Widget öffnen",
+    "widgetOf": "Widget von {{name}}",
+    "widgetStopped": "Das Widget hat nicht mehr reagiert und wurde geschlossen.",
+    "widgetFailed": "Das Widget konnte nicht geöffnet werden."
+  },
   "disconnect": {
     "unsentTitle": "Einige Nachrichten wurden noch nicht zugestellt",
     "wait": "Warten"

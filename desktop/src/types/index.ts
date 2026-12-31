@@ -342,6 +342,37 @@ export interface ApprovalRequest {
   introduction?: Introduction | null;
   /** `publication`: a post a peko wants to make public or show your friends or a community, or a change to one that is (runtime ADR-165 D6). */
   publication?: Publication | null;
+  /** `card`: a change to your profile card, or the peko's own (runtime ADR-167). */
+  card?: CardChange | null;
+}
+
+/** The pictures a profile card may have (hub ADR-025). */
+export type CardPart = "banner" | "background" | "frame" | "frameMoving" | "effect" | "nameplate";
+
+/** How a person or a peko chose to look on PekoHub. */
+export interface CardLook {
+  /** `#rrggbb`. */
+  nameColor: string | null;
+  nameFont: string | null;
+  status: string | null;
+  links: string[];
+  /** A page of their own that the card opens in the browser (hub ADR-025 D8). */
+  page?: string | null;
+  /** A small one that runs beside the card (hub ADR-025 D9). */
+  widget?: string | null;
+  /** The address of each picture on PekoHub. */
+  pictures: Partial<Record<CardPart, string>>;
+  /** The average colour of a background or nameplate that covers what is under it. */
+  bases: Partial<Record<CardPart, string>>;
+}
+
+/** A change to a card that waits for your yes. */
+export interface CardChange {
+  whose: "owner" | "peko";
+  /** What changes, by the names of a card's fields. */
+  changed: string[];
+  before: CardLook | null;
+  after: CardLook;
 }
 
 /** A PekoHub post as readers would see it once you allow it. */

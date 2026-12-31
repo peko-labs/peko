@@ -962,6 +962,17 @@ pub fn file_tool_targets(
             })
             .into_iter()
             .collect(),
+        // The pictures of a profile card (ADR-167).
+        "Hub" => crate::tools::builtin::hub_card::files_of_call(params)
+            .into_iter()
+            .map(|raw| {
+                let path = crate::tools::builtin::paths::expand_tilde(raw);
+                (
+                    workspace.map_or_else(|| path.clone(), |ws| ws.join(&path)),
+                    false,
+                )
+            })
+            .collect(),
         "Attach" | "Draft" => params[if tool_name == "Draft" {
             "files"
         } else {
