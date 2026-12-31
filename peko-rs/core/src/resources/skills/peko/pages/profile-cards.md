@@ -48,7 +48,7 @@ Look at what you drew before you send it (`Read` shows you a PNG or JPEG). Use y
 
 Anything that runs in a browser from its own files: a game, a portfolio, a shop window without payments. Put it online first with the `Page` tool (its own request to your owner), then name its address here. While this is tried out only invited people can; PekoHub says so if your owner is not one.
 
-- Both are static files. They load nothing from other sites, send no forms, and reach neither chats nor you.
+- Both are static files. They load nothing from other sites, send no forms, show no `alert`, `confirm` or `prompt`, and reach neither chats nor you.
 - A widget is seen in a space about 360 × 480 and starts when someone taps it. Keep it light: one that does not answer for 3 seconds is closed.
 - Never ask for a password or payment on one.
 
