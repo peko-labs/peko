@@ -1126,6 +1126,7 @@ mod tests {
             auto_threshold_percent: 85,
             reserve_tokens: 16_384,
             keep_recent_tokens: 20_000,
+            auto_threshold_tokens: 400_000,
             ..CompactionConfig::default()
         };
         // 300K context: 85% is 255K.
@@ -1136,13 +1137,13 @@ mod tests {
     /// A larger window does not let a conversation grow past the size
     /// limit, and a smaller one is still summarized before it is full.
     #[test]
-    fn a_large_window_is_summarized_at_400k() {
+    fn a_large_window_is_summarized_at_100k() {
         let config = CompactionConfig::default();
         for window in [500_000, 1_050_000] {
-            assert!(!should_auto_compact(399_999, window, &config));
-            assert!(should_auto_compact(400_000, window, &config));
+            assert!(!should_auto_compact(99_999, window, &config));
+            assert!(should_auto_compact(100_000, window, &config));
         }
-        assert!(should_auto_compact(170_000, 200_000, &config));
+        assert!(should_auto_compact(85_000, 100_000, &config));
         let raised = CompactionConfig {
             auto_threshold_tokens: 800_000,
             ..config
@@ -1158,6 +1159,7 @@ mod tests {
             auto_threshold_percent: 85,
             reserve_tokens: 16_384,
             keep_recent_tokens: 20_000,
+            auto_threshold_tokens: 400_000,
             ..CompactionConfig::default()
         };
         // Standard model: 128K context, 115K tokens → below 85% ratio

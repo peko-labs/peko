@@ -13,7 +13,9 @@
 //! - **SRP**: Only conversion logic, no persistence or I/O
 //! - **DRY**: Single source of truth for all message format conversions
 
-use crate::compaction::summary_format::{format_summary_with_file_ops, CompactionDetails};
+use crate::compaction::summary_format::{
+    drop_runtime_context, format_summary_with_file_ops, CompactionDetails,
+};
 use crate::events::SessionEvent;
 use peko_message::ContentBlock;
 use peko_message::{LlmMessage, MessageRole};
@@ -99,24 +101,28 @@ pub fn first_kept_event(events: &[SessionEvent], boundary_idx: usize) -> usize {
 }
 
 /// The messages kept beside the summary at `boundary_idx`, then those
-/// recorded after it.
+/// recorded after it. The runtime's own context is left out of the kept
+/// ones, as it was when the summary took their place.
 #[must_use]
 pub fn messages_beside_summary(events: &[SessionEvent], boundary_idx: usize) -> Vec<LlmMessage> {
-    events
+    let from = first_kept_event(events, boundary_idx);
+    let mut messages: Vec<LlmMessage> = events[from.min(boundary_idx)..boundary_idx]
         .iter()
-        .enumerate()
-        .skip(first_kept_event(events, boundary_idx))
-        .filter_map(|(i, event)| {
-            let mut message = event_to_llm_message(event)?;
-            // What a reply before the summary used says how long the
-            // conversation was then. Read as its size now, it would have
-            // the next turn summarize it again.
-            if i < boundary_idx {
-                message.usage = None;
-            }
-            Some(message)
-        })
-        .collect()
+        .filter_map(event_to_llm_message)
+        .collect();
+    drop_runtime_context(&mut messages);
+    // What a reply before the summary used says how long the conversation
+    // was then. Read as its size now, it would have the next turn summarize
+    // it again.
+    for message in &mut messages {
+        message.usage = None;
+    }
+    messages.extend(
+        events[from.max(boundary_idx)..]
+            .iter()
+            .filter_map(event_to_llm_message),
+    );
+    messages
 }
 
 /// For each message a run sends, the id of the last of `events` it holds,

@@ -48,8 +48,8 @@ pub use eviction::drop_oldest_respecting_pairs;
 pub use factory::{BackgroundCompactorFactory, BackgroundCompactorFactoryAdapter, MeterProvider};
 pub use output_rewrite::{rewrite_oversized_tool_results, RewriteStats};
 pub use summary_format::{
-    compute_cumulative_details, extract_file_ops_from_messages, format_summary_with_file_ops,
-    CompactionDetails,
+    compute_cumulative_details, drop_runtime_context, extract_file_ops_from_messages,
+    format_summary_with_file_ops, CompactionDetails,
 };
 pub use turn_boundaries::{
     classify_message, find_cut_points, select_messages_respecting_boundaries, MessageKind,

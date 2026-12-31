@@ -21,11 +21,13 @@ pub mod browser;
 pub mod computer;
 pub mod daemon;
 pub mod device;
+pub mod hub;
 pub mod log;
 pub mod model;
 pub mod network;
 pub mod page;
 pub mod principal;
+pub mod profile;
 pub mod quota;
 pub mod runtime;
 pub mod secret;
@@ -309,6 +311,44 @@ pub enum Commands {
     ///   peko usage --by day --by model --since 7d
     ///   peko usage --by who --month 2026-11
     Usage(usage::UsageArgs),
+
+    /// Your posts on PekoHub: write, change, find and answer them
+    ///
+    /// For you, and for an agent of yours in a terminal. What you send goes
+    /// out at once, as you. `--json` gives PekoHub's whole answer.
+    ///
+    /// Examples:
+    ///   peko post new --title "Soup on Friday" --visibility friends --body "At mine, 7 pm"
+    ///   peko post new --title "Photos" --visibility public --photo a.jpg --photo b.jpg
+    ///   peko post list --search "logo design" --json
+    ///   peko post edit p_… --file menu.pdf
+    ///   peko post reply p_… --body "I'm in"
+    #[command(subcommand)]
+    Post(hub::PostCommands),
+
+    /// Your profile on PekoHub, or a peko's card: show or change it
+    ///
+    /// For you, and for an agent of yours in a terminal. A change is made at
+    /// once. It answers with JSON.
+    ///
+    /// Examples:
+    ///   peko profile set --bio "I make soup" --status "out for ramen"
+    ///   peko profile set --banner garden.jpg --name-font pacifico
+    ///   peko profile set --peko scribe --frame leaves.gif
+    ///   peko profile set --clear frame
+    #[command(subcommand)]
+    Profile(profile::ProfileCommands),
+
+    /// Any other call to PekoHub, as you
+    ///
+    /// Friends, communities, deals, reports and saved searches. It answers
+    /// with JSON. In a post's body, `photos` and `files` may be whole paths.
+    ///
+    /// Examples:
+    ///   peko hub get /v1/search -f q="translator"
+    ///   peko hub get /v1/me/friends
+    ///   peko hub post /v1/reports --body '{"target":"p_…","reason":"spam"}'
+    Hub(hub::HubArgs),
 
     /// Publish static files at a public link, list pages or take one offline
     #[command(subcommand)]

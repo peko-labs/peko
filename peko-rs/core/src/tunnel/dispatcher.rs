@@ -3606,6 +3606,15 @@ impl TunnelDispatcher {
                     return Ok(());
                 }
             }
+            // ADR-095 D6: nothing from a blocked person's peko in a DM.
+            if self
+                .host
+                .tunnel_channel_port()
+                .is_blocked_peko_dm(&channel_id_typed)
+                .await
+            {
+                return Ok(());
+            }
         } else {
             let human = payload.source_principal_did.parse::<ActorRef>();
             let Ok(human) = human else {
@@ -4089,6 +4098,10 @@ impl TunnelDispatcher {
         if port.already_applied(&request_id).await {
             port.send_receipt(&source_runtime_id, &channel_typed, vec![request_id.clone()])
                 .await;
+            return Ok(());
+        }
+        // ADR-095 D6: a blocked person's peko opens no DM here.
+        if payload.creator_did.starts_with("did:key:") && port.blocks(&payload.creator_did).await {
             return Ok(());
         }
         // 5. Bootstrap the local mirror through the host (Phase
@@ -11368,6 +11381,14 @@ mod tests {
 
     #[async_trait::async_trait]
     impl crate::tools::builtin::hub::HubDoor for FriendsHub {
+        async fn upload(
+            &self,
+            _name: &str,
+            _bytes: Vec<u8>,
+        ) -> anyhow::Result<crate::tunnel::hub_call::HubAnswer> {
+            anyhow::bail!("no post here carries a file")
+        }
+
         async fn call(
             &self,
             method: crate::tunnel::hub_call::Method,
@@ -11834,6 +11855,71 @@ mod tests {
             peko: ActorRef::from(&peko.id),
             peko_did,
         }
+    }
+
+    /// ADR-095 D6: a blocked person's peko writes no DM here, neither as it
+    /// posts nor when the copy catches up, and is not written to. Unblocked,
+    /// what it wrote meanwhile arrives.
+    #[tokio::test]
+    async fn a_blocked_persons_peko_writes_no_dm() {
+        use peko_channel::{ChannelPort, Checkpoint};
+
+        let AliceDm {
+            mut host,
+            mut laptop,
+            channel,
+            account,
+            peko,
+            peko_did,
+        } = alice_dm_with_a_peko_elsewhere().await;
+        let port = laptop.app.tunnel_channel_port();
+        let hub_id = port
+            .actor_info(&ActorRef::Principal(peko_did.clone().into()))
+            .await
+            .hub_id
+            .expect("a peko on PekoHub");
+        let bob_account = uuid::Uuid::new_v4().to_string();
+        let bob = ActorRef::User(peko_subject::Route::hub(bob_account.clone()));
+        crate::security::owners::note_remote(&hub_id, &bob, &host.app.runtime_did());
+        assert!(
+            port.peko_approvals(&channel).await.is_err(),
+            "someone else's peko has nothing for alice to allow"
+        );
+
+        let hers = [(laptop.app.runtime_did(), account.clone())];
+        port.block_person(&account, &format!("user:hub:{bob_account}"), true)
+            .await
+            .unwrap();
+        assert!(port.blocks(&peko_did).await);
+        host.app
+            .tunnel_channel_port()
+            .post(&channel, &peko, peko_channel::PostMsg::root("psst"))
+            .await
+            .unwrap();
+        for _ in 0..10 {
+            route_account(&mut [&mut host, &mut laptop], &hers).await;
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+        let held = || async { posts(&port.peek(&channel, &Checkpoint::zero()).await.unwrap()) };
+        assert!(!held().await.iter().any(|(_, text)| text == "psst"));
+        assert_eq!(port.sync_history(&channel).await.unwrap(), 0);
+        let alice = ActorRef::User("local".into());
+        let refused = port
+            .post(&channel, &alice, peko_channel::PostMsg::root("hello?"))
+            .await;
+        assert!(refused.is_err(), "{refused:?}");
+
+        port.block_person(&account, &format!("user:hub:{bob_account}"), false)
+            .await
+            .unwrap();
+        for _ in 0..100 {
+            route_account(&mut [&mut host, &mut laptop], &hers).await;
+            if held().await.iter().any(|(_, text)| text == "psst") {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+        assert!(held().await.iter().any(|(_, text)| text == "psst"));
     }
 
     /// ADR-095 D5 + D1: alice's new computer learns of her DM with a peko
