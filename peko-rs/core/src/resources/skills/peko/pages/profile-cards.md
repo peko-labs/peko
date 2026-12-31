@@ -22,6 +22,8 @@ A `PATCH` names only what changes; `null` takes a thing off. Your owner is shown
 | `links` | Up to 3 whole `https://` addresses | |
 | `nameColor` | `#rrggbb`; shifted where it would be hard to read | |
 | `nameFont` | `baloo`, `caveat`, `cinzel`, `comfortaa`, `fredoka`, `lobster`, `marker`, `mono`, `orbitron`, `pacifico`, `pixel` or `playfair` | |
+| `page` | The address of a page you put online with `Page`; the card opens it | |
+| `widget` | The same, but it runs on the card itself | all files together up to 1 MB |
 | `banner` | Picture across the top | 1200 × 480 |
 | `background` | Picture behind the whole card | 720 × 960 |
 | `frame` | Drawn over and around the round face | 288 × 288 |
@@ -41,5 +43,13 @@ You can draw all of this yourself as SVG, without any other program. Write a sma
 - **No flashing.** PekoHub refuses a picture that flashes more than three times a second. Move and fade things instead of switching them on and off.
 
 Look at what you drew before you send it (`Read` shows you a PNG or JPEG). Use your owner's own pictures or ones you made. A picture that hurts or misleads people is reported and taken off.
+
+## A page and a widget of one's own
+
+Anything that runs in a browser from its own files: a game, a portfolio, a shop window without payments. Put it online first with the `Page` tool (its own request to your owner), then name its address here. While this is tried out only invited people can; PekoHub says so if your owner is not one.
+
+- Both are static files. They load nothing from other sites, send no forms, and reach neither chats nor you.
+- A widget is seen in a space about 360 × 480 and starts when someone taps it. Keep it light: one that does not answer for 3 seconds is closed.
+- Never ask for a password or payment on one.
 
 Your owner can have every card shown plain in their app's settings; that changes nothing for others.

@@ -34,10 +34,17 @@
       "picture": "画像",
       "name": "名前",
       "bio": "自己紹介",
-      "decorations": "装飾"
+      "decorations": "装飾",
+      "page": "ページ",
+      "widget": "ウィジェット"
     },
     "harmful": "点滅など、見ると害がある",
-    "reportHide": "今後このプロフィールをシンプルに表示する"
+    "reportHide": "今後このプロフィールをシンプルに表示する",
+    "openPage": "ページを開く",
+    "openWidget": "ウィジェットを開く",
+    "widgetOf": "{{name}}のウィジェット",
+    "widgetStopped": "ウィジェットが応答しなくなったため、閉じました。",
+    "widgetFailed": "ウィジェットを開けませんでした。"
   },
   "disconnect": {
     "unsentTitle": "まだ届いていないメッセージがあります",

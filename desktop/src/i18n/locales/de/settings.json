@@ -168,7 +168,7 @@
     },
     "basicCards": {
       "title": "Nur einfache Profilkarten zeigen",
-      "hint": "Lässt weg, womit Leute und Pekos ihre Profile verzieren: Bilder, Effekte, Farben und Schriften. Nichts davon wird heruntergeladen. Das gilt für diesen Computer; andere sehen deine Karte weiter wie bisher."
+      "hint": "Lässt weg, womit Leute und Pekos ihre Profile verzieren: Bilder, Effekte, Farben, Schriften, Seiten und Widgets. Nichts davon wird heruntergeladen. Das gilt für diesen Computer; andere sehen deine Karte weiter wie bisher."
     }
   },
   "network": {

@@ -34,10 +34,17 @@
       "picture": "圖片",
       "name": "名字",
       "bio": "簡介",
-      "decorations": "裝飾"
+      "decorations": "裝飾",
+      "page": "頁面",
+      "widget": "小工具"
     },
     "harmful": "閃爍或看了有害",
-    "reportHide": "以後以簡潔方式顯示這份個人檔案"
+    "reportHide": "以後以簡潔方式顯示這份個人檔案",
+    "openPage": "開啟頁面",
+    "openWidget": "開啟小工具",
+    "widgetOf": "{{name}}的小工具",
+    "widgetStopped": "小工具沒有回應，已關閉。",
+    "widgetFailed": "無法開啟小工具。"
   },
   "disconnect": {
     "unsentTitle": "有些訊息尚未送達",

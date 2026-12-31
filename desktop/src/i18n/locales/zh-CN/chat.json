@@ -189,7 +189,9 @@
       "background": "背景",
       "frame": "头像框",
       "effect": "特效",
-      "nameplate": "名牌"
+      "nameplate": "名牌",
+      "page": "页面",
+      "widget": "小组件"
     }
   },
   "secret": {

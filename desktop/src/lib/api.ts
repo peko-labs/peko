@@ -15,6 +15,7 @@
 //! runtime's `RequestPacket`/`ResponsePacket` enums.
 
 import type { CommunityOperation, CommunityResults } from "./communities";
+import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { invoke, Channel } from "@tauri-apps/api/core";
 import { t } from "../i18n";
 
@@ -2321,7 +2322,7 @@ export async function hubReportPicture(
 }
 
 /** What of a profile a report is about (hub ADR-025 D6). */
-export const PROFILE_PARTS = ["picture", "name", "bio", "decorations"] as const;
+export const PROFILE_PARTS = ["picture", "name", "bio", "decorations", "page", "widget"] as const;
 export type ProfilePart = (typeof PROFILE_PARTS)[number];
 
 /** Why a profile is reported. */
@@ -2364,6 +2365,20 @@ export async function hubCards(hub: string, people: string[], pekos: string[]): 
 }
 
 /** A card's picture at `address` as a `data:` URL, or `null` when it is not shown. */
+/** Run a card's widget in a window of its own, called `title` (hub ADR-025 D9). */
+export function openCardWidget(address: string, title: string): Promise<void> {
+  return invoke("open_card_widget", { address, title });
+}
+
+export function closeCardWidget(): Promise<void> {
+  return invoke("close_card_widget");
+}
+
+/** Call `stopped` when a widget was closed because it no longer answered. */
+export function onCardWidgetStopped(stopped: () => void): Promise<UnlistenFn> {
+  return listen("card-widget-stopped", stopped);
+}
+
 export function hubCardPicture(hub: string, address: string): Promise<string | null> {
   return invoke<string | null>("hub_card_picture", { hub, address });
 }

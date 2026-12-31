@@ -189,7 +189,9 @@
       "background": "Hintergrund",
       "frame": "Rahmen",
       "effect": "Effekt",
-      "nameplate": "Namensschild"
+      "nameplate": "Namensschild",
+      "page": "Seite",
+      "widget": "Widget"
     }
   },
   "secret": {

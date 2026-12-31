@@ -189,7 +189,9 @@
       "background": "фон",
       "frame": "рамка",
       "effect": "эффект",
-      "nameplate": "плашка имени"
+      "nameplate": "плашка имени",
+      "page": "страница",
+      "widget": "виджет"
     }
   },
   "secret": {

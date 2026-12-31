@@ -85,7 +85,7 @@ export function YourProfileCard({
             {profile.bio}
           </p>
         )}
-        <CardLinks look={look} />
+        <CardLinks look={look} name={profile.name} />
         {children}
       </div>
     </div>

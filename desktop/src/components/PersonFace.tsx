@@ -283,7 +283,7 @@ export function PersonProfileModal({
           ) : !shownHandle ? (
             <p className="mt-1.5 text-xs text-fg-subtle">{t("hub.profile.notOnHub")}</p>
           ) : null}
-          <CardLinks look={look} />
+          <CardLinks look={look} name={name} />
           {theirs}
         </div>
       </div>

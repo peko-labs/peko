@@ -189,7 +189,9 @@
       "background": "배경",
       "frame": "테두리",
       "effect": "효과",
-      "nameplate": "이름표"
+      "nameplate": "이름표",
+      "page": "페이지",
+      "widget": "위젯"
     }
   },
   "secret": {

@@ -4,7 +4,7 @@
 import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 const state = vi.hoisted(() => ({
   hubCards: vi.fn(),
@@ -12,6 +12,9 @@ const state = vi.hoisted(() => ({
   hubReportProfile: vi.fn(),
   hubReportPicture: vi.fn(),
   openUrl: vi.fn(),
+  openCardWidget: vi.fn(),
+  closeCardWidget: vi.fn(),
+  onCardWidgetStopped: vi.fn(),
 }));
 vi.mock("@tanstack/react-router", () => ({ useNavigate: () => vi.fn() }));
 vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: (url: string) => state.openUrl(url) }));
@@ -36,6 +39,12 @@ vi.mock("../lib/api", async (importOriginal) => ({
   hubCardPicture: (...args: unknown[]) => state.hubCardPicture(...args),
   hubReportProfile: (...args: unknown[]) => state.hubReportProfile(...args),
   hubReportPicture: (...args: unknown[]) => state.hubReportPicture(...args),
+  openCardWidget: (...args: unknown[]) => state.openCardWidget(...args),
+  closeCardWidget: async () => state.closeCardWidget(),
+  onCardWidgetStopped: async (stopped: () => void) => {
+    state.onCardWidgetStopped(stopped);
+    return () => {};
+  },
 }));
 
 import CardApproval from "../components/chat/CardApproval";
@@ -154,6 +163,36 @@ describe("someone's profile card", () => {
     expect(screen.queryByTestId("card-banner")).toBeNull();
     fireEvent.click(screen.getByTestId("card-plain"));
     expect(await screen.findByTestId("card-banner")).toBeInTheDocument();
+  });
+
+  it("opens a page in the browser and a widget beside the app, which closes with the card", async () => {
+    const page = "https://pekohub.example/p/sky-0123456789abcdef";
+    const widget = "https://game-0123456789abcdef.peko.page/";
+    state.hubCards.mockResolvedValue({ people: { [ADA]: { ...LOOK, page, widget } }, pekos: {} });
+    state.openCardWidget.mockResolvedValue(undefined);
+    const card = openCard();
+    fireEvent.click(await screen.findByRole("button", { name: "Open page" }));
+    expect(state.openUrl).toHaveBeenCalledWith(page);
+    // Nothing of it runs before it is pressed.
+    expect(state.openCardWidget).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Open widget" }));
+    expect(state.openCardWidget).toHaveBeenCalledWith(widget, "Ada's widget");
+    act(() => state.onCardWidgetStopped.mock.calls[0][0]());
+    expect(screen.getByRole("status")).toHaveTextContent("stopped answering");
+    card.unmount();
+    expect(state.closeCardWidget).toHaveBeenCalled();
+  });
+
+  it("has neither page nor widget while only basic cards are shown", async () => {
+    setBasicCards(true);
+    state.hubCards.mockResolvedValue({
+      people: { [ADA]: { ...LOOK, page: "https://pekohub.example/p/a", widget: "https://a.peko.page/" } },
+      pekos: {},
+    });
+    openCard();
+    expect(await screen.findByTestId("card-status")).toBeInTheDocument();
+    expect(screen.queryByTestId("card-page")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("card-widget")).not.toBeInTheDocument();
   });
 
   it("is reported by its parts, and shown plain from then on", async () => {

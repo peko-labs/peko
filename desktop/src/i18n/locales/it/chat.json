@@ -189,7 +189,9 @@
       "background": "sfondo",
       "frame": "cornice",
       "effect": "effetto",
-      "nameplate": "targhetta"
+      "nameplate": "targhetta",
+      "page": "pagina",
+      "widget": "widget"
     }
   },
   "secret": {

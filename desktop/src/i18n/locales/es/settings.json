@@ -168,7 +168,7 @@
     },
     "basicCards": {
       "title": "Mostrar solo tarjetas de perfil básicas",
-      "hint": "Omite las decoraciones que las personas y los pekos ponen en sus perfiles: imágenes, efectos, colores y letras. No se descarga nada de ellas. Vale para este ordenador; los demás siguen viendo tu tarjeta como es."
+      "hint": "Omite las decoraciones que las personas y los pekos ponen en sus perfiles: imágenes, efectos, colores, letras, páginas y widgets. No se descarga nada de ellas. Vale para este ordenador; los demás siguen viendo tu tarjeta como es."
     }
   },
   "network": {

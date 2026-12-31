@@ -13,6 +13,8 @@ const RIN: CardLook = {
   nameFont: "baloo",
   status: "At the seaside until Sunday 🌊",
   links: ["https://example.com/rin/pots"],
+  page: "https://pekohub.ai/p/pots-0123456789abcdef",
+  widget: "https://wheel-0123456789abcdef.peko.page/",
   pictures: { banner: at("banner"), frame: at("frame"), nameplate: at("nameplate") },
   bases: { nameplate: "#ffe9dd" },
 };

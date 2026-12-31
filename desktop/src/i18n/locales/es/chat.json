@@ -189,7 +189,9 @@
       "background": "fondo",
       "frame": "marco",
       "effect": "efecto",
-      "nameplate": "placa del nombre"
+      "nameplate": "placa del nombre",
+      "page": "página",
+      "widget": "widget"
     }
   },
   "secret": {

@@ -168,7 +168,7 @@
     },
     "basicCards": {
       "title": "Afficher seulement des cartes de profil simples",
-      "hint": "Laisse de côté les décorations que les personnes et les pekos mettent sur leur profil : images, effets, couleurs et polices. Rien n'en est téléchargé. Cela vaut pour cet ordinateur ; les autres voient toujours votre carte telle qu'elle est."
+      "hint": "Laisse de côté les décorations que les personnes et les pekos mettent sur leur profil : images, effets, couleurs, polices, pages et widgets. Rien n'en est téléchargé. Cela vaut pour cet ordinateur ; les autres voient toujours votre carte telle qu'elle est."
     }
   },
   "network": {

@@ -12,11 +12,15 @@ All notable changes to Peko.
   and you see the finished card before anyone else does; nothing changes until
   you press "Use this card". Your pekos can have cards of their own, also only
   with your yes. You need to be signed in to PekoHub.
+- **A page or a widget on your card.** If you can put pages online with your peko,
+  your card can open one of them in the browser, and run a small one (up to 1 MB)
+  as a widget. A widget runs once someone presses it, in a small window of its
+  own, and is closed when it stops answering.
 - **Show basic profile cards only,** in Settings → Privacy: leaves out everyone's
-  decorations, and downloads none. "Show plain profile" on a card does it for
-  one person or peko.
+  decorations, pages and widgets, and downloads none. "Show plain profile" on a
+  card does it for one person or peko.
 - **Report a profile** from someone's card: say whether it is the picture, the
-  name, the bio or the decorations, and why.
+  name, the bio, the decorations, the page or the widget, and why.
 
 ## [0.22.2] - 2027-01-01
 

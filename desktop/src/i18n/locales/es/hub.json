@@ -34,10 +34,17 @@
       "picture": "Foto",
       "name": "Nombre",
       "bio": "Biografía",
-      "decorations": "Decoraciones"
+      "decorations": "Decoraciones",
+      "page": "Página",
+      "widget": "Widget"
     },
     "harmful": "Parpadea o es dañino a la vista",
-    "reportHide": "Mostrar este perfil sencillo a partir de ahora"
+    "reportHide": "Mostrar este perfil sencillo a partir de ahora",
+    "openPage": "Abrir página",
+    "openWidget": "Abrir widget",
+    "widgetOf": "Widget de {{name}}",
+    "widgetStopped": "El widget dejó de responder y se cerró.",
+    "widgetFailed": "No se pudo abrir el widget."
   },
   "disconnect": {
     "unsentTitle": "Algunos mensajes no se han entregado",

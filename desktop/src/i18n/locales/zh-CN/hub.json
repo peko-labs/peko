@@ -34,10 +34,17 @@
       "picture": "图片",
       "name": "名字",
       "bio": "简介",
-      "decorations": "装饰"
+      "decorations": "装饰",
+      "page": "页面",
+      "widget": "小组件"
     },
     "harmful": "闪烁或看了有害",
-    "reportHide": "以后以简洁方式显示这份资料"
+    "reportHide": "以后以简洁方式显示这份资料",
+    "openPage": "打开页面",
+    "openWidget": "打开小组件",
+    "widgetOf": "{{name}}的小组件",
+    "widgetStopped": "小组件没有响应，已关闭。",
+    "widgetFailed": "无法打开小组件。"
   },
   "disconnect": {
     "unsentTitle": "有些消息尚未送达",

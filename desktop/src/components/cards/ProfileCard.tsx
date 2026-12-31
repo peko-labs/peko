@@ -1,8 +1,10 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { ExternalLink } from "lucide-react";
+import { AppWindow, ExternalLink, Play } from "lucide-react";
+import { useTranslation } from "react-i18next";
 import { openUrl } from "@tauri-apps/plugin-opener";
 
 import { useCardPicture, useLessMotion } from "../../hooks/useCards";
+import { closeCardWidget, onCardWidgetStopped, openCardWidget } from "../../lib/api";
 import { cardLink, groundOf, nameFont, readable } from "../../lib/cards";
 import type { CardLook } from "../../types";
 
@@ -40,9 +42,66 @@ export function CardStatus({ look }: { look: CardLook | null }) {
   );
 }
 
-/** A card's links, each by its whole address. */
-export function CardLinks({ look }: { look: CardLook | null }) {
-  const links = (look?.links ?? []).flatMap((link) => cardLink(link) ?? []);
+/** What the card opens: a page of its owner's own in the browser, and their widget in a window beside the app. */
+function CardOpens({ look, name }: { look: CardLook; name: string }) {
+  const { t } = useTranslation();
+  const [note, setNote] = useState<"stopped" | "failed" | null>(null);
+  const page = look.page ? cardLink(look.page) : null;
+  const { widget } = look;
+  useEffect(() => {
+    if (!widget) return;
+    const listening = onCardWidgetStopped(() => setNote("stopped")).catch(() => undefined);
+    return () => {
+      void listening.then((stop) => stop?.());
+      // It goes with its card.
+      void closeCardWidget().catch(() => undefined);
+    };
+  }, [widget]);
+  if (!page && !widget) return null;
+  return (
+    <div className="mt-3 flex flex-wrap gap-2">
+      {page && (
+        <button type="button" onClick={() => void openUrl(page.url)} className="btn-secondary btn-sm" data-testid="card-page">
+          <AppWindow className="h-3.5 w-3.5" aria-hidden="true" />
+          {t("hub.card.openPage")}
+        </button>
+      )}
+      {widget && (
+        <button
+          type="button"
+          onClick={() => {
+            setNote(null);
+            openCardWidget(widget, t("hub.card.widgetOf", { name })).catch(() => setNote("failed"));
+          }}
+          className="btn-secondary btn-sm"
+          data-testid="card-widget"
+        >
+          <Play className="h-3.5 w-3.5" aria-hidden="true" />
+          {t("hub.card.openWidget")}
+        </button>
+      )}
+      {note && (
+        <p role="status" className="w-full text-xs text-fg-muted">
+          {t(note === "stopped" ? "hub.card.widgetStopped" : "hub.card.widgetFailed")}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** A card's links, each by its whole address, and what it opens. */
+export function CardLinks({ look, name }: { look: CardLook | null; name: string }) {
+  if (!look) return null;
+  return (
+    <>
+      <Links look={look} />
+      <CardOpens look={look} name={name} />
+    </>
+  );
+}
+
+function Links({ look }: { look: CardLook }) {
+  const links = look.links.flatMap((link) => cardLink(link) ?? []);
   if (links.length === 0) return null;
   return (
     <ul className="mt-2 space-y-1" data-testid="card-links">
@@ -160,7 +219,7 @@ export default function ProfileCard({
             {handle && <p className="mt-0.5 truncate text-xs text-fg-muted">@{handle}</p>}
             <CardStatus look={look} />
             {bio && <p className="mt-2 whitespace-pre-line break-words text-xs text-fg-soft">{bio}</p>}
-            <CardLinks look={look} />
+            <CardLinks look={look} name={name} />
             {children}
           </div>
         </div>

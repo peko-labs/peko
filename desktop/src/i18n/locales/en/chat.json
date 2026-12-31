@@ -189,7 +189,9 @@
       "background": "background",
       "frame": "frame",
       "effect": "effect",
-      "nameplate": "nameplate"
+      "nameplate": "nameplate",
+      "page": "page",
+      "widget": "widget"
     }
   },
   "secret": {

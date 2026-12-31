@@ -34,10 +34,17 @@
       "picture": "Picture",
       "name": "Name",
       "bio": "Bio",
-      "decorations": "Decorations"
+      "decorations": "Decorations",
+      "page": "Page",
+      "widget": "Widget"
     },
     "harmful": "Flashing or harmful to look at",
-    "reportHide": "Show this profile plain from now on"
+    "reportHide": "Show this profile plain from now on",
+    "openPage": "Open page",
+    "openWidget": "Open widget",
+    "widgetOf": "{{name}}'s widget",
+    "widgetStopped": "The widget stopped answering, so it was closed.",
+    "widgetFailed": "The widget could not be opened."
   },
   "disconnect": {
     "unsentTitle": "Some messages haven't been delivered",

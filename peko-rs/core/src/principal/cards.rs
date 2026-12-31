@@ -60,6 +60,12 @@ pub struct CardLook {
     pub status: Option<String>,
     #[serde(default)]
     pub links: Vec<String>,
+    /// The address of a page of one's own that the card opens (Hub ADR-025 D8).
+    #[serde(default)]
+    pub page: Option<String>,
+    /// The address of a small one that runs on the card (Hub ADR-025 D9).
+    #[serde(default)]
+    pub widget: Option<String>,
     /// Part (`banner`, `background`, `frame`, `frameMoving`, `effect`,
     /// `nameplate`) to the address of its picture.
     #[serde(default)]
@@ -139,6 +145,8 @@ pub(crate) fn summary(change: &CardChange) -> String {
         name_font,
         status,
         links,
+        page,
+        widget,
         pictures,
         ..
     } = &change.after;
@@ -155,6 +163,8 @@ pub(crate) fn summary(change: &CardChange) -> String {
         "links",
         Some(links.join(", ").as_str()).filter(|links| !links.is_empty()),
     );
+    add("page", page.as_deref());
+    add("widget", widget.as_deref());
     for part in super::card_image::Part::ALL {
         let name = part.name();
         add(name, pictures.get(name).map(String::as_str));

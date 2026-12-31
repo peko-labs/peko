@@ -34,10 +34,17 @@
       "picture": "사진",
       "name": "이름",
       "bio": "소개",
-      "decorations": "꾸미기"
+      "decorations": "꾸미기",
+      "page": "페이지",
+      "widget": "위젯"
     },
     "harmful": "깜박이거나 보기에 해로움",
-    "reportHide": "앞으로 이 프로필을 간단하게 보기"
+    "reportHide": "앞으로 이 프로필을 간단하게 보기",
+    "openPage": "페이지 열기",
+    "openWidget": "위젯 열기",
+    "widgetOf": "{{name}}의 위젯",
+    "widgetStopped": "위젯이 응답하지 않아 닫았습니다.",
+    "widgetFailed": "위젯을 열 수 없습니다."
   },
   "disconnect": {
     "unsentTitle": "아직 전달되지 않은 메시지가 있습니다",

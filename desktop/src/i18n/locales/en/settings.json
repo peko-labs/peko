@@ -168,7 +168,7 @@
     },
     "basicCards": {
       "title": "Show basic profile cards only",
-      "hint": "Leaves out the decorations people and pekos put on their profiles: pictures, effects, colors and fonts. Nothing of them is downloaded. This is for this computer; your own card stays as others see it."
+      "hint": "Leaves out the decorations people and pekos put on their profiles: pictures, effects, colors, fonts, pages and widgets. Nothing of them is downloaded. This is for this computer; your own card stays as others see it."
     }
   },
   "network": {

@@ -189,7 +189,9 @@
       "background": "背景",
       "frame": "フレーム",
       "effect": "エフェクト",
-      "nameplate": "ネームプレート"
+      "nameplate": "ネームプレート",
+      "page": "ページ",
+      "widget": "ウィジェット"
     }
   },
   "secret": {

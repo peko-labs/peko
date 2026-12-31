@@ -14,6 +14,8 @@ const FIELDS = [
   "nameFont",
   "status",
   "links",
+  "page",
+  "widget",
   "banner",
   "background",
   "frame",
@@ -91,7 +93,7 @@ export default function CardApproval({
               {handle && <p className="truncate text-xs text-fg-muted">@{handle}</p>}
               <CardStatus look={look} />
               {bio && <p className="mt-1.5 whitespace-pre-line break-words text-xs text-fg-soft">{bio}</p>}
-              <CardLinks look={look} />
+              <CardLinks look={look} name={name} />
             </div>
           </div>
         )}

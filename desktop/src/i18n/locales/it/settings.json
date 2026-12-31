@@ -168,7 +168,7 @@
     },
     "basicCards": {
       "title": "Mostra solo schede profilo semplici",
-      "hint": "Tralascia le decorazioni che le persone e i peko mettono sui loro profili: immagini, effetti, colori e caratteri. Non ne viene scaricato nulla. Vale per questo computer; gli altri vedono la tua scheda com'è."
+      "hint": "Tralascia le decorazioni che le persone e i peko mettono sui loro profili: immagini, effetti, colori, caratteri, pagine e widget. Non ne viene scaricato nulla. Vale per questo computer; gli altri vedono la tua scheda com'è."
     }
   },
   "network": {

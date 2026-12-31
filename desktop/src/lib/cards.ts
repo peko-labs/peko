@@ -78,12 +78,12 @@ export function resetCardChoices() {
 
 /** The card without its decorations: its words stay. */
 export function plainLook(look: CardLook): CardLook {
-  return { ...look, nameColor: null, nameFont: null, pictures: {}, bases: {} };
+  return { ...look, nameColor: null, nameFont: null, page: null, widget: null, pictures: {}, bases: {} };
 }
 
 /** It has something that *Show plain profile* would take away. */
 export function isDecorated(look: CardLook): boolean {
-  return !!look.nameColor || !!look.nameFont || Object.keys(look.pictures).length > 0;
+  return !!look.nameColor || !!look.nameFont || !!look.page || !!look.widget || Object.keys(look.pictures).length > 0;
 }
 
 /** The lettering a name may have (`src/styles/card-fonts.css`), and its size beside the app's own. */

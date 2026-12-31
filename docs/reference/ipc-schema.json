@@ -6426,6 +6426,14 @@
             "null"
           ]
         },
+        "page": {
+          "default": null,
+          "description": "The address of a page of one's own that the card opens (Hub ADR-025 D8).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "pictures": {
           "additionalProperties": {
             "type": "string"
@@ -6436,6 +6444,14 @@
         },
         "status": {
           "default": null,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "widget": {
+          "default": null,
+          "description": "The address of a small one that runs on the card (Hub ADR-025 D9).",
           "type": [
             "string",
             "null"

@@ -356,6 +356,10 @@ export interface CardLook {
   nameFont: string | null;
   status: string | null;
   links: string[];
+  /** A page of their own that the card opens in the browser (hub ADR-025 D8). */
+  page?: string | null;
+  /** A small one that runs beside the card (hub ADR-025 D9). */
+  widget?: string | null;
   /** The address of each picture on PekoHub. */
   pictures: Partial<Record<CardPart, string>>;
   /** The average colour of a background or nameplate that covers what is under it. */
