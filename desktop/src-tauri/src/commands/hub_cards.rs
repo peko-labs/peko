@@ -41,6 +41,94 @@ pub async fn hub_cards(
     send(state.http.post(url).bearer_auth(token).json(&body), &host).await
 }
 
+/// Where a card is read and changed.
+const MY_CARD: &str = "/v1/me/card";
+/// What on a card is a picture, and so given as a file.
+const PICTURES: [&str; 5] = ["banner", "background", "frame", "effect", "nameplate"];
+/// The engine reads files of up to 20 MB.
+const FILE_MAX_BYTES: usize = 20 * 1024 * 1024;
+
+/// The query that names a card: a peko's by its Hub ID, a community's by
+/// the name in its address, or the owner's own without either.
+fn whose(peko: Option<String>, community: Option<String>) -> Vec<(String, String)> {
+    let named = |what: &str, id: Option<String>| id.map(|id| (what.to_string(), id));
+    named("peko", peko)
+        .or_else(|| named("community", community))
+        .into_iter()
+        .collect()
+}
+
+async fn my_card(
+    method: &str,
+    query: &[(String, String)],
+    body: Option<serde_json::Value>,
+) -> Result<HubResponse, String> {
+    let (status, body) = crate::ipc::engine()
+        .await?
+        .hub_call(method, MY_CARD, query, body)
+        .await
+        .map_err(|e| e.to_string())?;
+    Ok(HubResponse { status, body })
+}
+
+/// The owner's own card, a peko's of theirs or their community's
+/// (`GET /v1/me/card`), through the engine.
+#[tauri::command]
+pub async fn my_card_get(
+    peko: Option<String>,
+    community: Option<String>,
+) -> Result<HubResponse, String> {
+    my_card("GET", &whose(peko, community), None).await
+}
+
+/// Change that card, at once: `fields` as PekoHub names them, and `files`
+/// the new pictures in base64, by their part. The engine sizes and packs a
+/// picture, as for `peko profile`; it takes a file, so it gets one.
+#[tauri::command]
+pub async fn my_card_set(
+    peko: Option<String>,
+    community: Option<String>,
+    fields: serde_json::Map<String, serde_json::Value>,
+    files: std::collections::BTreeMap<String, String>,
+) -> Result<HubResponse, String> {
+    let (_dir, body) = tokio::task::spawn_blocking(move || with_files(fields, &files))
+        .await
+        .map_err(|e| e.to_string())??;
+    my_card("PATCH", &whose(peko, community), Some(body)).await
+}
+
+/// `fields` with the paths of `files`, written to a folder that is gone
+/// once it is dropped.
+fn with_files(
+    mut fields: serde_json::Map<String, serde_json::Value>,
+    files: &std::collections::BTreeMap<String, String>,
+) -> Result<(tempfile::TempDir, serde_json::Value), String> {
+    // Only this function names files for the engine to read.
+    if PICTURES
+        .iter()
+        .any(|part| fields.get(*part).is_some_and(|value| !value.is_null()))
+    {
+        return Err("a picture is given as a file".to_string());
+    }
+    let dir = tempfile::tempdir().map_err(|e| e.to_string())?;
+    for (part, image) in files {
+        if !PICTURES.contains(&part.as_str()) {
+            return Err(format!("{part} is not a picture on a card"));
+        }
+        let bytes = base64::engine::general_purpose::STANDARD
+            .decode(image)
+            .map_err(|_| format!("{part} could not be read"))?;
+        if bytes.len() > FILE_MAX_BYTES {
+            return Err(format!("{part} is over 20 MB"));
+        }
+        let path = dir.path().join(part);
+        std::fs::write(&path, bytes).map_err(|e| e.to_string())?;
+        let path = path.to_str().ok_or("no folder for the picture")?;
+        fields.insert(part.clone(), path.into());
+    }
+    Ok((dir, fields.into()))
+}
+
 /// `address` when it is a card's picture on the hub at `hub`: only its ID
 /// is taken from it, so nothing else can be asked for.
 fn picture_url(hub: &str, address: &str) -> Result<reqwest::Url, String> {
@@ -141,6 +229,34 @@ mod tests {
         ] {
             assert!(picture_url(hub, &bad).is_err(), "{bad}");
         }
+    }
+
+    #[test]
+    fn a_picture_becomes_a_file_and_only_that() {
+        let fields = serde_json::json!({"status": "Looking up", "frame": null});
+        let fields = fields.as_object().unwrap().clone();
+        let files = [("banner".to_string(), "aGk=".to_string())].into();
+        let (dir, body) = with_files(fields, &files).unwrap();
+        let path = std::path::PathBuf::from(body["banner"].as_str().unwrap());
+        assert_eq!(std::fs::read(&path).unwrap(), b"hi");
+        assert_eq!(body["status"], "Looking up");
+        assert!(body["frame"].is_null());
+        drop(dir);
+        assert!(!path.exists());
+
+        let named = serde_json::json!({"banner": "/etc/hosts"});
+        assert!(with_files(named.as_object().unwrap().clone(), &Default::default()).is_err());
+        for (part, image) in [("../x", "aGk="), ("banner", "?")] {
+            let files = [(part.to_string(), image.to_string())].into();
+            assert!(with_files(Default::default(), &files).is_err());
+        }
+    }
+
+    #[test]
+    fn a_card_is_named_by_whose_it_is() {
+        assert!(whose(None, None).is_empty());
+        assert_eq!(whose(Some("id".into()), None)[0].0, "peko");
+        assert_eq!(whose(None, Some("ramen".into()))[0].0, "community");
     }
 
     #[test]

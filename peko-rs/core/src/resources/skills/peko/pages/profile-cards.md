@@ -52,4 +52,6 @@ Anything that runs in a browser from its own files: a game, a portfolio, a shop 
 - A widget is seen in a space about 360 × 480 and starts when someone taps it. Keep it light: one that does not answer for 3 seconds is closed.
 - Never ask for a password or payment on one.
 
+Your owner can also change any of these cards by hand, in Peko Chat under "Decorate card", with ready-made frames, effects and nameplates to pick from.
+
 Your owner can have every card shown plain in their app's settings; that changes nothing for others.

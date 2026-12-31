@@ -52,6 +52,7 @@ import SandboxSetting from "../peko/SandboxSetting";
 import SharingPanel from "../peko/SharingPanel";
 import UsagePanel from "../peko/UsagePanel";
 import { pekoIdentity, pekoTitle } from "../../lib/pekoIdentity";
+import { DecorateCard } from "../cards/CardEditor";
 import AvatarPicker from "../peko/AvatarPicker";
 import BioField from "../peko/BioField";
 import type { CroppedPicture } from "../peko/AvatarCropper";
@@ -713,6 +714,16 @@ export default function PrincipalProfileModal({
                   placeholder={t("peko.profile.descriptionPlaceholder")}
                 />
               </div>
+
+              {isOwner && principal.hubId && (
+                <DecorateCard
+                  of={{ peko: principal.hubId }}
+                  name={pekoTitle(principal)}
+                  handle={principal.name}
+                  bio={principal.description}
+                  face={(size, frame) => <PekoAvatar peko={pekoIdentity(principal)} size={size} frame={frame} />}
+                />
+              )}
 
               {!isRemote && (
                 <div className="max-w-xs">

@@ -224,7 +224,7 @@ export default function ProfileCard({
           </div>
         </div>
       </div>
-      <Effect address={look.pictures.effect} />
+      <Effect key={look.pictures.effect} address={look.pictures.effect} />
     </div>
   );
 }

@@ -159,5 +159,6 @@
   {"type": "scheduled_list", "protocol_version": 1, "request_id": 1},
   {"type": "scheduled_update", "protocol_version": 1, "request_id": 1, "id": "a1", "text": "good evening", "deliver_at": null},
   {"type": "scheduled_cancel", "protocol_version": 1, "request_id": 1, "id": "a1"},
-  {"type": "scheduled_send_now", "protocol_version": 1, "request_id": 1, "id": "a1"}
+  {"type": "scheduled_send_now", "protocol_version": 1, "request_id": 1, "id": "a1"},
+  {"type": "hub_call", "protocol_version": 1, "request_id": 1, "method": "PATCH", "path": "/v1/me/card", "query": [["peko", "0b6c7a4e-0000-4000-8000-000000000000"]], "body": {"status": "Looking up", "banner": "/tmp/banner"}}
 ]

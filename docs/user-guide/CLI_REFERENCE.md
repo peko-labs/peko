@@ -1451,7 +1451,7 @@ Commands:
   add        Add a model using its base URL, API format, and wire model id. Leave out --model to see the models the endpoint offers
   edit       Edit an existing catalog entry. Only the supplied flags (`--note`) are touched; everything else is preserved
   remove     Remove a model from the catalog (does not delete its credential)
-  test       Live-test a configured model: ping its endpoint with the stored credential and report the outcome
+  test       Live-test a configured model: ask it for a short answer with the stored credential and report the outcome. Costs a few tokens
   help       Print this message or the help of the given subcommand(s)
 
 ```
@@ -1586,7 +1586,7 @@ Options:
 ### `peko model test`
 
 ```text
-Live-test a configured model: ping its endpoint with the stored credential and report the outcome
+Live-test a configured model: ask it for a short answer with the stored credential and report the outcome. Costs a few tokens
 
 Usage: peko model test [OPTIONS] <ID>
 

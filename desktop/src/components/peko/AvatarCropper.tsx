@@ -2,10 +2,12 @@ import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } f
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 
-/** The square the picture is cropped in, on screen. */
-const VIEW = 240;
-/** The side of the picture handed to the engine. */
-const OUT = 256;
+import { dataUrlOf } from "../../lib/cardDraft";
+
+/** The side of a face handed to the engine. */
+const FACE = { width: 256, height: 256 };
+/** The room a picture is cropped in, on screen. */
+const ROOM = { width: 320, height: 240 };
 /** The largest base64 picture sent: one IPC packet carries at most 60 000 bytes. */
 export const MAX_IMAGE_BASE64 = 56_000;
 /** The largest base64 picture PekoHub keeps as it is sent (40 KB of bytes). */
@@ -17,16 +19,6 @@ const MAX_FILE_BYTES = 20 * 1024 * 1024;
 export interface CroppedPicture {
   image: string;
   dataUrl: string;
-}
-
-/** Read `file` as a `data:` URL (the webview loads no `blob:` images). */
-function readDataUrl(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result));
-    reader.onerror = () => reject(reader.error ?? new Error("unreadable"));
-    reader.readAsDataURL(file);
-  });
 }
 
 /**
@@ -57,22 +49,29 @@ export function encodeCanvas(canvas: HTMLCanvasElement, max = MAX_IMAGE_BASE64):
 }
 
 /**
- * Crop a picked file to a square: drag to move it, the slider to zoom.
- * The result is 256×256; the engine makes the picture from it.
+ * Crop a picked file to a face, or to `size`: drag to move it, the slider
+ * to zoom. The engine makes the picture from the result.
  */
 export default function AvatarCropper({
   file,
   onDone,
   onCancel,
   maxBase64,
+  size: out,
 }: {
   file: File;
   onDone: (picture: CroppedPicture) => void;
   onCancel: () => void;
   /** The largest base64 picture the receiver keeps; the engine's packet limit by default. */
   maxBase64?: number;
+  /** What it is cropped to; a round face without it. */
+  size?: { width: number; height: number };
 }) {
   const { t } = useTranslation();
+  const { width: outW, height: outH } = out ?? FACE;
+  const fit = Math.min(ROOM.width / outW, ROOM.height / outH);
+  const viewW = Math.round(outW * fit);
+  const viewH = Math.round(outH * fit);
   const [src, setSrc] = useState<string | null>(null);
   const [size, setSize] = useState<{ w: number; h: number } | null>(null);
   const [zoom, setZoom] = useState(1);
@@ -87,7 +86,7 @@ export default function AvatarCropper({
       setError(t("peko.avatar.tooLarge"));
       return;
     }
-    readDataUrl(file).then(
+    dataUrlOf(file).then(
       (url) => {
         if (!gone) setSrc(url);
       },
@@ -100,12 +99,13 @@ export default function AvatarCropper({
     };
   }, [file, t]);
 
-  // The scale at zoom 1 covers the square with the picture's short side.
-  const base = size ? VIEW / Math.min(size.w, size.h) : 1;
-  const shown = size ? { w: size.w * base * zoom, h: size.h * base * zoom } : { w: VIEW, h: VIEW };
+  // The scale at zoom 1 just covers the view.
+  const covers = (w: number, h: number) => Math.max(viewW / w, viewH / h);
+  const base = size ? covers(size.w, size.h) : 1;
+  const shown = size ? { w: size.w * base * zoom, h: size.h * base * zoom } : { w: viewW, h: viewH };
   const clamp = (x: number, y: number) => ({
-    x: Math.min(0, Math.max(VIEW - shown.w, x)),
-    y: Math.min(0, Math.max(VIEW - shown.h, y)),
+    x: Math.min(0, Math.max(viewW - shown.w, x)),
+    y: Math.min(0, Math.max(viewH - shown.h, y)),
   });
 
   function loaded() {
@@ -116,23 +116,23 @@ export default function AvatarCropper({
     }
     const w = img.naturalWidth;
     const h = img.naturalHeight;
-    const b = VIEW / Math.min(w, h);
+    const b = covers(w, h);
     setSize({ w, h });
-    setOffset({ x: (VIEW - w * b) / 2, y: (VIEW - h * b) / 2 });
+    setOffset({ x: (viewW - w * b) / 2, y: (viewH - h * b) / 2 });
   }
 
   function zoomTo(next: number) {
     if (!size) return;
-    // Keep the middle of the square where it is.
+    // Keep the middle where it is.
     const ratio = next / zoom;
-    const cx = VIEW / 2 - offset.x;
-    const cy = VIEW / 2 - offset.y;
+    const cx = viewW / 2 - offset.x;
+    const cy = viewH / 2 - offset.y;
     const w = size.w * base * next;
     const h = size.h * base * next;
     setZoom(next);
     setOffset({
-      x: Math.min(0, Math.max(VIEW - w, VIEW / 2 - cx * ratio)),
-      y: Math.min(0, Math.max(VIEW - h, VIEW / 2 - cy * ratio)),
+      x: Math.min(0, Math.max(viewW - w, viewW / 2 - cx * ratio)),
+      y: Math.min(0, Math.max(viewH - h, viewH / 2 - cy * ratio)),
     });
   }
 
@@ -153,17 +153,16 @@ export default function AvatarCropper({
     const img = image.current;
     if (!img || !size) return;
     const canvas = document.createElement("canvas");
-    canvas.width = OUT;
-    canvas.height = OUT;
+    canvas.width = outW;
+    canvas.height = outH;
     const ctx = canvas.getContext("2d");
     if (!ctx) {
       setError(t("peko.avatar.unreadable"));
       return;
     }
     const scale = base * zoom;
-    const side = VIEW / scale;
     ctx.imageSmoothingQuality = "high";
-    ctx.drawImage(img, -offset.x / scale, -offset.y / scale, side, side, 0, 0, OUT, OUT);
+    ctx.drawImage(img, -offset.x / scale, -offset.y / scale, viewW / scale, viewH / scale, 0, 0, outW, outH);
     const picture = encodeCanvas(canvas, maxBase64);
     if (!picture) {
       setError(t("peko.avatar.tooDetailed"));
@@ -187,8 +186,8 @@ export default function AvatarCropper({
           ) : (
             <>
               <div
-                className="relative mx-auto cursor-grab touch-none overflow-hidden rounded-full bg-surface-sunken active:cursor-grabbing"
-                style={{ width: VIEW, height: VIEW }}
+                className={`relative mx-auto cursor-grab touch-none overflow-hidden bg-surface-sunken active:cursor-grabbing ${out ? "rounded-lg" : "rounded-full"}`}
+                style={{ width: viewW, height: viewH }}
                 onPointerDown={down}
                 onPointerMove={move}
                 onPointerUp={up}

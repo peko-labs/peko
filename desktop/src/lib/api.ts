@@ -2376,7 +2376,37 @@ export async function hubCards(hub: string, people: string[], pekos: string[]): 
   return (await resp.json()) as HubCards;
 }
 
-/** A card's picture at `address` as a `data:` URL, or `null` when it is not shown. */
+/** Whose card: yours, or a peko's of yours by its Hub ID, or that of a community you own by its slug. */
+export interface MyCardOf {
+  peko?: string;
+  community?: string;
+}
+
+/** A card of yours. `held`: people reported its decorations, and nobody sees them until a moderator looked. */
+export interface MyCard {
+  card: CardLook | null;
+  held: boolean;
+}
+
+async function myCard(answer: Promise<HubAnswer>): Promise<MyCard> {
+  const resp = await hubAnswer(answer);
+  if (!resp.ok) throw await hubError(resp);
+  return (await resp.json()) as MyCard;
+}
+
+export function myCardGet(of: MyCardOf): Promise<MyCard> {
+  return myCard(invoke<HubAnswer>("my_card_get", { ...of }));
+}
+
+/** Change it at once: `fields` as PekoHub names them, and pictures as files in base64, by part. */
+export function myCardSet(
+  of: MyCardOf,
+  fields: Record<string, unknown>,
+  files: Record<string, string>,
+): Promise<MyCard> {
+  return myCard(invoke<HubAnswer>("my_card_set", { ...of, fields, files }));
+}
+
 /** Run a card's widget in a window of its own, called `title` (hub ADR-025 D9). */
 export function openCardWidget(address: string, title: string): Promise<void> {
   return invoke("open_card_widget", { address, title });
@@ -2391,6 +2421,7 @@ export function onCardWidgetStopped(stopped: () => void): Promise<UnlistenFn> {
   return listen("card-widget-stopped", stopped);
 }
 
+/** A card's picture at `address` as a `data:` URL, or `null` when it is not shown. */
 export function hubCardPicture(hub: string, address: string): Promise<string | null> {
   return invoke<string | null>("hub_card_picture", { hub, address });
 }
