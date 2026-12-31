@@ -2,7 +2,7 @@ import { useNavigate, useLocation } from "@tanstack/react-router";
 import { openSettings } from "../lib/settingsModal";
 import { useTranslation } from "react-i18next";
 import { MessagesSquare, Settings, Compass, UsersRound } from "lucide-react";
-import { useJoinedCommunities } from "../hooks/useCommunity";
+import { useCommunityRail } from "../hooks/useCommunity";
 import { groupMonogram } from "../lib/format";
 import HubNotificationBell from "./HubNotificationBell";
 import { RailItem } from "./rail/RailItem";
@@ -14,7 +14,7 @@ export default function AppRail({ chatsActive, foot }: { chatsActive: boolean; f
   const { t } = useTranslation();
   const navigate = useNavigate();
   const location = useLocation();
-  const joined = useJoinedCommunities();
+  const communities = useCommunityRail();
   const [, section, slug] = location.pathname.split("/");
   const browsing = section === "c" && !slug;
   const unread = [...Object.values(useUnreadCounts()), ...Object.values(useGroupUnread())].reduce(
@@ -51,7 +51,7 @@ export default function AppRail({ chatsActive, foot }: { chatsActive: boolean; f
       </div>
       <div className="mt-3 flex min-h-0 w-full flex-1 flex-col items-center gap-2 overflow-y-auto pb-2">
         <div className="mb-1 h-px w-8 shrink-0 bg-line-strong" />
-        {joined.data?.map((space) => {
+        {communities.joined.map((space) => {
           const active = section === "c" && slug === space.slug;
           return (
             <RailItem
@@ -59,6 +59,7 @@ export default function AppRail({ chatsActive, foot }: { chatsActive: boolean; f
               label={space.name}
               active={active}
               ariaCurrent={active}
+              unread={communities.unread.has(space.id)}
               onClick={() =>
                 navigate({
                   to: "/c/{-$community}/{-$channel}",
@@ -74,19 +75,21 @@ export default function AppRail({ chatsActive, foot }: { chatsActive: boolean; f
             </RailItem>
           );
         })}
-        <RailItem
-          label={t("community.title")}
-          active={browsing}
-          ariaCurrent={browsing}
-          onClick={() =>
-            navigate({
-              to: "/c/{-$community}/{-$channel}",
-              params: { community: undefined, channel: undefined },
-            })
-          }
-        >
-          <UsersRound className="size-5" />
-        </RailItem>
+        {(communities.any || browsing) && (
+          <RailItem
+            label={t("community.title")}
+            active={browsing}
+            ariaCurrent={browsing}
+            onClick={() =>
+              navigate({
+                to: "/c/{-$community}/{-$channel}",
+                params: { community: undefined, channel: undefined },
+              })
+            }
+          >
+            <UsersRound className="size-5" />
+          </RailItem>
+        )}
       </div>
 
       {foot && (
