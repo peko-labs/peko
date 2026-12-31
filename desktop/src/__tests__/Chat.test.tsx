@@ -458,6 +458,20 @@ describe("Chat ToS gate", () => {
     expect(screen.queryByText(/error sending request/)).toBeNull();
   });
 
+  it("says plainly that a peko's model can't be used, with the provider's words on hover", () => {
+    const message = 'HTTP error 400: {"error":{"code":"model_not_found"}}';
+    logState.data = {
+      messages: [{ id: "chan_1", sender: "user:local", text: "hi", timestamp: "1" }],
+      runFailure: { at: "2026-12-31T10:00:00Z", kind: "no_model", message, nextAttemptAt: null },
+    };
+    render(<Chat />);
+    const line = screen.getByTestId("run-status");
+    expect(line).toHaveTextContent(
+      "The last reply didn't go through — its model isn't set up here, or the provider doesn't offer it. Choose another model for it.",
+    );
+    expect(line).toHaveAttribute("title", message);
+  });
+
   // Use case 1: your peko's computer is asleep. The chat says so, and
   // your message shows as waiting until that computer takes it.
   it("greys the face of your peko whose computer is offline and marks what waits for it", () => {

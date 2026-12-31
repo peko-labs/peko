@@ -87,7 +87,10 @@
     "reason": {
       "peko_limit": "sa limite de dépenses est atteinte",
       "provider_quota": "le quota du fournisseur du modèle est épuisé",
-      "provider_unreachable": "le fournisseur du modèle est injoignable"
+      "provider_unreachable": "le fournisseur du modèle est injoignable",
+      "no_model": "son modèle n'est pas configuré ici, ou le fournisseur ne le propose pas. Choisissez un autre modèle",
+      "key_refused": "le fournisseur du modèle a refusé la clé ou la connexion. Renouvelez-la ou choisissez un autre modèle",
+      "no_key": "il n'y a pas de clé pour son modèle. Ajoutez-en une ou choisissez un autre modèle"
     },
     "waiting": "En attente : {{reason}}. Il reprendra tout seul, prochain essai {{when}}.",
     "failed": "La dernière réponse n'a pas abouti : {{reason}}."

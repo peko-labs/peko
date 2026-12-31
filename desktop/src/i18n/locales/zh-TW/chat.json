@@ -87,7 +87,10 @@
     "reason": {
       "peko_limit": "已達到它的支出上限",
       "provider_quota": "模型供應商的配額已用完",
-      "provider_unreachable": "無法連線到模型供應商"
+      "provider_unreachable": "無法連線到模型供應商",
+      "no_model": "它的模型未在此設定，或供應商不提供該模型。請選擇其他模型",
+      "key_refused": "模型供應商拒絕了金鑰或登入。請更新，或選擇其他模型",
+      "no_key": "它的模型沒有金鑰。請新增金鑰，或選擇其他模型"
     },
     "waiting": "等待中——{{reason}}。它會自行繼續，下次嘗試時間：{{when}}。",
     "failed": "上一則回覆未能完成——{{reason}}。"

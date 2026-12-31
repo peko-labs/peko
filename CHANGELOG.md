@@ -82,6 +82,10 @@ All notable changes to Peko.
 
 ### Fixed
 
+- **A peko whose model can't be used says so.** When a provider refuses the model
+  or its key in the middle of a chat, the line under your message showed the raw
+  error. It now says what is wrong and what to change, and the provider's own words
+  show when you point at it.
 - **Testing a model tells you whether it answers.** "Test model" and
   `peko model test` only checked your key or sign-in, so a model your ChatGPT
   plan refuses passed, and your peko then said nothing. The model is now asked for

@@ -3660,7 +3660,9 @@ A failed run writes nothing into the DM channel (the retired
 `⚠ Run failed: …` posts) and nothing into the session. A `principal_log`
 page instead carries `run_failure: { at, kind, message }` beside its
 messages: `at` RFC 3339, `kind` one of `peko_limit`, `provider_quota`,
-`provider_unreachable` (ADR-089 D1) or `failed`, `message` the error.
+`provider_unreachable` (ADR-089 D1), `no_model`, `key_refused`, `no_key`
+(its model cannot be used until someone changes the model or its key,
+2026-12-31) or `failed`, `message` the error.
 It is kept in memory per conversation (keyed by DM channel) until the
 conversation's next run succeeds, so it is absent after a restart, and
 from older daemons (serde `default` + `skip_serializing_if`). `peko log`
