@@ -31,6 +31,7 @@
     "cantPlay": "No se puede reproducir aquí; ábrelo",
     "missingTitle": "{{name}} todavía no ha llegado desde el otro ordenador",
     "missing": "aún no recibido",
+    "pageShow": "Mostrar página",
     "pageFull": "Abrir {{name}} a tamaño completo",
     "pageBrowser": "Abrir {{name}} en el navegador",
     "pageSends": "Al hacer clic se envía:",

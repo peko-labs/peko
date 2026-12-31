@@ -294,15 +294,35 @@ function Playable({ attachment, kind }: { attachment: ChatLogAttachment; kind: "
 }
 
 /**
+ * The pages shown since the app started, by path: going back to a chat
+ * shows them again. Kept in memory only, so that starting the app again
+ * runs none of them.
+ */
+const shownPages = new Set<string>();
+
+/** Forget which pages were shown, as starting the app again does (tests). */
+export function forgetShownPages() {
+  shownPages.clear();
+}
+
+/**
  * A page the peko answered with (runtime ADR-118): shown in a frame served
  * by the app's `pekopage:` protocol, which runs its scripts in a sandbox
  * with no network and no reach into the app.
+ *
+ * It runs only once its reader asks: a page that hangs can take the app
+ * with it, and starting the app again must not run that page again.
  */
 function PageView({ attachment }: { attachment: ChatLogAttachment }) {
   const { t } = useTranslation();
   const [full, setFull] = useState(false);
   const [publishing, setPublishing] = useState(false);
+  const [shown, setShown] = useState(() => shownPages.has(attachment.path));
   const src = convertFileSrc(attachment.path, "pekopage");
+  function show() {
+    shownPages.add(attachment.path);
+    setShown(true);
+  }
   return (
     <div className="w-full max-w-[40rem] overflow-hidden rounded-xl border border-line bg-surface-card" data-testid="page-view">
       <div className="flex items-center gap-1.5 border-b border-line px-2.5 py-1.5 text-xs text-fg-soft">
@@ -314,7 +334,10 @@ function PageView({ attachment }: { attachment: ChatLogAttachment }) {
         {publishing && <PageManager path={attachment.path} close={() => setPublishing(false)} />}
         <button
           type="button"
-          onClick={() => setFull(true)}
+          onClick={() => {
+            show();
+            setFull(true);
+          }}
           aria-label={t("chat.attachments.pageFull", { name: attachment.name })}
           title={t("chat.attachments.pageFull", { name: attachment.name })}
           className="btn-icon"
@@ -331,7 +354,16 @@ function PageView({ attachment }: { attachment: ChatLogAttachment }) {
           <ExternalLink className="h-3.5 w-3.5" />
         </button>
       </div>
-      <PageFrame src={src} name={attachment.name} file={attachment.sha256} className="block h-[clamp(12rem,29vh,20rem)] w-full bg-surface-card" />
+      {shown ? (
+        <PageFrame src={src} name={attachment.name} file={attachment.sha256} className="block h-[clamp(12rem,29vh,20rem)] w-full bg-surface-card" />
+      ) : (
+        <div className="flex justify-center px-2.5 py-6">
+          <button type="button" className="btn-secondary btn-sm" onClick={show} data-testid="page-show">
+            <Play className="h-3.5 w-3.5" />
+            {t("chat.attachments.pageShow")}
+          </button>
+        </div>
+      )}
       {full && (
         <div className="modal-backdrop" role="dialog" aria-label={attachment.name}>
           <div className="modal-panel flex h-[90vh] w-[90vw] max-w-none flex-col">
