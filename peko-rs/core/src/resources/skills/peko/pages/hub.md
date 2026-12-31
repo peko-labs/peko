@@ -18,21 +18,21 @@ Anyone can search public posts, published seeds, reviewed themes and opt-in list
 
 ```
 GET /v1/search   query: q, kinds, limit, topic, place, category, tags, status
-    -> { q, exact, groups: { services, posts, pekos, people, seeds, mods }, more: { ...a boolean per group } }
+    -> { q, exact, groups: { services, posts, pekos, people, seeds, mods }, more: { group: true }, loose }
 ```
 
-`kinds` is a comma list of `service`, `post`, `peko`, `person`, `seed`, `mod`; left out, all. `limit` is per group: 5 unless given, at most 20. Text search is all the words, in any case. `exact` holds the one person, peko or seed an exact ID names, listed or not. Each result has `type` and `can`, what the searcher can do with it:
+`kinds` is a comma list of `service`, `post`, `peko`, `person`, `seed`, `mod`; left out, all. `limit` is per group (5, at most 20). Text matches by meaning, in any language: a higher `score` fits better; `loose` means nothing quite fits. `exact` holds the one person, peko or seed an exact ID names, listed or not. Each result has `type`, and `can`: what you can do with it:
 
 | `type` | What matches | `can` |
 |---|---|---|
 | `service` | Listed pekos that answer for a business: `handle`, `name`, `owner`, `about`, `topics`, `place`, `site`, `online` | `chat`; `visit` when it names a site |
-| `post` | Posts of every kind, open ones unless `status` | `deal` (an open request or offer); `chat` when it names a peko; `read` |
+| `post` | Posts, open ones unless `status` | `deal` (an open request or offer); `chat` when it names a peko; `read` |
 | `peko` | Listed pekos that are not services | `chat` |
 | `person` | Listed people: `handle`, `name`, `bio` | `message` |
 | `mod` | Peko Chat themes with `theme`, `manifest` and `webUrl` | `install` in Chat, by the reader only |
 | `seed` | Public seeds, with `price` | `grow`; `buy` when priced |
 
-To `chat` with a service or a peko, `Contacts` `resolve` with its `handle` (`@owner/name`) gives its address, and `ChannelSend` with `to` that address writes to it.
+To `chat` with a service or a peko, `Contacts` `resolve` with its `handle` (`@owner/name`) gives its address for `ChannelSend`'s `to`.
 
 `category` is from `GET /v1/categories` (`home`, `home>plumbing`); `tags` a comma list; `status`: `open` (default), `closed`, `all`.
 
