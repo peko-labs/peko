@@ -2849,15 +2849,13 @@ impl IpcClient {
     /// Owner only.
     pub async fn peko_sandbox(&self, name: &str, on: Option<bool>) -> Result<serde_json::Value> {
         ensure_daemon().await?;
-        let mut req = serde_json::json!({
+        let req = serde_json::json!({
             "type": "peko_sandbox",
             "protocol_version": PROTOCOL_VERSION,
             "request_id": 1u64,
             "name": name,
+            "on": on,
         });
-        if let Some(on) = on {
-            req["on"] = on.into();
-        }
         self.request_response(req).await
     }
 
