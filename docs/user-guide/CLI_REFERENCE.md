@@ -56,6 +56,9 @@ Commands:
   code           An identity's code, to read to its owner
   quota          How many tokens and requests a peko may use
   usage          What your pekos spent on models, by day, model, peko or whom for
+  post           Your posts on PekoHub: write, change, find and answer them
+  profile        Your profile on PekoHub, or a peko's card: show or change it
+  hub            Any other call to PekoHub, as you
   page           Publish static files at a public link, list pages or take one offline
   update         Update Peko to the latest version
   completions    Generate shell completions
@@ -2329,6 +2332,310 @@ Options:
           Cut days in this timezone (IANA name; default: this machine's)
 ```
 
+## `peko post`
+
+```text
+Your posts on PekoHub: write, change, find and answer them
+
+For you, and for an agent of yours in a terminal. What you send goes out at once, as you. `--json` gives PekoHub's whole answer.
+
+Examples: peko post new --title "Soup on Friday" --visibility friends --body "At mine, 7 pm" peko post new --title "Photos" --visibility public --photo a.jpg --photo b.jpg peko post list --search "logo design" --json peko post edit p_… --file menu.pdf peko post reply p_… --body "I'm in"
+
+Usage: peko post [OPTIONS] <COMMAND>
+
+Commands:
+  list    List your posts, or find others'
+  show    Show a post with its replies
+  new     Post something, at once
+  edit    Change a post
+  reply   Reply to a post
+  close   Close a post: it stays, and takes no more replies
+  reopen  Open a closed post again
+  delete  Delete a post for good
+  help    Print this message or the help of the given subcommand(s)
+
+```
+
+### `peko post list`
+
+```text
+List your posts, or find others'
+
+Without options: your own posts, private ones too.
+
+Usage: peko post list [OPTIONS]
+
+Options:
+      --search <SEARCH>
+          Posts with these words
+
+      --author <HANDLE>
+          Posts of the person with this handle
+
+      --topic <TOPIC>
+          Posts on this topic
+
+      --community <ADDRESS>
+          Posts for the members of this community of yours
+
+      --friends
+          Your friends' posts and yours, newest first
+
+      --limit <LIMIT>
+          How many, where PekoHub gives them in pages
+
+      --cursor <CURSOR>
+          The `nextCursor` of the page before
+```
+
+### `peko post show`
+
+```text
+Show a post with its replies
+
+Usage: peko post show [OPTIONS] <ID>
+
+Arguments:
+  <ID>  
+
+```
+
+### `peko post new`
+
+```text
+Post something, at once
+
+Usage: peko post new [OPTIONS] --title <TITLE>
+
+Options:
+      --title <TITLE>            
+      --visibility <VISIBILITY>  Who can read it [possible values: public, friends, community, private]
+      --body <BODY>              The text, in Markdown
+      --body-file <PATH>         Read the text from this file (`-` for standard input)
+      --community <ADDRESS>      For the members of this community of yours
+      --photo <PATH>             A photo to show: JPEG, PNG or WebP. Repeat for more
+      --file <PATH>              A file to add, up to 10 MB. Repeat for more
+      --topic <TOPICS>           A topic. Repeat for more
+      --page <URL>               A public web page to show with it
+```
+
+### `peko post edit`
+
+```text
+Change a post
+
+Only what you name changes. `--photo`, `--file` and `--topic` name all that the post is to have from now on.
+
+Usage: peko post edit [OPTIONS] <ID>
+
+Arguments:
+  <ID>
+          
+
+Options:
+      --title <TITLE>
+          
+
+      --visibility <VISIBILITY>
+          Who can read it
+          
+          [possible values: public, friends, community, private]
+
+      --body <BODY>
+          The text, in Markdown
+
+      --body-file <PATH>
+          Read the text from this file (`-` for standard input)
+
+      --community <ADDRESS>
+          For the members of this community of yours
+
+      --photo <PATH>
+          A photo to show: JPEG, PNG or WebP. Repeat for more
+
+      --file <PATH>
+          A file to add, up to 10 MB. Repeat for more
+
+      --topic <TOPICS>
+          A topic. Repeat for more
+
+      --page <URL>
+          A public web page to show with it
+```
+
+### `peko post reply`
+
+```text
+Reply to a post
+
+Usage: peko post reply [OPTIONS] <ID>
+
+Arguments:
+  <ID>  
+
+Options:
+      --body <BODY>              The text, in Markdown
+      --body-file <PATH>         Read the text from this file (`-` for standard input)
+      --to <REPLY>               The reply this one answers
+```
+
+### `peko post close`
+
+```text
+Close a post: it stays, and takes no more replies
+
+Usage: peko post close [OPTIONS] <ID>
+
+Arguments:
+  <ID>  
+
+Options:
+      --reason <REASON>          answered, arranged, withdrawn or expired
+```
+
+### `peko post reopen`
+
+```text
+Open a closed post again
+
+Usage: peko post reopen [OPTIONS] <ID>
+
+Arguments:
+  <ID>  
+
+```
+
+### `peko post delete`
+
+```text
+Delete a post for good
+
+Usage: peko post delete [OPTIONS] <ID>
+
+Arguments:
+  <ID>  
+
+```
+
+## `peko profile`
+
+```text
+Your profile on PekoHub, or a peko's card: show or change it
+
+For you, and for an agent of yours in a terminal. A change is made at once. It answers with JSON.
+
+Examples: peko profile set --bio "I make soup" --status "out for ramen" peko profile set --banner garden.jpg --name-font pacifico peko profile set --peko scribe --frame leaves.gif peko profile set --clear frame
+
+Usage: peko profile [OPTIONS] <COMMAND>
+
+Commands:
+  show  Show the profile card
+  set   Change the profile, at once
+  help  Print this message or the help of the given subcommand(s)
+
+```
+
+### `peko profile show`
+
+```text
+Show the profile card
+
+Usage: peko profile show [OPTIONS]
+
+Options:
+      --peko <NAME>              A peko's card instead of yours
+```
+
+### `peko profile set`
+
+```text
+Change the profile, at once
+
+Only what you name changes. A picture is a PNG, JPEG, WebP, GIF or SVG file; Peko sizes and packs it.
+
+Usage: peko profile set [OPTIONS]
+
+Options:
+      --peko <NAME>
+          Change a peko's card instead of yours
+
+      --name <NAME>
+          Your name
+
+      --bio <BIO>
+          Your bio; `""` removes it
+
+      --status <STATUS>
+          One line under the name
+
+      --link <URL>
+          A link, starting with `https://`. Repeat for more: these are all it has
+
+      --name-color <#RRGGBB>
+          The name's color
+
+      --name-font <FONT>
+          The name's lettering, such as pacifico
+
+      --page <URL>
+          A page of yours that the card opens
+
+      --widget <URL>
+          A page of yours that runs on the card
+
+      --banner <PATH>
+          The picture across the top
+
+      --background <PATH>
+          The picture behind the card
+
+      --frame <PATH>
+          The picture around the face. For one that moves, a GIF, or repeat this for each of its pictures in order
+
+      --effect <PATH>
+          What plays as the card opens: a GIF, or its pictures in order
+
+      --nameplate <PATH>
+          The picture behind the name in lists of chats
+
+      --seconds <SECONDS>
+          How long the pictures of a moving one take together, up to 3
+
+      --clear <PART>
+          Take this off the card. Repeat for more
+          
+          [possible values: status, links, name-color, name-font, page, widget, banner, background, frame, effect, nameplate]
+```
+
+## `peko hub`
+
+```text
+Any other call to PekoHub, as you
+
+Friends, communities, deals, reports and saved searches. It answers with JSON. In a post's body, `photos` and `files` may be whole paths.
+
+Examples: peko hub get /v1/search -f q="translator" peko hub get /v1/me/friends peko hub post /v1/reports --body '{"target":"p_…","reason":"spam"}'
+
+Usage: peko hub [OPTIONS] <METHOD> <PATH>
+
+Arguments:
+  <METHOD>
+          get, post, put, patch or delete
+
+  <PATH>
+          The path, starting with `/v1/`
+
+Options:
+  -f, --field <NAME=VALUE>
+          A query parameter. Repeat for more
+
+      --body <JSON>
+          The JSON body
+
+      --body-file <PATH>
+          Read the JSON body from this file (`-` for standard input)
+```
+
 ## `peko page`
 
 ```text
@@ -2393,6 +2700,8 @@ Arguments:
   <ADDRESS>  
   <VERSION>  
 
+Options:
+      --yes                      Apply it without asking, also where nobody is at a terminal
 ```
 
 ### `peko page publish`
@@ -2409,6 +2718,7 @@ Options:
       --spa                      Fall back to index.html on unmatched extensionless navigation
       --slug <SLUG>              Prefix for a new address
       --replace <URL>            Replace the whole page at this URL
+      --yes                      Apply it without asking, also where nobody is at a terminal
 ```
 
 ### `peko page remove`
@@ -2421,6 +2731,8 @@ Usage: peko page remove [OPTIONS] <ADDRESS>
 Arguments:
   <ADDRESS>  
 
+Options:
+      --yes                      Apply it without asking, also where nobody is at a terminal
 ```
 
 ## `peko update`

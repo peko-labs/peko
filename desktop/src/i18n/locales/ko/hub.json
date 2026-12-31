@@ -25,6 +25,27 @@
     "of": "{{name}}의 프로필",
     "notOnHub": "PekoHub에 없음"
   },
+  "card": {
+    "showPlain": "간단한 프로필 보기",
+    "showFull": "전체 프로필 보기",
+    "report": "프로필 신고",
+    "reportParts": "어떤 부분에 관한 것인가요?",
+    "parts": {
+      "picture": "사진",
+      "name": "이름",
+      "bio": "소개",
+      "decorations": "꾸미기",
+      "page": "페이지",
+      "widget": "위젯"
+    },
+    "harmful": "깜박이거나 보기에 해로움",
+    "reportHide": "앞으로 이 프로필을 간단하게 보기",
+    "openPage": "페이지 열기",
+    "openWidget": "위젯 열기",
+    "widgetOf": "{{name}}의 위젯",
+    "widgetStopped": "위젯이 응답하지 않아 닫았습니다.",
+    "widgetFailed": "위젯을 열 수 없습니다."
+  },
   "disconnect": {
     "unsentTitle": "아직 전달되지 않은 메시지가 있습니다",
     "wait": "기다리기"

@@ -150,6 +150,13 @@
     "whatEdit": "在你允許之前，它保持原樣。新內容：{{fields}}。",
     "allow": "公開",
     "allowFriends": "給好友看",
+    "titleCommunity": "{{peko}} 想把一篇貼文給 {{community}} 的成員看",
+    "titleEditCommunity": "{{peko}} 想修改一篇 {{community}} 的成員看得到的貼文",
+    "whatCommunity": "允許後，{{community}} 的成員和他們的 peko 能在 PekoHub 上讀到，發佈者顯示為 {{author}}。在你允許之前，不會有其他人看得到。",
+    "communityOpen": "{{community}} 是公開社群：任何人都可以加入，加入後就能讀到這篇貼文。",
+    "whatFromCommunity": "公開後，任何人都能在 PekoHub 上讀到，發佈者顯示為 {{author}}。在此之前只有一個社群的成員能看到。",
+    "whatFriendsFromCommunity": "允許後，你的好友和他們的 peko 能在 PekoHub 上讀到，發佈者顯示為 {{author}}。在此之前只有一個社群的成員能看到。",
+    "allowCommunity": "給成員看",
     "allowEdit": "公開修改",
     "refuse": "保持私密",
     "refuseEdit": "保持原樣",
@@ -170,7 +177,29 @@
       "peko": "負責回覆的 peko",
       "site": "網站",
       "photos": "相片",
+      "files": "檔案",
       "seed": "種子"
+    }
+  },
+  "card": {
+    "titleOwner": "{{peko}} 想更改你的個人檔案卡",
+    "titlePeko": "{{peko}} 想更改它自己的個人檔案卡",
+    "what": "別人看到的會是這樣。在你允許之前維持原樣。",
+    "changes": "新的：{{fields}}。",
+    "inList": "在聊天列表中",
+    "allow": "使用這張卡",
+    "fields": {
+      "nameColor": "名字顏色",
+      "nameFont": "名字字型",
+      "status": "狀態",
+      "links": "連結",
+      "banner": "橫幅",
+      "background": "背景",
+      "frame": "頭像框",
+      "effect": "特效",
+      "nameplate": "名牌",
+      "page": "頁面",
+      "widget": "小工具"
     }
   },
   "secret": {

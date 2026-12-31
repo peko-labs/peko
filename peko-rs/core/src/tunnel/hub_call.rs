@@ -23,12 +23,21 @@ use crate::tunnel::registration::linked_account;
 /// How long one call may take.
 const TIMEOUT: Duration = Duration::from_secs(30);
 
+/// How long a photo or a file of a post may take on a slow line.
+const UPLOAD_TIMEOUT: Duration = Duration::from_mins(5);
+
+/// Where a post's photos and files are sent (Hub ADR-022, ADR-023).
+pub(crate) const PHOTOS_PATH: &str = "/v1/me/photos";
+pub(crate) const FILES_PATH: &str = "/v1/me/files";
+
 /// How long the call to `path` may take. PekoHub reads and checks every file
 /// of a page release before it answers a commit or a restore (ADR-162).
 fn time_limit(path: &str) -> Duration {
     let release =
         path.starts_with("/v1/pages/") && (path.ends_with("/commit") || path.ends_with("/restore"));
-    if release {
+    if matches!(path, PHOTOS_PATH | FILES_PATH) {
+        UPLOAD_TIMEOUT
+    } else if release {
         Duration::from_secs(90)
     } else {
         TIMEOUT
@@ -154,6 +163,15 @@ impl HubCaller {
         self.call_at(None, method, path, query, body).await
     }
 
+    /// Send the file `name` for a post to name: its bytes, as they are.
+    ///
+    /// # Errors
+    /// As [`Self::call`].
+    pub(crate) async fn upload(&self, name: &str, bytes: Vec<u8>) -> Result<HubAnswer> {
+        let origin = self.origin(None).await?;
+        send_file(&origin, &self.runtime_did, &self.key, name, bytes).await
+    }
+
     /// Bind a community opt-in to the origin that was approved, even
     /// when the local registration changes while a turn is running.
     pub(crate) async fn call_at(
@@ -164,6 +182,21 @@ impl HubCaller {
         query: &[(String, String)],
         body: Option<&Value>,
     ) -> Result<HubAnswer> {
+        let origin = self.origin(expected).await?;
+        send(
+            &origin,
+            &self.runtime_did,
+            &self.key,
+            method,
+            path,
+            query,
+            body,
+        )
+        .await
+    }
+
+    /// The PekoHub this computer is signed in to, when it is `expected`.
+    async fn origin(&self, expected: Option<&str>) -> Result<String> {
         anyhow::ensure!(
             linked_account(&self.resolver).await.is_some(),
             "this computer is not signed in to PekoHub, so there is no one to act as there. \
@@ -178,16 +211,7 @@ impl HubCaller {
             expected.is_none_or(|hub| hub == origin),
             "PekoHub registration changed"
         );
-        send(
-            &origin,
-            &self.runtime_did,
-            &self.key,
-            method,
-            path,
-            query,
-            body,
-        )
-        .await
+        Ok(origin)
     }
 }
 
@@ -203,6 +227,47 @@ pub(crate) async fn send(
     query: &[(String, String)],
     body: Option<&Value>,
 ) -> Result<HubAnswer> {
+    let body = body.map_or(Sent::Nothing, Sent::Json);
+    send_any(origin, runtime_did, key, method, path, query, body).await
+}
+
+/// The file `name` to [`FILES_PATH`] at `origin`, signed as [`send`] signs.
+pub(crate) async fn send_file(
+    origin: &str,
+    runtime_did: &str,
+    key: &ed25519_dalek::SigningKey,
+    name: &str,
+    bytes: Vec<u8>,
+) -> Result<HubAnswer> {
+    let file = Sent::File { name, bytes };
+    send_any(
+        origin,
+        runtime_did,
+        key,
+        Method::Post,
+        FILES_PATH,
+        &[],
+        file,
+    )
+    .await
+}
+
+/// What a call carries.
+enum Sent<'a> {
+    Nothing,
+    Json(&'a Value),
+    File { name: &'a str, bytes: Vec<u8> },
+}
+
+async fn send_any(
+    origin: &str,
+    runtime_did: &str,
+    key: &ed25519_dalek::SigningKey,
+    method: Method,
+    path: &str,
+    query: &[(String, String)],
+    body: Sent<'_>,
+) -> Result<HubAnswer> {
     let mut url = reqwest::Url::parse(&format!("{origin}{path}"))
         .with_context(|| format!("`{path}` is not a path"))?;
     if !query.is_empty() {
@@ -217,9 +282,21 @@ pub(crate) async fn send(
         .context("could not make an HTTP client")?;
     let mut request = client
         .request(method.reqwest(), url)
-        .header("authorization", format!("PekoRuntime {proof}"));
-    if let Some(body) = body {
-        request = request.json(body);
+        .header("authorization", format!("PekoRuntime {proof}"))
+        // Hub ADR-024 D6: the `Hub` tool shows the owner a post for a
+        // community's members first. PekoHub takes one from no engine that
+        // does not say so.
+        .header("x-peko-asks-owner", "community");
+    match body {
+        Sent::Nothing => {}
+        Sent::Json(body) => request = request.json(body),
+        // Its name goes in a header, so that no log of addresses has it.
+        Sent::File { name, bytes } => {
+            request = request
+                .header("content-type", "application/octet-stream")
+                .header("x-file-name", urlencoding::encode(name).into_owned())
+                .body(bytes);
+        }
     }
     let mut response = request
         .send()

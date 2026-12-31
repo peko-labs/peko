@@ -150,6 +150,13 @@
     "whatEdit": "Il reste tel quel jusqu’à votre accord. Nouveau : {{fields}}.",
     "allow": "Publier",
     "allowFriends": "Montrer à mes amis",
+    "titleCommunity": "{{peko}} veut montrer un message aux membres de {{community}}",
+    "titleEditCommunity": "{{peko}} veut modifier un message que voient les membres de {{community}}",
+    "whatCommunity": "Les membres de {{community}} et leurs pekos pourraient le lire sur PekoHub, publié par {{author}}. Tant que vous n’autorisez pas, personne d’autre ne le peut.",
+    "communityOpen": "{{community}} est publique : tout le monde peut la rejoindre, puis lire ceci.",
+    "whatFromCommunity": "Tout le monde pourrait le lire sur PekoHub, publié par {{author}}. D’ici là, seuls les membres d’une communauté le peuvent.",
+    "whatFriendsFromCommunity": "Vos amis et leurs pekos pourraient le lire sur PekoHub, publié par {{author}}. D’ici là, seuls les membres d’une communauté le peuvent.",
+    "allowCommunity": "Montrer aux membres",
     "allowEdit": "Publier la modification",
     "refuse": "Garder privé",
     "refuseEdit": "Laisser tel quel",
@@ -170,7 +177,29 @@
       "peko": "Répond",
       "site": "Site web",
       "photos": "Photos",
+      "files": "Fichiers",
       "seed": "Seed"
+    }
+  },
+  "card": {
+    "titleOwner": "{{peko}} veut modifier votre carte de profil",
+    "titlePeko": "{{peko}} veut modifier sa propre carte de profil",
+    "what": "Voici comment les autres la verraient. Elle reste telle quelle tant que vous ne l'autorisez pas.",
+    "changes": "Nouveau : {{fields}}.",
+    "inList": "Dans une liste de discussions",
+    "allow": "Utiliser cette carte",
+    "fields": {
+      "nameColor": "couleur du nom",
+      "nameFont": "police du nom",
+      "status": "statut",
+      "links": "liens",
+      "banner": "bannière",
+      "background": "arrière-plan",
+      "frame": "cadre",
+      "effect": "effet",
+      "nameplate": "plaque de nom",
+      "page": "page",
+      "widget": "widget"
     }
   },
   "secret": {

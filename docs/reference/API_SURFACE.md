@@ -58,6 +58,35 @@ private `pekohub` repository.
 - [Scheduled messages](#scheduled-messages)
 - [Actor identity (ADR-073, ADR-081)](#actor-identity-adr-073-adr-081)
 
+## PekoHub from the command line
+
+`peko post`, `peko profile` and `peko hub` make calls to PekoHub as the owner, for the owner
+and for an agent they run in a terminal. They use the stable `HubCall` IPC
+request, answered with one or more `HubAnswered`. The engine signs the call as
+this computer and sends it at once. It takes the request from the local
+terminal only: not from an HTTP key, and not from a program that runs for a
+peko. A peko has the `Hub` tool, which asks the owner first.
+
+```sh
+peko post new --title "Soup on Friday" --visibility friends --body-file soup.md --json
+peko post edit "$POST" --photo table.jpg
+peko post list --search "logo design" --json
+peko profile set --status "out for ramen" --banner garden.jpg
+peko profile set --peko scribe --frame leaves.gif
+peko hub get /v1/me/friends
+peko hub post /v1/reports --body '{"target":"'"$POST"'","reason":"spam"}'
+```
+
+`peko hub` reads any `/v1/` path. It writes under `posts`, `deals`, `seeds`,
+`reports`, `communities`, `people/me` and
+`me/{friends,searches,notifications,communities,card,listing,pekos}`. A card's
+pictures are paths there too, and the engine sizes and packs them.
+PekoHub decides what a computer may do there. A refusal is on standard error
+in PekoHub's words, with its status, and the command exits with 1.
+
+`peko page publish`, `restore` and `remove` print their review and ask. With
+`--yes` they apply it, also where nobody is at a terminal.
+
 ## Public static pages (ADR-162)
 
 The local CLI and Peko Chat use the stable `PageList`, `PagePreview`,
@@ -373,9 +402,14 @@ files one of kind `introduction`, whose parts are in
 `ApprovalInfo.introduction`; approving it makes the group and its link, or
 takes the owner's address, and sends it to the person as the peko.
 `Hub` (`tools::builtin::HubTool`, `principal::publications`) files one of kind
-`publication` for a PekoHub post that friends or everyone would newly see and
-for a change to one that others read; `ApprovalInfo.publication` holds the post as readers would see it,
+`publication` for a PekoHub post that friends, a community's members or everyone would newly see and
+for a change to one that others read; `ApprovalInfo.publication` holds the post as readers would see it
+(`pictures`: its photos sent from this computer, small, each a JPEG in base64),
 and approving it makes the one call to PekoHub.
+It files one of kind `card` (`principal::cards`) for a change to the owner's
+profile card on PekoHub or the peko's own (ADR-167); `ApprovalInfo.card` is
+`{draft, whose: owner|peko, changed, before, after}`, the card as it is and as
+it would be, its pictures by address. Approving it uses PekoHub's draft.
 IPC, local callers only and only for a conversation the person is a member
 of: `channel_annotations { channel_id }` →
 `channel_annotations_result { channel, rev, annotations }`;
@@ -544,7 +578,8 @@ and for chats with people (ADR-108 D14, ADR-095 D6) `requests` →
 `{ answer, channel?, peer? }` (`channel` and `peer` on accept), and
 `open_dm { account, name? }` → `{ channel, peer, created }`,
 `person_block { account, blocked }` → `{ account, blocked }`, and `blocked` →
-`{ people: [{ account, name }] }`. Each is carried out as
+`{ people: [{ account, name }] }` (`account` may be `mark-<personMark>-<handle>`,
+someone blocked from a community message). Each is carried out as
 `channel_dm_requests`, `channel_dm_request_answer`, `channel_open_person_dm`,
 `channel_block_person` and `channel_blocked` from the local user. `friends`,
 `friend_set { account, friend }`, `open_to_messages { open }` and

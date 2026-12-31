@@ -646,11 +646,49 @@ describe("Chat ToS gate", () => {
     );
   });
 
+  it("shows the photos a post would carry and names its files", () => {
+    approvalsState.data = [
+      {
+        id: "apr_post0123456789ab",
+        actor: "user:local:me",
+        trust: "trusted",
+        summary: "",
+        reason: "",
+        createdAt: "2026-12-30T10:00:00Z",
+        expiresAt: "2026-12-31T10:00:00Z",
+        kind: "publication",
+        publication: {
+          change: "publish",
+          audience: "public",
+          before: "private",
+          author: "@kai",
+          title: "Garden",
+          body: "",
+          details: [
+            { name: "photos", value: "2" },
+            { name: "files", value: "prices.pdf (12 KB)" },
+          ],
+          pictures: ["AAAA", "BBBB"],
+        },
+      },
+    ];
+    render(<Chat />);
+    const card = screen.getByTestId("publish-card");
+    const pictures = within(card).getAllByRole("img", { name: /^Photos \d$/ });
+    expect(pictures.map((p) => p.getAttribute("src"))).toEqual(["data:image/jpeg;base64,AAAA", "data:image/jpeg;base64,BBBB"]);
+    expect(card).toHaveTextContent("Files");
+    expect(card).toHaveTextContent("prices.pdf (12 KB)");
+  });
+
   // Runtime ADR-165 D6: a post that would be public, or a change to one.
   it.each([
     ["publish", "public", "private", "alice wants to publish a post for you", "Anyone could read it", "Publish"],
     ["publish", "public", "friends", "alice wants to publish a post for you", "only your friends can", "Publish"],
     ["publish", "friends", "private", "alice wants to show your friends a post", "Your friends and their pekos", "Show my friends"],
+    ["publish", "public", "community", "alice wants to publish a post for you", "only the members of a community can", "Publish"],
+    ["publish", "friends", "community", "alice wants to show your friends a post", "only the members of a community can", "Show my friends"],
+    ["publish", "community", "private", "show a post to the members of Book club", "The members of Book club and their pekos", "Show the members"],
+    ["edit", "community", "community", "change a post the members of Book club see", "New: text, soundtrack.", "Publish the change"],
     ["edit", "public", "public", "alice wants to change your public post", "New: text, soundtrack.", "Publish the change"],
     ["edit", "friends", "friends", "alice wants to change a post your friends see", "New: text, soundtrack.", "Publish the change"],
   ] as const)("shows a whole post to %s (%s, was %s), and decides it once", async (change, audience, before, title, what, button) => {
@@ -669,6 +707,7 @@ describe("Chat ToS gate", () => {
           change,
           audience,
           before,
+          community: audience === "community" ? { slug: "books", name: "Book club", open: true } : null,
           author: "@kai",
           title: "Piano lessons",
           body,
@@ -685,6 +724,12 @@ describe("Chat ToS gate", () => {
     render(<Chat />);
     expect(screen.getByTestId("publish-card")).toHaveTextContent(title);
     expect(screen.getByTestId("publish-what")).toHaveTextContent(what);
+    // Who joins a public community reads it too, which the owner is told.
+    if (audience === "community" && change === "publish") {
+      expect(screen.getByTestId("publish-open")).toHaveTextContent("Book club is public: anyone can join it");
+    } else {
+      expect(screen.queryByTestId("publish-open")).toBeNull();
+    }
     const post = screen.getByTestId("publish-post");
     expect(post.textContent).toContain(body);
     for (const part of ["Piano lessons", "offers something", "≥ 30 USD", "soundtrackSatie"]) {

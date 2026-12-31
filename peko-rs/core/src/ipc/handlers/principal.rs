@@ -479,6 +479,7 @@ impl RequestHandler for PrincipalHandler {
                         {
                             approvals.push(approval_info(manager, &record).await);
                         }
+                        leave_pictures_out(&mut approvals, sink.max_packet());
                         ResponsePacket::ApprovalList {
                             request_id,
                             name,
@@ -2842,6 +2843,24 @@ async fn channel_drafts(
     Ok(drafts)
 }
 
+/// Leave out the last pictures of the posts with the most of them until the
+/// list fits in one packet of `max` bytes. `photos` in a post's details
+/// still says how many it has.
+fn leave_pictures_out(approvals: &mut [ApprovalInfo], max: usize) {
+    // For the packet around the list.
+    const AROUND: usize = 1024;
+    let mut size = serde_json::to_vec(&approvals).map_or(0, |bytes| bytes.len());
+    while size + AROUND > max {
+        let left_out = approvals
+            .iter_mut()
+            .filter_map(|one| one.publication.as_mut())
+            .max_by_key(|post| post.pictures.len())
+            .and_then(|post| post.pictures.pop());
+        let Some(picture) = left_out else { return };
+        size = size.saturating_sub(picture.len());
+    }
+}
+
 /// An approval request as `approval_list` reports it.
 async fn approval_info(
     manager: &PrincipalManager,
@@ -2864,6 +2883,7 @@ async fn approval_info(
         },
         introduction: crate::principal::introductions::introduction_of(record),
         publication: crate::principal::publications::publication_of(record),
+        card: crate::principal::cards::change_of(record),
     }
 }
 
@@ -3374,6 +3394,39 @@ mod left_in_the_inbox_tests {
 #[cfg(test)]
 mod after_stop_tests {
     use super::*;
+
+    /// Two posts full of photos are still one answer the socket takes.
+    #[test]
+    fn a_list_of_posts_with_photos_fits_in_a_packet() {
+        let post = |photos: usize| {
+            serde_json::json!({
+                "id": "apr_post0123456789ab", "actor": "o", "trust": "trusted",
+                "summary": "", "reason": "", "created_at": "", "expires_at": "",
+                "publication": {
+                    "post": "p", "change": "publish", "base": "", "author": "@a",
+                    "title": "t", "body": "b", "sends": {},
+                    "pictures": vec!["x".repeat(9_000); photos],
+                },
+            })
+        };
+        let left = |photos: [usize; 2]| {
+            let mut list: Vec<ApprovalInfo> =
+                serde_json::from_value(serde_json::json!([post(photos[0]), post(photos[1])]))
+                    .unwrap();
+            leave_pictures_out(&mut list, peko_protocol::ipc::MAX_PACKET_SIZE);
+            let kept = [0, 1].map(|i| list[i].publication.as_ref().unwrap().pictures.len());
+            let answer = ResponsePacket::ApprovalList {
+                request_id: 1,
+                name: "nori".into(),
+                approvals: list,
+            };
+            assert!(answer.to_bytes().is_ok());
+            kept
+        };
+        assert_eq!(left([1, 2]), [1, 2]);
+        assert_eq!(left([20, 2]), [4, 2]);
+        assert_eq!(left([20, 20]).iter().sum::<usize>(), 6);
+    }
 
     async fn queued(inboxes: &peko_session::InboxRegistry, session: &str) -> Vec<String> {
         let inbox = inboxes.peek_inbox(session).await.expect("inbox");

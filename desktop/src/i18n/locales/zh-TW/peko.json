@@ -250,7 +250,6 @@
     "tooLarge": "檔案太大，請選擇小於 20 MB 的檔案。",
     "unreadable": "這個檔案不是可用的圖片，請選擇 PNG、JPEG 或 WebP。",
     "tooDetailed": "這張圖片細節太多，放不下。換一張，或放大一些。",
-    "report": "檢舉圖片",
     "reportReason": "原因",
     "reportSend": "送出檢舉",
     "reportSent": "謝謝，PekoHub 的管理員會查看。",

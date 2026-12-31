@@ -32,7 +32,27 @@ async fn hosted_pilot() -> Result<()> {
     std::env::set_var("PEKO_HOME", tmp.path());
     peko_identity::init_test_env();
     let catalog = tmp.path().join("models.toml");
-    let (resolver, mock, model) = if std::env::var("PEKO_PILOT_TRACK").as_deref() == Ok("live") {
+    let (resolver, mock, model) = if let Some(home) = std::env::var_os("PEKO_PILOT_HOME") {
+        // A model signed in to in a test home. Only its model list and vault
+        // are read; its pekos stay asleep. Its engine must not be running.
+        let home = std::path::PathBuf::from(home);
+        std::fs::copy(home.join("models.toml"), &catalog)?;
+        let vault = Arc::new(crate::common::vault::Vault::load(home.join("vault.enc"))?);
+        let secrets = crate::common::vault_secret_store::VaultSecretStore::new(Arc::clone(&vault));
+        let provider =
+            crate::common::vault_credential_provider::VaultCredentialProvider::new(vault);
+        (
+            Arc::new(
+                LlmResolver::new(
+                    ModelCatalog::load_or_init(&catalog).await?,
+                    Arc::new(secrets),
+                )
+                .with_credential_provider(Arc::new(provider)),
+            ),
+            None,
+            "luna",
+        )
+    } else if std::env::var("PEKO_PILOT_TRACK").as_deref() == Ok("live") {
         let real = real_llm::RealLlm::from_env()
             .ok_or_else(|| anyhow::anyhow!(real_llm::RealLlm::missing_env()))?;
         let catalog = ModelCatalog::load_or_init(&catalog).await?;
@@ -87,6 +107,7 @@ async fn hosted_pilot() -> Result<()> {
             peko_id: setup.peko,
             enabled,
             invite: None,
+            note: None,
         })
     };
     for root in &roots {
@@ -113,18 +134,82 @@ async fn hosted_pilot() -> Result<()> {
     ensure!(counts().await == 2);
     println!("PILOT ready");
     std::io::stdout().flush()?;
-    for line in std::io::stdin().lines().take(16) {
+    for line in std::io::stdin().lines().take(128) {
         let line = line?;
         if line == "stop" {
             break;
         }
         let (index, answer) = line.split_once(' ').unwrap_or((&line, ""));
         let root = &roots[index.parse::<usize>()?];
+        // What the peko is told of itself, and its owner's note.
+        if let Some(text) = answer.strip_prefix("!describe ") {
+            peko.config.write().await.identity.description = Some(text.into());
+            println!("PILOT ok");
+            std::io::stdout().flush()?;
+            continue;
+        }
+        if let Some(text) = answer.strip_prefix("!note ") {
+            let mut change = decide(true);
+            if let Some(change) = &mut change {
+                change.note = Some(text.into());
+            }
+            hosting(&manager, &root.hub, root.community_id, change).await?;
+            println!("PILOT ok");
+            std::io::stdout().flush()?;
+            continue;
+        }
         if let Some(adapter) = mock.as_ref().filter(|_| !answer.is_empty()) {
-            adapter.queue_text(answer);
+            match answer {
+                // The words of the last model request, for the Hub's half.
+                "!seen" => {
+                    let requests = adapter.recorded_requests();
+                    let last = requests.last().map(|r| serde_json::to_string(&r.messages));
+                    println!("PILOT {}", last.transpose()?.unwrap_or_default());
+                    std::io::stdout().flush()?;
+                    continue;
+                }
+                "!clear" => {
+                    adapter.clear();
+                    println!("PILOT ok");
+                    std::io::stdout().flush()?;
+                    continue;
+                }
+                "!fail" => (0..8).for_each(|_| adapter.queue_error("The model is down")),
+                // The answer hangs until PekoHub or a person stops the turn.
+                "!hold" => {
+                    adapter.queue_text("Too late.");
+                    let _held = adapter.hold_last();
+                    let before = adapter.recorded_requests().len();
+                    let started = async {
+                        while adapter.recorded_requests().len() == before {
+                            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+                        }
+                        println!("PILOT holding");
+                        std::io::stdout().flush()
+                    };
+                    let turn = poll(&manager, &runs, &peko, root, None);
+                    let (turn, told) = tokio::join!(turn, started);
+                    told?;
+                    adapter.clear();
+                    println!(
+                        "PILOT {}",
+                        if turn.is_err() { "stopped" } else { "finished" }
+                    );
+                    std::io::stdout().flush()?;
+                    continue;
+                }
+                "!long" => adapter.queue_text("One sentence here. ".repeat(400)),
+                text => adapter.queue_text(text),
+            }
         }
         let start = std::time::Instant::now();
-        poll(&manager, &runs, &peko, root, None).await?;
+        // The poller logs a refused turn and goes on.
+        if let Err(error) = poll(&manager, &runs, &peko, root, None).await {
+            eprintln!("poll: {error:#}");
+        }
+        if let Some(adapter) = mock.as_ref().filter(|_| answer == "!fail") {
+            adapter.clear();
+        }
         println!("PILOT {} {}", start.elapsed().as_millis(), counts().await);
         std::io::stdout().flush()?;
     }

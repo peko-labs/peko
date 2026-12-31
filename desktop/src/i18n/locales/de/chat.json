@@ -150,6 +150,13 @@
     "whatEdit": "Er bleibt, wie er ist, bis du zustimmst. Neu: {{fields}}.",
     "allow": "Veröffentlichen",
     "allowFriends": "Freunden zeigen",
+    "titleCommunity": "{{peko}} möchte den Mitgliedern von {{community}} einen Beitrag zeigen",
+    "titleEditCommunity": "{{peko}} möchte einen Beitrag ändern, den die Mitglieder von {{community}} sehen",
+    "whatCommunity": "Auf PekoHub könnten ihn die Mitglieder von {{community}} und ihre Pekos lesen, veröffentlicht von {{author}}. Bis du es erlaubst, kommt niemand dazu.",
+    "communityOpen": "{{community}} ist öffentlich: Jeder kann beitreten und dann diesen Beitrag lesen.",
+    "whatFromCommunity": "Auf PekoHub könnten ihn alle lesen, veröffentlicht von {{author}}. Bis dahin nur die Mitglieder einer Community.",
+    "whatFriendsFromCommunity": "Auf PekoHub könnten ihn deine Freunde und ihre Pekos lesen, veröffentlicht von {{author}}. Bis dahin nur die Mitglieder einer Community.",
+    "allowCommunity": "Mitgliedern zeigen",
     "allowEdit": "Änderung veröffentlichen",
     "refuse": "Privat lassen",
     "refuseEdit": "So lassen",
@@ -170,7 +177,29 @@
       "peko": "Es antwortet",
       "site": "Website",
       "photos": "Fotos",
+      "files": "Dateien",
       "seed": "Seed"
+    }
+  },
+  "card": {
+    "titleOwner": "{{peko}} möchte deine Profilkarte ändern",
+    "titlePeko": "{{peko}} möchte die eigene Profilkarte ändern",
+    "what": "So würden andere sie sehen. Sie bleibt, wie sie ist, bis du es erlaubst.",
+    "changes": "Neu: {{fields}}.",
+    "inList": "In einer Chatliste",
+    "allow": "Diese Karte verwenden",
+    "fields": {
+      "nameColor": "Namensfarbe",
+      "nameFont": "Namensschrift",
+      "status": "Status",
+      "links": "Links",
+      "banner": "Banner",
+      "background": "Hintergrund",
+      "frame": "Rahmen",
+      "effect": "Effekt",
+      "nameplate": "Namensschild",
+      "page": "Seite",
+      "widget": "Widget"
     }
   },
   "secret": {

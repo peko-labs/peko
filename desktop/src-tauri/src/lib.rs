@@ -28,6 +28,10 @@ fn expected_engine_version() -> String {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // Opened by a peko's command, the app is still the owner's: a yes in it
+    // is theirs.
+    // SAFETY: nothing has started another thread yet.
+    unsafe { std::env::remove_var("PEKO_STARTED_FOR_A_PEKO") };
     // Crash reports (pekohub ADR-014). Held until the app ends, so what is
     // still queued is sent. `None` in a build without a Sentry address.
     let _crash_reports = telemetry::init();

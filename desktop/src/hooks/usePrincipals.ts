@@ -39,6 +39,7 @@ import {
   type PrincipalUpdateRequest,
   type RuntimeId,
 } from "../lib/api";
+import { CARDS_KEY } from "../lib/cards";
 
 export type { PrincipalSummary };
 
@@ -448,7 +449,11 @@ export function useDecideApproval() {
     mutationFn: principalDecideApproval,
     onSuccess: (_data, vars) =>
       track("approval_decided", { decision: !vars.approve ? "deny" : vars.always ? "always" : "approve" }),
-    onSettled: (_data, _err, vars) => qc.invalidateQueries({ queryKey: ["approvals", vars.name] }),
+    onSettled: (_data, _err, vars) => {
+      // The yes may have changed a profile card (runtime ADR-167).
+      if (vars.approve) void qc.invalidateQueries({ queryKey: CARDS_KEY });
+      return qc.invalidateQueries({ queryKey: ["approvals", vars.name] });
+    },
   });
 }
 

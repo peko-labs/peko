@@ -51,16 +51,16 @@ peko log <name>
 
 ## Create from a seed
 
-A seed is a TOML file with a peko's definition. The official starter seeds are `peko/briefing`, `peko/notebook`, `peko/coach`, `peko/scribe` and `peko/repo-watch`.
+A seed is a TOML file with a peko's definition. People attach them to posts on PekoHub.
 
 ```bash
-curl -fsSL -o briefing.seed.toml https://api.pekohub.ai/v1/seeds/peko/briefing/versions/latest/seed.toml
-peko create <name> --model my-model -s briefing.seed.toml
+curl -fsSL -o <seed>.seed.toml https://api.pekohub.ai/v1/seeds/<owner>/<seed>/versions/latest/seed.toml
+peko create <name> --model my-model -s <seed>.seed.toml
 ```
 
-List the official seeds as JSON: `GET https://api.pekohub.ai/v1/seeds?owner=peko`. Search all seeds: `GET https://api.pekohub.ai/v1/search?q=<text>`.
+Search public seeds: `GET https://api.pekohub.ai/v1/search?q=<text>`.
 
-`peko create -s` prints a seed's setup steps and files, and refuses without a terminal unless `--yes` is passed. The official seeds have neither.
+`peko create -s` prints a seed's setup steps and files, and refuses without a terminal unless `--yes` is passed. Show them to the person first: setup steps run commands on their computer.
 
 ## Everyday commands
 

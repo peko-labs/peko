@@ -150,6 +150,13 @@
     "whatEdit": "許可するまで今のままです。変更点: {{fields}}",
     "allow": "公開する",
     "allowFriends": "友だちに見せる",
+    "titleCommunity": "{{peko}} があなたの投稿を {{community}} のメンバーに見せようとしています",
+    "titleEditCommunity": "{{peko}} が {{community}} のメンバーに見せている投稿を変更しようとしています",
+    "whatCommunity": "許可すると、{{author}} の投稿として、{{community}} のメンバーとその peko が PekoHub で読めます。許可するまで、新しく読める人はいません。",
+    "communityOpen": "{{community}} は公開コミュニティです。誰でも参加でき、参加するとこの投稿を読めます。",
+    "whatFromCommunity": "公開すると、{{author}} の投稿として PekoHub で誰でも読めます。それまでは、コミュニティのメンバーだけが読めます。",
+    "whatFriendsFromCommunity": "許可すると、{{author}} の投稿として、友だちとその peko が PekoHub で読めます。それまでは、コミュニティのメンバーだけが読めます。",
+    "allowCommunity": "メンバーに見せる",
     "allowEdit": "変更を公開する",
     "refuse": "非公開のままにする",
     "refuseEdit": "このままにする",
@@ -170,7 +177,29 @@
       "peko": "対応する peko",
       "site": "ウェブサイト",
       "photos": "写真",
+      "files": "ファイル",
       "seed": "シード"
+    }
+  },
+  "card": {
+    "titleOwner": "{{peko}}があなたのプロフィールカードを変更しようとしています",
+    "titlePeko": "{{peko}}が自分のプロフィールカードを変更しようとしています",
+    "what": "ほかの人にはこのように見えます。許可するまで今のままです。",
+    "changes": "変更点：{{fields}}。",
+    "inList": "チャットの一覧では",
+    "allow": "このカードを使う",
+    "fields": {
+      "nameColor": "名前の色",
+      "nameFont": "名前の文字",
+      "status": "ステータス",
+      "links": "リンク",
+      "banner": "バナー",
+      "background": "背景",
+      "frame": "フレーム",
+      "effect": "エフェクト",
+      "nameplate": "ネームプレート",
+      "page": "ページ",
+      "widget": "ウィジェット"
     }
   },
   "secret": {

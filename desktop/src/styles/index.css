@@ -84,9 +84,11 @@
  *   lime(-text/-soft/-fg)   Peko lime, the secondary: online, unread
  *   danger(-soft/-fg) / warn(-soft) / ok(-soft)   status
  *
- * Dark matches the hub; light is its daytime counterpart.
+ * Dark matches the hub; light is its daytime counterpart. A part of the
+ * page can keep a theme of its own (a profile card with a background):
+ * `light` or `dark` on it, with `text-fg`.
  */
-:root {
+:root, .light {
   --surface: #fafafa;
   --surface-rail: #efefef;
   --surface-card: #ffffff;
@@ -212,7 +214,7 @@
  * Avatar fallback only: the ground behind initials or an old emoji when a
  * peko has no picture. Nothing else uses these hues (DESIGN.md §2.3).
  */
-:root {
+:root, .light {
   --peko-emerald-soft: #d1fae5; --peko-emerald-fg: #047857;
   --peko-sky-soft: #e0f2fe;     --peko-sky-fg: #0369a1;
   --peko-violet-soft: #ede9fe;  --peko-violet-fg: #6d28d9;

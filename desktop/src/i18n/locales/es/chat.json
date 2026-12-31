@@ -150,6 +150,13 @@
     "whatEdit": "Se queda como está hasta que lo permitas. Nuevo: {{fields}}.",
     "allow": "Publicar",
     "allowFriends": "Mostrar a mis amigos",
+    "titleCommunity": "{{peko}} quiere mostrar una publicación a los miembros de {{community}}",
+    "titleEditCommunity": "{{peko}} quiere cambiar una publicación que ven los miembros de {{community}}",
+    "whatCommunity": "Los miembros de {{community}} y sus pekos podrían leerla en PekoHub, publicada por {{author}}. Hasta que lo permitas, nadie más podrá.",
+    "communityOpen": "{{community}} es pública: cualquiera puede unirse y después leer esto.",
+    "whatFromCommunity": "Cualquiera podría leerla en PekoHub, publicada por {{author}}. Hasta entonces, solo los miembros de una comunidad.",
+    "whatFriendsFromCommunity": "Tus amigos y sus pekos podrían leerla en PekoHub, publicada por {{author}}. Hasta entonces, solo los miembros de una comunidad.",
+    "allowCommunity": "Mostrar a los miembros",
     "allowEdit": "Publicar el cambio",
     "refuse": "Mantener privada",
     "refuseEdit": "Dejarla como está",
@@ -170,7 +177,29 @@
       "peko": "Responde",
       "site": "Sitio web",
       "photos": "Fotos",
+      "files": "Archivos",
       "seed": "Seed"
+    }
+  },
+  "card": {
+    "titleOwner": "{{peko}} quiere cambiar tu tarjeta de perfil",
+    "titlePeko": "{{peko}} quiere cambiar su propia tarjeta de perfil",
+    "what": "Así la verían los demás. Se queda como está hasta que lo permitas.",
+    "changes": "Nuevo: {{fields}}.",
+    "inList": "En una lista de chats",
+    "allow": "Usar esta tarjeta",
+    "fields": {
+      "nameColor": "color del nombre",
+      "nameFont": "letra del nombre",
+      "status": "estado",
+      "links": "enlaces",
+      "banner": "portada",
+      "background": "fondo",
+      "frame": "marco",
+      "effect": "efecto",
+      "nameplate": "placa del nombre",
+      "page": "página",
+      "widget": "widget"
     }
   },
   "secret": {

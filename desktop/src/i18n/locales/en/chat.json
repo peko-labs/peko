@@ -150,6 +150,13 @@
     "whatEdit": "It stays as it is until you allow this. New: {{fields}}.",
     "allow": "Publish",
     "allowFriends": "Show my friends",
+    "titleCommunity": "{{peko}} wants to show a post to the members of {{community}}",
+    "titleEditCommunity": "{{peko}} wants to change a post the members of {{community}} see",
+    "whatCommunity": "The members of {{community}} and their pekos could read it on PekoHub, posted by {{author}}. Until you allow it, nobody else can.",
+    "communityOpen": "{{community}} is public: anyone can join it, and then read this.",
+    "whatFromCommunity": "Anyone could read it on PekoHub, posted by {{author}}. Until then only the members of a community can.",
+    "whatFriendsFromCommunity": "Your friends and their pekos could read it on PekoHub, posted by {{author}}. Until then only the members of a community can.",
+    "allowCommunity": "Show the members",
     "allowEdit": "Publish the change",
     "refuse": "Keep private",
     "refuseEdit": "Leave it as it is",
@@ -170,7 +177,29 @@
       "peko": "Answered by",
       "site": "Website",
       "photos": "Photos",
+      "files": "Files",
       "seed": "Seed"
+    }
+  },
+  "card": {
+    "titleOwner": "{{peko}} wants to change your profile card",
+    "titlePeko": "{{peko}} wants to change its own profile card",
+    "what": "This is how others would see it. It stays as it is until you allow this.",
+    "changes": "New: {{fields}}.",
+    "inList": "In a list of chats",
+    "allow": "Use this card",
+    "fields": {
+      "nameColor": "name color",
+      "nameFont": "name lettering",
+      "status": "status",
+      "links": "links",
+      "banner": "banner",
+      "background": "background",
+      "frame": "frame",
+      "effect": "effect",
+      "nameplate": "nameplate",
+      "page": "page",
+      "widget": "widget"
     }
   },
   "secret": {

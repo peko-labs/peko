@@ -237,6 +237,7 @@ impl RequestHandler for TunnelHandler {
                 | RequestPacket::PersonNameSet { .. }
                 | RequestPacket::PersonProfileSet { .. }
                 | RequestPacket::PersonAvatarSet { .. }
+                | RequestPacket::HubCall { .. }
                 | RequestPacket::PageList { .. }
                 | RequestPacket::PagePreview { .. }
                 | RequestPacket::PageHistory { .. }
@@ -323,6 +324,57 @@ impl RequestHandler for TunnelHandler {
                     message: "[permission_denied] only the local user sets their name".to_string(),
                 };
                 send_response(sink, response).await?;
+            }
+
+            RequestPacket::HubCall {
+                request_id,
+                method,
+                path,
+                query,
+                body,
+            } => {
+                use crate::tools::builtin::hub_direct;
+                let answer = if caller.is_terminal() {
+                    let mut call = Box::pin(hub_direct::call(&method, &path, query, body));
+                    // Photos and files take their time on a slow line; the
+                    // client gives up on a silent engine.
+                    let every = std::time::Duration::from_secs(10);
+                    loop {
+                        match tokio::time::timeout(every, &mut call).await {
+                            Ok(answer) => break answer,
+                            Err(_) => {
+                                send_response(sink, ResponsePacket::Heartbeat { request_id })
+                                    .await?;
+                            }
+                        }
+                    }
+                } else {
+                    Err(anyhow::anyhow!(
+                        "[permission_denied] a call to PekoHub as you needs the local terminal"
+                    ))
+                };
+                match answer {
+                    Ok(answer) => {
+                        let mut pieces = hub_direct::pieces(&answer.text).peekable();
+                        while let Some(text) = pieces.next() {
+                            let packet = ResponsePacket::HubAnswered {
+                                request_id,
+                                status: answer.status,
+                                text: text.to_string(),
+                                more: pieces.peek().is_some(),
+                            };
+                            send_response(sink, packet).await?;
+                        }
+                    }
+                    Err(e) => {
+                        let message = format!("{e:#}");
+                        let refused = ResponsePacket::Error {
+                            request_id,
+                            message,
+                        };
+                        send_response(sink, refused).await?;
+                    }
+                }
             }
 
             req @ (RequestPacket::PageList { .. }
@@ -801,6 +853,13 @@ mod tests {
     async fn remote_callers_cannot_manage_pages_even_with_a_confirmation() {
         let host = Arc::new(Host::default());
         for request in [
+            RequestPacket::HubCall {
+                request_id: 7,
+                method: "GET".into(),
+                path: "/v1/posts".into(),
+                query: vec![],
+                body: None,
+            },
             RequestPacket::PageList { request_id: 1 },
             RequestPacket::PagePreview {
                 request_id: 4,

@@ -101,6 +101,10 @@ pub struct HostingChange {
     /// community (ADR-159 D2a).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub invite: Option<String>,
+    /// What its owner wants it to do there, in their words (ADR-159 D2c).
+    /// Kept on this computer; empty clears it, absent leaves it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -112,6 +116,9 @@ pub struct HostedPeko {
     pub enabled: bool,
     /// PekoHub lists it as a member of this community.
     pub member: bool,
+    /// Its owner's note on what it does there.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
 }
 
 /// Request sent from CLI → Daemon
@@ -837,6 +844,25 @@ pub enum RequestPacket {
     },
     #[serde(rename = "page_list")]
     PageList { request_id: u64 },
+
+    /// One call to PekoHub as the owner, at once (`peko post`, `peko hub`):
+    /// for the owner's own programs, with no peko and no approval between.
+    /// The local terminal only, and never from what runs for a peko, which
+    /// has the `Hub` tool. Answered with `HubAnswered`.
+    #[serde(rename = "hub_call")]
+    HubCall {
+        request_id: u64,
+        /// `GET`, `POST`, `PUT`, `PATCH` or `DELETE`.
+        method: String,
+        /// Starts with `/v1/`; may hold a query.
+        path: String,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        query: Vec<(String, String)>,
+        /// Absolute paths in a post's `photos` and `files` are sent first,
+        /// and their IDs put in their place.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        body: Option<serde_json::Value>,
+    },
     #[serde(rename = "page_remove")]
     PageRemove {
         request_id: u64,
@@ -1628,7 +1654,8 @@ pub enum RequestPacket {
         answer: String,
     },
 
-    /// Block (`blocked: true`) or unblock a person by PekoHub account
+    /// Block (`blocked: true`) or unblock a person by PekoHub account, or
+    /// by `mark-<personMark>-<handle>` from a community message (ADR-159)
     /// (ADR-095 D6). Local callers only; answered with
     /// `channel_blocked_people`.
     #[serde(rename = "channel_block_person")]
@@ -2382,6 +2409,7 @@ impl RequestPacket {
             | Self::PageRestore { request_id, .. }
             | Self::PagePublish { request_id, .. }
             | Self::PageList { request_id }
+            | Self::HubCall { request_id, .. }
             | Self::PageRemove { request_id, .. }
             | Self::SeedPublish { request_id, .. }
             | Self::Status { request_id }
@@ -2731,6 +2759,10 @@ pub struct ApprovalInfo {
     /// *always*.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub publication: Option<crate::principal::publications::Publication>,
+    /// `card`: a change to the owner's or the peko's profile card, with the
+    /// card as it is and as it would be (ADR-167). Never *always*.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub card: Option<crate::principal::cards::CardChange>,
 }
 
 /// One of `ChannelDraftsResult`'s rows: whose draft, and the request.
@@ -3513,7 +3545,7 @@ pub enum ResponsePacket {
     },
 
     /// Response to `ChannelBlockPerson` / `ChannelBlocked`: everyone
-    /// blocked now, `user:hub:<account>`.
+    /// blocked now, `user:hub:<account>` (or `user:hub:mark-…`).
     #[serde(rename = "channel_blocked_people")]
     ChannelBlockedPeople {
         request_id: u64,
@@ -4207,6 +4239,19 @@ pub enum ResponsePacket {
     PageResult {
         request_id: u64,
         result: serde_json::Value,
+    },
+
+    /// What PekoHub answered a `HubCall`, in one or more packets.
+    #[serde(rename = "hub_answered")]
+    HubAnswered {
+        request_id: u64,
+        /// The HTTP status.
+        status: u16,
+        /// The next piece of the answer's text.
+        text: String,
+        /// Another packet with more of `text` follows.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        more: bool,
     },
 
     /// `SeedPublish` succeeded: the seed is on PekoHub as
@@ -5584,6 +5629,33 @@ impl AuthenticatedRequest {
         })
     }
 
+    /// Why this request is not taken: it is a yes that is the owner's to give,
+    /// from a program that runs for a peko. Such a program runs as the
+    /// owner's user, so without this it could answer for them.
+    #[must_use]
+    pub fn refused_for_a_peko(&self) -> Option<&'static str> {
+        if self.auth.for_a_peko && matches!(self.packet, RequestPacket::HubCall { .. }) {
+            return Some(
+                "[forbidden] this command acts as your owner at once, and it was run by a peko. \
+                 A peko uses the `Hub` tool, which asks your owner where that is needed",
+            );
+        }
+        let yes = match &self.packet {
+            RequestPacket::ApprovalDecide { approve, .. }
+            | RequestPacket::ChannelPekoApprovalDecide { approve, .. }
+            | RequestPacket::SecurityDecide { approve, .. }
+            | RequestPacket::LendingDecide { allow: approve, .. } => *approve,
+            RequestPacket::PagePublish { confirm, .. }
+            | RequestPacket::PageRestore { confirm, .. }
+            | RequestPacket::PageRemove { confirm, .. } => confirm.is_some(),
+            _ => false,
+        };
+        (yes && self.auth.for_a_peko).then_some(
+            "[forbidden] this is your owner's decision, and this command was run by a peko. \
+             Your owner decides in Peko Chat, on their phone or in their own terminal",
+        )
+    }
+
     /// Get the request ID from the inner packet
     #[must_use]
     pub fn request_id(&self) -> u64 {
@@ -5696,6 +5768,7 @@ impl ResponsePacket {
             | Self::AccountSignInState { request_id, .. }
             | Self::ComputerRemoved { request_id, .. }
             | Self::PageResult { request_id, .. }
+            | Self::HubAnswered { request_id, .. }
             | Self::SeedPublished { request_id, .. }
             | Self::Status { request_id, .. }
             | Self::QuotaStatus { request_id, .. }
@@ -5845,6 +5918,7 @@ impl ResponsePacket {
             Self::AccountSignInState { .. } => "AccountSignInState",
             Self::ComputerRemoved { .. } => "ComputerRemoved",
             Self::PageResult { .. } => "PageResult",
+            Self::HubAnswered { .. } => "HubAnswered",
             Self::SeedPublished { .. } => "SeedPublished",
             Self::Status { .. } => "Status",
             Self::QuotaStatus { .. } => "QuotaStatus",
@@ -7654,12 +7728,82 @@ mod tests {
         assert_eq!(resp_doctor.request_id(), 11);
     }
 
+    /// A peko's shell runs as the owner's user; the yes stays the owner's.
+    #[test]
+    fn a_program_that_runs_for_a_peko_cannot_give_the_owners_yes() {
+        let decide = |approve| RequestPacket::ApprovalDecide {
+            request_id: 1,
+            name: "nori".into(),
+            id: "apr_post0123456789ab".into(),
+            approve,
+            always: false,
+            sent_text: None,
+        };
+        let elsewhere = RequestPacket::ChannelPekoApprovalDecide {
+            request_id: 1,
+            channel: "dm_x".into(),
+            id: "apr_1".into(),
+            approve: true,
+            always: false,
+        };
+        let page = |confirm: Option<&str>| RequestPacket::PageRemove {
+            request_id: 1,
+            address: "demo".into(),
+            confirm: confirm.map(Into::into),
+        };
+        for (packet, refused) in [
+            (decide(true), true),
+            (decide(false), false),
+            (elsewhere, true),
+            (page(Some("digest")), true),
+            (page(None), false),
+            (
+                RequestPacket::SecurityDecide {
+                    request_id: 1,
+                    id: "apr_owner1".into(),
+                    approve: true,
+                },
+                true,
+            ),
+            (
+                RequestPacket::LendingDecide {
+                    request_id: 1,
+                    call_id: "c".into(),
+                    allow: true,
+                },
+                true,
+            ),
+            (RequestPacket::Ping { request_id: 1 }, false),
+            (
+                RequestPacket::HubCall {
+                    request_id: 1,
+                    method: "POST".into(),
+                    path: "/v1/posts".into(),
+                    query: vec![],
+                    body: None,
+                },
+                true,
+            ),
+        ] {
+            for for_a_peko in [true, false] {
+                let auth = AuthHeader {
+                    for_a_peko,
+                    ..Default::default()
+                };
+                let packet = packet.clone();
+                let asked = AuthenticatedRequest { auth, packet };
+                assert_eq!(asked.refused_for_a_peko().is_some(), refused && for_a_peko);
+            }
+        }
+    }
+
     #[test]
     fn test_authenticated_request_roundtrip() {
         // Critical path: auth envelope + request packet must serialize together
         let envelope = AuthenticatedRequest {
             auth: AuthHeader {
                 credential: AuthCredential::ApiKey("pkr_testkey123".to_string()),
+                ..Default::default()
             },
             packet: RequestPacket::Ping { request_id: 7 },
         };
@@ -7679,6 +7823,7 @@ mod tests {
         let envelope = AuthenticatedRequest {
             auth: AuthHeader {
                 credential: AuthCredential::Jwt("eyJhbGciOiJIUzI1NiJ9.test".to_string()),
+                ..Default::default()
             },
             packet: RequestPacket::SystemStatus { request_id: 8 },
         };
