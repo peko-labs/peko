@@ -3890,6 +3890,11 @@ channel's `people` rows carry `handle`. A request waits in `<runtime>/dm_request
 block decisions are kept in `<runtime>/blocked_people.json`
 (`{<account>: {"user:hub:<id>": {"blocked": bool, "at": "<RFC 3339>"}}}`; the first
 shape, `{<account>: ["user:hub:<id>", …]}`, still reads, dated the epoch).
+Someone blocked from a community message, where PekoHub gives out no account ID, is
+kept as `user:hub:mark-<personMark>-<handle>` (ADR-159): the mark is the first 32 hex
+digits of SHA-256 over `person:<own account>:<their account>`, so whoever writes from
+that account is recognised. An account and its mark are one person, and the latest
+decision about either counts.
 Neither, nor a person DM's folder, is reachable by any run's file tools.
 
 IPC (local callers only): `channel_open_person_dm {account, name?}` and an
