@@ -87,7 +87,10 @@
     "reason": {
       "peko_limit": "sein Ausgabenlimit ist erreicht",
       "provider_quota": "das Kontingent beim Modellanbieter ist aufgebraucht",
-      "provider_unreachable": "der Modellanbieter ist nicht erreichbar"
+      "provider_unreachable": "der Modellanbieter ist nicht erreichbar",
+      "no_model": "sein Modell ist hier nicht eingerichtet, oder der Anbieter bietet es nicht an. Wähle ein anderes Modell",
+      "key_refused": "der Modellanbieter hat den Schlüssel oder die Anmeldung abgelehnt. Erneuere sie oder wähle ein anderes Modell",
+      "no_key": "für sein Modell gibt es keinen Schlüssel. Füge einen hinzu oder wähle ein anderes Modell"
     },
     "waiting": "Wartet – {{reason}}. Es geht von selbst weiter, nächster Versuch {{when}}.",
     "failed": "Die letzte Antwort kam nicht durch – {{reason}}."

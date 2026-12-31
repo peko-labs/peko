@@ -13,7 +13,8 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
 pub use crate::common::disruption::{
-    disrupted, failure_kind, FAILED, PEKO_LIMIT, PROVIDER_QUOTA, PROVIDER_UNREACHABLE,
+    disrupted, failure_kind, model_unusable, FAILED, PEKO_LIMIT, PROVIDER_QUOTA,
+    PROVIDER_UNREACHABLE,
 };
 
 /// What went wrong in a session's last run.
@@ -21,7 +22,9 @@ pub use crate::common::disruption::{
 pub struct RunFailure {
     pub at: DateTime<Utc>,
     /// `peko_limit`, `provider_quota`, `provider_unreachable` (ADR-089
-    /// D1), or `failed` — a failure waiting will not fix.
+    /// D1), or a failure waiting will not fix: `key_refused`, `no_key` or
+    /// `no_model` when its model cannot be used until someone changes the
+    /// key or the model, otherwise `failed`.
     pub kind: String,
     pub message: String,
 }
@@ -29,10 +32,15 @@ pub struct RunFailure {
 impl RunFailure {
     #[must_use]
     pub fn new(error: &anyhow::Error) -> Self {
+        let message = error.to_string();
+        let kind = match failure_kind(error) {
+            FAILED => model_unusable(&message).map_or(FAILED, |why| why.as_str()),
+            disruption => disruption,
+        };
         Self {
             at: Utc::now(),
-            kind: failure_kind(error).to_string(),
-            message: error.to_string(),
+            kind: kind.to_string(),
+            message,
         }
     }
 }
@@ -83,6 +91,26 @@ impl RunFailures {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Writing again does not help with these, so a status line must not
+    /// call them just "failed". The first is a ChatGPT plan's answer.
+    #[test]
+    fn a_model_that_cannot_be_used_says_why() {
+        let kind = |text: &str| RunFailure::new(&anyhow::anyhow!("{text}")).kind;
+        assert_eq!(
+            kind(
+                "Subagent failed: HTTP error 400: {\"error\":{\"code\":\"model_not_found\",\
+                 \"message\":\"The 'gpt-5.4-nano' model is not supported when using Codex \
+                 with a ChatGPT account.\"}}"
+            ),
+            "no_model"
+        );
+        assert_eq!(
+            kind("Subagent failed: HTTP error 401: Unauthorized"),
+            "key_refused"
+        );
+        assert_eq!(kind("HTTP error 400: invalid_request_error"), FAILED);
+    }
 
     #[test]
     fn a_success_clears_the_last_failure() {

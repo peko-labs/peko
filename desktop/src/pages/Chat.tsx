@@ -110,14 +110,20 @@ export function foldReplyText(current: string, delta: string, newIteration: bool
   return newIteration ? delta : current + delta;
 }
 
+/** The kinds of failure with a phrase of their own (`chat.runFailure.reason`). */
+const RUN_FAILURE_REASONS = [
+  "peko_limit",
+  "provider_quota",
+  "provider_unreachable",
+  "no_model",
+  "key_refused",
+  "no_key",
+] as const;
+
 /** A short, plain phrase for why a run is waiting or failed. */
 export function runFailureLine(failure: RunFailure, now: Date = new Date()): string {
-  const reason =
-    failure.kind === "peko_limit" ||
-    failure.kind === "provider_quota" ||
-    failure.kind === "provider_unreachable"
-      ? translate(`chat.runFailure.reason.${failure.kind}`)
-      : failure.message;
+  const kind = RUN_FAILURE_REASONS.find((known) => known === failure.kind);
+  const reason = kind ? translate(`chat.runFailure.reason.${kind}`) : failure.message;
   if (failure.nextAttemptAt) {
     const next = new Date(failure.nextAttemptAt);
     const sameDay = next.toDateString() === now.toDateString();
@@ -1596,7 +1602,11 @@ export default function Chat() {
             )}
 
             {runFailure && (
-              <p data-testid="run-status" className="mt-2 px-4 text-xs text-fg-subtle">
+              <p
+                data-testid="run-status"
+                title={runFailure.message}
+                className="mt-2 px-4 text-xs text-fg-subtle"
+              >
                 {runFailureLine(runFailure)}
               </p>
             )}

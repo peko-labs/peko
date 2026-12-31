@@ -87,7 +87,10 @@
     "reason": {
       "peko_limit": "its spending limit is reached",
       "provider_quota": "the model provider's quota is used up",
-      "provider_unreachable": "the model provider can't be reached"
+      "provider_unreachable": "the model provider can't be reached",
+      "no_model": "its model isn't set up here, or the provider doesn't offer it. Choose another model for it",
+      "key_refused": "the model provider refused the key or sign-in. Renew it, or choose another model",
+      "no_key": "there is no key for its model. Add one, or choose another model"
     },
     "waiting": "Waiting — {{reason}}. It continues on its own, next try {{when}}.",
     "failed": "The last reply didn't go through — {{reason}}."

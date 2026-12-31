@@ -2792,7 +2792,8 @@ pub struct ChannelDraft {
 pub struct RunFailureInfo {
     /// RFC 3339.
     pub at: String,
-    /// `peko_limit`, `provider_quota`, `provider_unreachable`, or `failed`.
+    /// `peko_limit`, `provider_quota`, `provider_unreachable`, `no_model`,
+    /// `key_refused`, `no_key`, or `failed`.
     pub kind: String,
     pub message: String,
     /// The run is parked and continues on its own at this time (RFC 3339;
