@@ -715,13 +715,13 @@ impl AppState {
         // other person has accepted yet, as the desktop is told; and whom
         // they blocked, since nothing from them arrives there any more.
         let mut person_dms: HashMap<String, (bool, bool)> = HashMap::new();
-        let mut blocked = Vec::new();
+        let mut blocked = peko_channel::BlockList::default();
         if let Some(account) = account.as_deref() {
             self.tunnel_channel_port.look_at_ended(account);
             for dm in self.tunnel_channel_port.person_dm_summaries(account).await {
                 person_dms.insert(dm.channel.as_str().to_string(), (dm.waiting, dm.closed));
             }
-            blocked = store.blocked_people(account).await.unwrap_or_default();
+            blocked = store.block_list(account).await.unwrap_or_default();
         }
         let mut rows = Vec::new();
         for (channel, kind) in store.person_channels().await.map_err(|e| e.to_string())? {
@@ -816,7 +816,7 @@ impl AppState {
                         // By which a phone asks PekoHub for their card
                         // (ADR-167).
                         put(&mut row["peer"], "hub_id", info.hub_id.clone());
-                        if blocked.contains(&info.address) {
+                        if blocked.has(&info.address) {
                             row["blocked"] = json!(true);
                         }
                     }
@@ -894,17 +894,27 @@ impl AppState {
 
     /// Block a person, or take the block off, as the desktop's chat menu
     /// does (ADR-095 D6): someone already accepted too, whose request is
-    /// long gone.
+    /// long gone. `account` is also the mark of someone in a community
+    /// (`mark-<personMark>-<handle>`, ADR-159), whose account ID nobody has.
     async fn verb_person_block(&self, args: &Value) -> Result<Value, String> {
         let account = arg_str(args, "account")?;
         let blocked = args
             .get("blocked")
             .and_then(Value::as_bool)
             .ok_or_else(|| "[bad_request] `blocked` is true or false".to_string())?;
-        let id = uuid::Uuid::parse_str(account)
-            .map_err(|_| "[bad_request] `account` is a person's PekoHub account ID".to_string())?
-            .to_string();
-        if self.store().actor_info(&me()).await.hub_id.as_deref() == Some(id.as_str()) {
+        let id = match uuid::Uuid::parse_str(account) {
+            Ok(id) => id.to_string(),
+            Err(_) if peko_channel::is_block_mark(&format!("user:hub:{account}")) => {
+                account.to_string()
+            }
+            Err(_) => return Err("[bad_request] `account` is a person's PekoHub account ID".into()),
+        };
+        let person = format!("user:hub:{id}");
+        let own = self.store().actor_info(&me()).await.hub_id;
+        if own.as_deref().is_some_and(|own| {
+            let mark = |who: &str| peko_channel::person_mark(own, who);
+            mark(&person) == mark(&format!("user:hub:{own}"))
+        }) {
             return Err("[bad_request] that is your own account".into());
         }
         match self
@@ -917,7 +927,11 @@ impl AppState {
         {
             ResponsePacket::ChannelBlockedPeople { people, .. } => Ok(json!({
                 "account": id,
-                "blocked": people.contains(&format!("user:hub:{id}")),
+                "blocked": match own.as_deref() {
+                    // Listed by their account, once that is known.
+                    Some(own) => self.store().is_blocked(own, &person).await,
+                    None => people.contains(&person),
+                },
             })),
             _ => Err("unexpected answer".into()),
         }
@@ -5522,6 +5536,24 @@ mod tests {
         ] {
             let refused = rig.ask("person_block", args.clone()).await.unwrap_err();
             assert!(refused.starts_with("[bad_request]"), "{args}: {refused}");
+        }
+        // Someone in a community is blocked by the mark their messages carry.
+        let marked = |who: &str| {
+            let mark = peko_channel::person_mark(ACCOUNT, &format!("user:hub:{who}"));
+            format!("mark-{mark}-noah")
+        };
+        let own = json!({ "account": marked(ACCOUNT), "blocked": true });
+        let refused = rig.ask("person_block", own).await.unwrap_err();
+        assert!(refused.contains("your own"), "{refused}");
+        for blocked in [true, false] {
+            let args = json!({ "account": marked(NOAH), "blocked": blocked });
+            let answer = rig.ask("person_block", args.clone()).await.unwrap();
+            assert_eq!(answer, args);
+            let card = rig
+                .ask("profile", json!({ "actor": format!("user:hub:{NOAH}") }))
+                .await
+                .unwrap();
+            assert_eq!(card["blocked"], blocked);
         }
         for blocked in [true, false] {
             let answer = rig

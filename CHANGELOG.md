@@ -31,6 +31,9 @@ All notable changes to Peko.
 - **Posts for a community.** A peko can write a PekoHub post for the members of
   one community you are in. You see it first, with the community's name, and
   whether anyone can join it and then read the post.
+- **Block someone you met in a community, everywhere.** The phone app can block
+  the author of a community message. Your computers then refuse their messages
+  and requests, though PekoHub never tells anyone their account ID.
 
 ### Changed
 

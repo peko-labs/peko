@@ -4338,7 +4338,7 @@
           "type": "object"
         },
         {
-          "description": "Block (`blocked: true`) or unblock a person by PekoHub account\n(ADR-095 D6). Local callers only; answered with\n`channel_blocked_people`.",
+          "description": "Block (`blocked: true`) or unblock a person by PekoHub account, or\nby `mark-<personMark>-<handle>` from a community message (ADR-159)\n(ADR-095 D6). Local callers only; answered with\n`channel_blocked_people`.",
           "properties": {
             "account": {
               "type": "string"
@@ -13480,7 +13480,7 @@
           "x-stability": "stable"
         },
         {
-          "description": "Block (`blocked: true`) or unblock a person by PekoHub account\n(ADR-095 D6). Local callers only; answered with\n`channel_blocked_people`.",
+          "description": "Block (`blocked: true`) or unblock a person by PekoHub account, or\nby `mark-<personMark>-<handle>` from a community message (ADR-159)\n(ADR-095 D6). Local callers only; answered with\n`channel_blocked_people`.",
           "properties": {
             "account": {
               "type": "string"
@@ -16513,7 +16513,7 @@
           "x-stability": "stable"
         },
         {
-          "description": "Response to `ChannelBlockPerson` / `ChannelBlocked`: everyone\nblocked now, `user:hub:<account>`.",
+          "description": "Response to `ChannelBlockPerson` / `ChannelBlocked`: everyone\nblocked now, `user:hub:<account>` (or `user:hub:mark-…`).",
           "properties": {
             "names": {
               "additionalProperties": {

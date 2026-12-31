@@ -549,7 +549,8 @@ and for chats with people (ADR-108 D14, ADR-095 D6) `requests` →
 `{ answer, channel?, peer? }` (`channel` and `peer` on accept), and
 `open_dm { account, name? }` → `{ channel, peer, created }`,
 `person_block { account, blocked }` → `{ account, blocked }`, and `blocked` →
-`{ people: [{ account, name }] }`. Each is carried out as
+`{ people: [{ account, name }] }` (`account` may be `mark-<personMark>-<handle>`,
+someone blocked from a community message). Each is carried out as
 `channel_dm_requests`, `channel_dm_request_answer`, `channel_open_person_dm`,
 `channel_block_person` and `channel_blocked` from the local user. `friends`,
 `friend_set { account, friend }`, `open_to_messages { open }` and
