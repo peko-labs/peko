@@ -1,6 +1,6 @@
 [package]
 name = "peko-fs-persistence"
-version = "0.22.2"
+version = "0.22.3"
 edition = "2021"
 authors = ["Peko <peko@coneko.ai>"]
 description = "File persistence utilities: atomic writes, durable appends, and file locks"
