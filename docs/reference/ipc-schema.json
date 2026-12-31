@@ -2432,6 +2432,54 @@
           "type": "object"
         },
         {
+          "description": "One call to PekoHub as the owner, at once (`peko post`, `peko hub`):\nfor the owner's own programs, with no peko and no approval between.\nThe local terminal only, and never from what runs for a peko, which\nhas the `Hub` tool. Answered with `HubAnswered`.",
+          "properties": {
+            "body": {
+              "description": "Absolute paths in a post's `photos` and `files` are sent first,\nand their IDs put in their place."
+            },
+            "method": {
+              "description": "`GET`, `POST`, `PUT`, `PATCH` or `DELETE`.",
+              "type": "string"
+            },
+            "path": {
+              "description": "Starts with `/v1/`; may hold a query.",
+              "type": "string"
+            },
+            "query": {
+              "items": {
+                "maxItems": 2,
+                "minItems": 2,
+                "prefixItems": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "string"
+                  }
+                ],
+                "type": "array"
+              },
+              "type": "array"
+            },
+            "request_id": {
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": {
+              "const": "hub_call",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "request_id",
+            "method",
+            "path"
+          ],
+          "type": "object"
+        },
+        {
           "properties": {
             "address": {
               "type": "string"
@@ -9438,6 +9486,13 @@
           },
           "type": "array"
         },
+        "pictures": {
+          "description": "Its photos that were sent from this computer, small, each a JPEG in\nbase64. `photos` in `details` says how many there are in all;\na list of requests leaves out those that do not fit in it.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
         "post": {
           "description": "The post's id on PekoHub.",
           "type": "string"
@@ -11508,6 +11563,55 @@
           "required": [
             "type",
             "request_id"
+          ],
+          "type": "object",
+          "x-stability": "stable"
+        },
+        {
+          "description": "One call to PekoHub as the owner, at once (`peko post`, `peko hub`):\nfor the owner's own programs, with no peko and no approval between.\nThe local terminal only, and never from what runs for a peko, which\nhas the `Hub` tool. Answered with `HubAnswered`.",
+          "properties": {
+            "body": {
+              "description": "Absolute paths in a post's `photos` and `files` are sent first,\nand their IDs put in their place."
+            },
+            "method": {
+              "description": "`GET`, `POST`, `PUT`, `PATCH` or `DELETE`.",
+              "type": "string"
+            },
+            "path": {
+              "description": "Starts with `/v1/`; may hold a query.",
+              "type": "string"
+            },
+            "query": {
+              "items": {
+                "maxItems": 2,
+                "minItems": 2,
+                "prefixItems": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "string"
+                  }
+                ],
+                "type": "array"
+              },
+              "type": "array"
+            },
+            "request_id": {
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": {
+              "const": "hub_call",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "request_id",
+            "method",
+            "path"
           ],
           "type": "object",
           "x-stability": "stable"
@@ -18680,6 +18784,43 @@
             "type",
             "request_id",
             "result"
+          ],
+          "type": "object",
+          "x-stability": "stable"
+        },
+        {
+          "description": "What PekoHub answered a `HubCall`, in one or more packets.",
+          "properties": {
+            "more": {
+              "description": "Another packet with more of `text` follows.",
+              "type": "boolean"
+            },
+            "request_id": {
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "status": {
+              "description": "The HTTP status.",
+              "format": "uint16",
+              "maximum": 65535,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "text": {
+              "description": "The next piece of the answer's text.",
+              "type": "string"
+            },
+            "type": {
+              "const": "hub_answered",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "request_id",
+            "status",
+            "text"
           ],
           "type": "object",
           "x-stability": "stable"

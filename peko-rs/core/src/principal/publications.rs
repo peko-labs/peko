@@ -28,6 +28,7 @@ use super::policy_gate::{
     all_records, load_record, pending_records, save_record, ApprovalRecord, ApprovalStatus,
     APPROVAL_NOTICE_PREFIX, APPROVAL_TTL_HOURS, MAX_PENDING_PER_CONVERSATION,
 };
+use super::post_media::{self, Memory, FILES, PHOTOS};
 use crate::security::judge::GatedCall;
 
 /// What the request's call is named (no tool has this name), and the
@@ -177,6 +178,11 @@ pub struct Publication {
     pub body: String,
     #[serde(default)]
     pub details: Vec<Detail>,
+    /// Its photos that were sent from this computer, small, each a JPEG in
+    /// base64. `photos` in `details` says how many there are in all;
+    /// a list of requests leaves out those that do not fit in it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pictures: Vec<String>,
     /// The names of what the yes changes in it, beside who reads it.
     #[serde(default)]
     pub changed: Vec<String>,
@@ -279,12 +285,19 @@ fn shown(value: &Value) -> String {
     }
 }
 
+/// The one with `id` in a list of a post's photos or files.
+fn known(list: &Value, id: &str) -> Option<Value> {
+    let mut all = list.as_array()?.iter();
+    all.find(|one| one["id"] == id).cloned()
+}
+
 /// `post` as `to` would see it, with `edit` applied. `post` is
-/// PekoHub's own view of it.
+/// PekoHub's own view of it, and `sent` what was sent to it from here.
 pub(crate) fn of_post(
     post: &Value,
     edit: Option<&Map<String, Value>>,
     to: Readers,
+    sent: &Memory,
 ) -> Result<Publication> {
     let text = |key: &str| post[key].as_str().unwrap_or_default().to_string();
     let id = text("id");
@@ -313,15 +326,48 @@ pub(crate) fn of_post(
     for name in ["topics", "peko", "site", "seed"] {
         add(name, now(name));
     }
-    // Its photos are on PekoHub, not in the request: the owner hears how many
-    // there are, and sees them on the post.
-    if post["photoCount"].as_u64().is_some_and(|n| n > 0) {
-        add("photos", &post["photoCount"]);
+    // What the post would carry: as the change names it, by ID, or as it is.
+    let carried = |field: &str| -> Vec<Value> {
+        let now = now(field).as_array().cloned().unwrap_or_default();
+        now.into_iter()
+            .map(|one| match one {
+                Value::String(id) => known(&post[field], &id).unwrap_or_else(|| json!({"id": id})),
+                other => other,
+            })
+            .collect()
+    };
+    let memory = |one: &Value| one["id"].as_str().and_then(|id| sent.get(id));
+    let photos = carried(PHOTOS);
+    let changes_photos = edit.is_some_and(|e| e.contains_key(PHOTOS));
+    let count = match post["photoCount"].as_u64() {
+        Some(count) if !changes_photos => count,
+        _ => photos.len() as u64,
+    };
+    if count > 0 {
+        add(PHOTOS, &json!(count));
     }
+    let pictures = photos
+        .iter()
+        .filter_map(|one| memory(one)?.picture)
+        .collect();
+    let files: Vec<String> = carried(FILES)
+        .iter()
+        .map(|one| {
+            let sent = memory(one);
+            let name = one["name"].as_str().map(str::to_string);
+            let name = name.or_else(|| sent.as_ref().map(|s| s.name.clone()));
+            let bytes = one["bytes"].as_u64().or_else(|| sent.map(|s| s.bytes));
+            let name = name.unwrap_or_else(|| one["id"].as_str().unwrap_or("?").to_string());
+            bytes.map_or(name.clone(), |bytes| {
+                format!("{name} ({})", post_media::size(bytes))
+            })
+        })
+        .collect();
+    add(FILES, &json!(files));
     // A field this version does not know is shown rather than left out.
     for (name, value) in edit.into_iter().flatten() {
         if ![
-            "title", "body", "deals", "facts", "topics", "peko", "site", "seed",
+            "title", "body", "deals", "facts", "topics", "peko", "site", "seed", PHOTOS, FILES,
         ]
         .contains(&name.as_str())
         {
@@ -356,6 +402,7 @@ pub(crate) fn of_post(
         title: now("title").as_str().unwrap_or_default().to_string(),
         body: now("body").as_str().unwrap_or_default().to_string(),
         details,
+        pictures,
         changed: edit
             .map(|e| e.keys().cloned().collect())
             .unwrap_or_default(),
@@ -479,6 +526,12 @@ pub(crate) fn notice(record: &ApprovalRecord, publication: &Publication) -> Stri
             "… ({} characters in all)",
             publication.body.chars().count()
         ));
+    }
+    // A post may be nothing but these.
+    for Detail { name, value } in &publication.details {
+        if [PHOTOS, FILES].contains(&name.as_str()) {
+            text.push_str(&format!("\n{name}: {value}"));
+        }
     }
     let what = match (publication.change, publication.audience, publication.before) {
         (Change::Publish, Audience::Public, Audience::Friends) => {

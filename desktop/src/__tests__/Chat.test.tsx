@@ -646,6 +646,40 @@ describe("Chat ToS gate", () => {
     );
   });
 
+  it("shows the photos a post would carry and names its files", () => {
+    approvalsState.data = [
+      {
+        id: "apr_post0123456789ab",
+        actor: "user:local:me",
+        trust: "trusted",
+        summary: "",
+        reason: "",
+        createdAt: "2026-12-30T10:00:00Z",
+        expiresAt: "2026-12-31T10:00:00Z",
+        kind: "publication",
+        publication: {
+          change: "publish",
+          audience: "public",
+          before: "private",
+          author: "@kai",
+          title: "Garden",
+          body: "",
+          details: [
+            { name: "photos", value: "2" },
+            { name: "files", value: "prices.pdf (12 KB)" },
+          ],
+          pictures: ["AAAA", "BBBB"],
+        },
+      },
+    ];
+    render(<Chat />);
+    const card = screen.getByTestId("publish-card");
+    const pictures = within(card).getAllByRole("img", { name: /^Photos \d$/ });
+    expect(pictures.map((p) => p.getAttribute("src"))).toEqual(["data:image/jpeg;base64,AAAA", "data:image/jpeg;base64,BBBB"]);
+    expect(card).toHaveTextContent("Files");
+    expect(card).toHaveTextContent("prices.pdf (12 KB)");
+  });
+
   // Runtime ADR-165 D6: a post that would be public, or a change to one.
   it.each([
     ["publish", "public", "private", "alice wants to publish a post for you", "Anyone could read it", "Publish"],

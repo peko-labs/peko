@@ -1463,20 +1463,28 @@ async fn list_principals(paths: &GlobalPaths, json: bool) -> Result<()> {
     Ok(())
 }
 
+/// The Hub ID of the peko `name`, once it has one.
+pub(super) async fn hub_id_of(name: &str, paths: &GlobalPaths) -> Result<Option<String>> {
+    let principal = load_principal(name, &build_manager(paths), paths).await?;
+    Ok(hub_id(&ActorRef::from(&principal.id), paths).await)
+}
+
+/// ADR-081 §3: the actor registry is the only source of a Hub ID.
+async fn hub_id(peko: &ActorRef, paths: &GlobalPaths) -> Option<String> {
+    use peko_channel::ChannelPort;
+    peko_channel::ChannelStore::new(peko_channel::ChannelConfig {
+        runtime_dir: paths.resolver().runtime_dir(),
+        shared_dir: None,
+    })
+    .actor_info(peko)
+    .await
+    .hub_id
+}
+
 async fn show_principal(name: &str, paths: &GlobalPaths, json: bool) -> Result<()> {
     let manager = build_manager(paths);
     let principal = load_principal(name, &manager, paths).await?;
-    // ADR-081 §3: the actor registry is the only source of a Hub ID.
-    let hub_id = {
-        use peko_channel::ChannelPort;
-        peko_channel::ChannelStore::new(peko_channel::ChannelConfig {
-            runtime_dir: paths.resolver().runtime_dir(),
-            shared_dir: None,
-        })
-        .actor_info(&ActorRef::from(&principal.id))
-        .await
-        .hub_id
-    };
+    let hub_id = hub_id(&ActorRef::from(&principal.id), paths).await;
 
     let (display_name, did, preferred_model_id) = {
         let config = principal.config.read().await;

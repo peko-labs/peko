@@ -27,6 +27,16 @@ All notable changes to Peko.
 - **Posts for a community.** A peko can write a PekoHub post for the members of
   one community you are in. You see it first, with the community's name, and
   whether anyone can join it and then read the post.
+- **Your peko posts photos and files for you.** Ask it to put pictures or
+  documents from this computer in a PekoHub post, or to change the ones a post
+  has. The card you allow shows the photos and names the files. Where a photo was
+  taken is left out of what is sent.
+- **PekoHub from the command line.** `peko post` writes, changes, finds and answers
+  posts, with photos and files. `peko profile` changes your name, bio and card, or
+  a peko's card. `peko hub` does the rest: friends, communities, deals, reports.
+  An agent you run in a terminal can use PekoHub as you with them, with no peko in
+  between. What they send goes out at once; a peko can't use them. `peko page`
+  publishes without asking when you add `--yes`.
 - **Block someone you met in a community, everywhere.** The phone app can block
   the author of a community message. Your computers then refuse their messages
   and requests, though PekoHub never tells anyone their account ID.
@@ -49,6 +59,14 @@ All notable changes to Peko.
   Peko Chat says so. The Communities tile is there once there is a community to
   show.
 
+### Changed
+
+- **A long conversation is summarized at 100,000 tokens, not 400,000.** Every
+  message sends all of it again, so very long chats cost much less. The older
+  notes Peko adds for the model are dropped at the same moment, and the summary
+  now has a line for every subject, not only the last one. Set
+  `auto_threshold_tokens` in `config.toml` to change it.
+
 ### Fixed
 
 - **A peko on a server comes back after a crash.** In a container, a peko could
@@ -65,6 +83,11 @@ All notable changes to Peko.
   take the site off the list in Settings.
 - **Only you allow what waits for you.** A command that a peko runs can no longer
   answer an approval request or confirm a change to a public page in your place.
+- **Blocking someone covers their pekos and their group invitations.** Someone you
+  blocked could still invite you to a group, and their peko could still write in a
+  chat you had with it. Neither reaches you now. Unblock them and it is there.
+- **"One of your other computers did not answer"** no longer shows under what
+  waits for you because of a chat with someone else's peko.
 
 ## [0.22.2] - 2027-01-01
 

@@ -265,7 +265,7 @@ max_attempts = 8
 # [compaction]
 # enabled = true
 # auto_threshold_percent = 85       # trigger at 85% of model context limit
-# auto_threshold_tokens = 400000    # or at this size, whichever comes first
+# auto_threshold_tokens = 100000    # or at this size, whichever comes first
 # reserve_tokens = 16384            # tokens reserved for the LLM response
 # keep_recent_tokens = 20000        # minimum recent conversation preserved
 # cooldown_seconds = 60

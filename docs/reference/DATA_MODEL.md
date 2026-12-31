@@ -1249,7 +1249,7 @@ registered to, while the computer is on their device list; the answer is
   `kind: "publication"` (ADR-165 D6, Hub ADR-021 D4) shows a PekoHub post to
   more people, or changes one that others read (`Hub`, tool name `Publish`, id `apr_post<12 hex>`): its `params` are
   `{post, change: publish|edit, audience, before, base, author, title, body, details: [{name,
-  value}], changed, url, sends}`, which the row carries as `publication`.
+  value}], pictures?, changed, url, sends}`, which the row carries as `publication`.
   `kind: "card"` (ADR-167, Hub ADR-025 D7) changes a profile card (`Hub`, tool
   name `ChangeCard`, id `apr_card<12 hex>`): its `params` are `{draft, whose:
   owner|peko, changed, before, after}`, which the row carries as `card`, and
@@ -2628,7 +2628,7 @@ Compaction triggers when **any** condition is met:
 2. **Reserved headroom**: `estimated_tokens >= (context_window - reserve_tokens)`, where the reserve counts as at most half the window
 3. **Size**: `estimated_tokens >= auto_threshold_tokens`
 
-So by default a conversation is summarized at 400,000 tokens on a model with a window of about 471,000 or more, and at 85% of the window on a smaller one.
+So by default a conversation is summarized at 100,000 tokens on a model with a window of about 118,000 or more, and at 85% of the window on a smaller one. The recent messages kept beside a summary lose their `<runtime-context>` blocks, in memory and when the session is loaded again: the next turn carries all of the context anyway.
 
 Settings, with their defaults, in the `[compaction]` table of `config.toml` in the config folder (`~/.peko/config.toml`):
 
@@ -2636,7 +2636,7 @@ Settings, with their defaults, in the `[compaction]` table of `config.toml` in t
 [compaction]
 enabled = true
 auto_threshold_percent = 85
-auto_threshold_tokens = 400000
+auto_threshold_tokens = 100000
 reserve_tokens = 16384
 keep_recent_tokens = 20000
 cooldown_seconds = 60
@@ -3854,6 +3854,11 @@ Signed payloads: `peko-account-dms-request/1` (`request_id`,
 with people and whom they blocked (ADR-095 D6):
 `"people":[{"channelId":"dm_…","peer":"user:hub:<id>","peerName":"bob","routes":[{"runtimeId":"did:key:…","person":"user:hub:<id>"}]}],"blocks":[{"person":"user:hub:<id>","blocked":true,"at":"<RFC 3339>"}]`
 (every block and unblock with its time; the receiver keeps the latest per person).
+A block covers the person's pekos, by the owner the directory last named
+(`<runtime>/remote_owners.json`): what such a peko writes in a DM is not taken,
+live or by catching up. An invitation to a group whose owner, or whoever signed
+the link that adds the person, is blocked stays in
+`<runtime>/group_invitations/` and is listed nowhere until the block is lifted.
 
 People DM people (ADR-095 D6). A DM between two people is a `dm` at
 `dm_channel_id("user:hub:<a>", "user:hub:<b>")`, kept under each side's account

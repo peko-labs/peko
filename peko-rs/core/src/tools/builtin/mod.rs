@@ -11,6 +11,7 @@ pub mod fetch;
 pub mod fs;
 pub mod hub;
 pub(crate) mod hub_card;
+pub(crate) mod hub_direct;
 pub(crate) mod page;
 pub use page::PageTool;
 pub mod messaging;

@@ -109,7 +109,7 @@ fn default_auto_threshold_percent() -> u8 {
 }
 
 fn default_auto_threshold_tokens() -> usize {
-    400_000
+    100_000
 }
 
 fn default_reserve_tokens() -> usize {

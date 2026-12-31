@@ -25,6 +25,9 @@ pub enum PageCommands {
         address: String,
         #[arg(id = "release", value_name = "VERSION")]
         version: String,
+        /// Apply it without asking, also where nobody is at a terminal
+        #[arg(long)]
+        yes: bool,
     },
     /// Review and publish HTML, a ZIP or a finished folder containing index.html
     Publish {
@@ -38,9 +41,17 @@ pub enum PageCommands {
         /// Replace the whole page at this URL
         #[arg(long, value_name = "URL")]
         replace: Option<String>,
+        /// Apply it without asking, also where nobody is at a terminal
+        #[arg(long)]
+        yes: bool,
     },
     /// Review a page and take it offline
-    Remove { address: String },
+    Remove {
+        address: String,
+        /// Apply it without asking, also where nobody is at a terminal
+        #[arg(long)]
+        yes: bool,
+    },
 }
 
 async fn send(client: &DaemonClient, packet: RequestPacket) -> Result<Value> {
@@ -54,6 +65,12 @@ pub async fn handle_page(cmd: PageCommands, json: bool) -> Result<()> {
     let client = DaemonClient::connect()
         .await
         .context("Start Peko before managing pages")?;
+    let sure = matches!(
+        cmd,
+        PageCommands::Restore { yes: true, .. }
+            | PageCommands::Publish { yes: true, .. }
+            | PageCommands::Remove { yes: true, .. }
+    );
     let mut req = match cmd {
         PageCommands::List => RequestPacket::PageList { request_id: 0 },
         PageCommands::Preview { path, spa } => RequestPacket::PagePreview {
@@ -68,7 +85,9 @@ pub async fn handle_page(cmd: PageCommands, json: bool) -> Result<()> {
             request_id: 0,
             address,
         },
-        PageCommands::Restore { address, version } => RequestPacket::PageRestore {
+        PageCommands::Restore {
+            address, version, ..
+        } => RequestPacket::PageRestore {
             request_id: 0,
             address,
             version,
@@ -79,6 +98,7 @@ pub async fn handle_page(cmd: PageCommands, json: bool) -> Result<()> {
             path,
             slug,
             replace,
+            ..
         } => RequestPacket::PagePublish {
             spa,
             request_id: 0,
@@ -90,7 +110,7 @@ pub async fn handle_page(cmd: PageCommands, json: bool) -> Result<()> {
             replace,
             confirm: None,
         },
-        PageCommands::Remove { address } => RequestPacket::PageRemove {
+        PageCommands::Remove { address, .. } => RequestPacket::PageRemove {
             request_id: 0,
             address,
             confirm: None,
@@ -102,21 +122,21 @@ pub async fn handle_page(cmd: PageCommands, json: bool) -> Result<()> {
     | RequestPacket::PageRemove { confirm, .. } = &mut req
     {
         ensure!(
-            io::stdin().is_terminal() && io::stderr().is_terminal(),
-            "Review page changes in an interactive terminal"
+            sure || (io::stdin().is_terminal() && io::stderr().is_terminal()),
+            "Review page changes in an interactive terminal, or apply them with --yes"
         );
         if let Some(url) = result["preview"].as_str() {
             eprintln!("Local preview (10 min) {url}");
         }
-        eprint!(
-            "{}\nApply this change? [y/N] ",
-            result["review"].as_str().context("Missing review")?
-        );
-        io::stderr().flush()?;
-        let mut answer = String::new();
-        io::stdin().read_line(&mut answer)?;
-        if !matches!(answer.trim().to_ascii_lowercase().as_str(), "y" | "yes") {
-            bail!("Cancelled")
+        eprintln!("{}", result["review"].as_str().context("Missing review")?);
+        if !sure {
+            eprint!("Apply this change? [y/N] ");
+            io::stderr().flush()?;
+            let mut answer = String::new();
+            io::stdin().read_line(&mut answer)?;
+            if !matches!(answer.trim().to_ascii_lowercase().as_str(), "y" | "yes") {
+                bail!("Cancelled")
+            }
         }
         *confirm = Some(
             result["digest"]

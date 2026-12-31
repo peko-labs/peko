@@ -494,7 +494,8 @@ impl TunnelChannelPort {
         Ok(self.local.person_groups(&account).await?)
     }
 
-    /// The invitations waiting for this runtime's person.
+    /// The invitations waiting for this runtime's person, without those of
+    /// people they blocked (ADR-095 D6).
     ///
     /// # Errors
     ///
@@ -504,13 +505,13 @@ impl TunnelChannelPort {
             .local_account()
             .await
             .ok_or_else(|| anyhow::anyhow!("Register this runtime with PekoHub first"))?;
-        Ok(self
-            .local
-            .invitations(&account)
-            .await?
-            .into_iter()
-            .filter(|i| !i.requested)
-            .collect())
+        let mut waiting = Vec::new();
+        for invitation in self.local.invitations(&account).await? {
+            if !invitation.requested && !self.invited_by_blocked(&invitation).await {
+                waiting.push(invitation);
+            }
+        }
+        Ok(waiting)
     }
 
     /// The person answers an invitation (ADR-092 D2): accepting joins the

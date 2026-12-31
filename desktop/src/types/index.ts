@@ -390,6 +390,8 @@ export interface Publication {
   body: string;
   /** What else it says, by PekoHub's names: `price`, `place`, `topics`. */
   details: { name: string; value: string }[];
+  /** Its photos sent from the peko's computer, small, each a JPEG in base64. `photos` in `details` counts all. */
+  pictures?: string[];
   /** With `edit`: the names of what changes. */
   changed?: string[];
 }

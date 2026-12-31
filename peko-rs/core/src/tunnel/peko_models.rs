@@ -81,6 +81,18 @@ impl TunnelChannelPort {
             .find(|m| m.principal_id.starts_with("did:key:"))
             .filter(|m| m.runtime_id != ctx.caller_runtime_id)
             .ok_or_else(|| anyhow::anyhow!("{channel} has no peko on another runtime"))?;
+        // Someone else's peko: its host would refuse, or, switched off, keep
+        // the person waiting.
+        let known = ActorRef::Principal(peko.principal_id.clone().into());
+        let owner = self
+            .local
+            .actor_info(&known)
+            .await
+            .hub_id
+            .and_then(|id| crate::security::owners::owner_of_remote(&id));
+        if owner.is_some_and(|owner| owner != format!("user:hub:{account}")) {
+            anyhow::bail!("the peko in {channel} is not yours");
+        }
         let handle = ctx
             .tunnel
             .read()

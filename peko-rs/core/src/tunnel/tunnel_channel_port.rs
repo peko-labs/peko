@@ -2228,6 +2228,9 @@ impl ChannelPort for TunnelChannelPort {
         if self.is_closed_dm(channel).await {
             return Err(peko_channel::ChannelError::Adapter(CHAT_CLOSED.into()));
         }
+        if self.is_blocked_peko_dm(channel).await {
+            return Err(peko_channel::ChannelError::Adapter(friends::BLOCKED.into()));
+        }
         // 1. Local write — same path the bare `ChannelStore` would
         // take. We use `post_with_event` so we get the
         // `ChannelEvent` back for outbound fan-out (no
@@ -2263,6 +2266,9 @@ impl ChannelPort for TunnelChannelPort {
     ) -> Result<TaskId> {
         if self.is_closed_dm(channel).await {
             return Err(peko_channel::ChannelError::Adapter(CHAT_CLOSED.into()));
+        }
+        if self.is_blocked_peko_dm(channel).await {
+            return Err(peko_channel::ChannelError::Adapter(friends::BLOCKED.into()));
         }
         // 1. Local attributed write — same path as `post`, but with
         // the caller-supplied author string on the event.

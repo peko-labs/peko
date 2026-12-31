@@ -115,6 +115,30 @@ pub(crate) fn before_runtime_context(text: &str) -> &str {
         .map_or(text, |at| text[..at].trim_end())
 }
 
+/// Leaves the runtime's own context out of `messages` and drops those that
+/// held nothing else. For the recent messages kept beside a summary: the next
+/// turn is given all of its context again, so the old copies only take room.
+pub fn drop_runtime_context(messages: &mut Vec<peko_message::LlmMessage>) {
+    use peko_message::{ContentBlock, MessageRole};
+    messages.retain_mut(|message| {
+        if message.role != MessageRole::User || message.content.is_empty() {
+            return true;
+        }
+        message.content.retain_mut(|block| {
+            let ContentBlock::Text { text } = block else {
+                return true;
+            };
+            let said = before_runtime_context(text).len();
+            if said == text.len() {
+                return true;
+            }
+            text.truncate(said);
+            said > 0
+        });
+        !message.content.is_empty()
+    });
+}
+
 /// Format a structured summary with file operations appended.
 ///
 /// The output follows the ADR-022 structured format:
@@ -597,5 +621,25 @@ mod tests {
             let back: CompactionPhase = serde_json::from_value(v).unwrap();
             assert_eq!(back, phase);
         }
+    }
+
+    #[test]
+    fn dropping_the_context_keeps_what_was_said() {
+        let context = "<runtime-context>\n## Memory\nx\n</runtime-context>";
+        let mut messages = vec![
+            LlmMessage::user(context),
+            LlmMessage::user(format!("hello\n\n{context}")),
+            LlmMessage::assistant(context),
+            LlmMessage::user("see <runtime-context>"),
+        ];
+        drop_runtime_context(&mut messages);
+        let texts: Vec<_> = messages
+            .iter()
+            .map(|m| match &m.content[0] {
+                ContentBlock::Text { text } => text.as_str(),
+                other => panic!("{other:?}"),
+            })
+            .collect();
+        assert_eq!(texts, ["hello", context, "see <runtime-context>"]);
     }
 }
