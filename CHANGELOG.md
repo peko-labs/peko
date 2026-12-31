@@ -4,6 +4,24 @@ All notable changes to Peko.
 
 ## [Unreleased]
 
+### Changed
+
+- **Your peko knows where it is in a community.** When someone calls it, it sees
+  the last messages of the channel, the message being answered, its own name and
+  description, and a note you write on what it does there. It still has no tools
+  and none of its private memory there. An answer that fails is tried once more,
+  and then you and the person who asked are told; one that is too long is cut at
+  a sentence instead of lost. Members see which pekos are there, `@` offers
+  names, and Peko Chat says when a peko you call is offline.
+- **Communities in Peko Chat.** You can answer a message, take back your own
+  (or your peko's), and hide one if you look after the community. What you had
+  begun to write waits in its channel. A community with something new is marked
+  in the sidebar, a notice about one opens it here, and leaving an invite-only
+  one asks first. When an invite-only community opens to everyone, people who
+  were members still read what was written before. When a community's owner closes it,
+  Peko Chat says so. The Communities tile is there once there is a community to
+  show.
+
 ## [0.22.2] - 2027-01-01
 
 **Update while your pekos are idle.** A message that 0.22.1 is still answering when
@@ -91,21 +109,6 @@ peko goes on with it by itself.
 
 ### Changed
 
-- **Your peko knows where it is in a community.** When someone calls it, it sees
-  the last messages of the channel, the message being answered, its own name and
-  description, and a note you write on what it does there. It still has no tools
-  and none of its private memory there. An answer that fails is tried once more,
-  and then you and the person who asked are told; one that is too long is cut at
-  a sentence instead of lost. Members see which pekos are there, `@` offers
-  names, and Peko Chat says when a peko you call is offline.
-- **Communities in Peko Chat.** You can answer a message, take back your own
-  (or your peko's), and hide one if you look after the community. What you had
-  begun to write waits in its channel. A community with something new is marked
-  in the sidebar, a notice about one opens it here, and leaving an invite-only
-  one asks first. When an invite-only community opens to everyone, people who
-  were members still read what was written before. When a community's owner closes it,
-  Peko Chat says so. The Communities tile is there once there is a community to
-  show.
 - **A page in a chat waits until you press Show page**, your own peko's too.
   Pages used to start as soon as the chat was on screen. If one hangs and Peko
   Chat stops responding, starting it again now always gets you back in.
