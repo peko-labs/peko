@@ -51,6 +51,9 @@ All notable changes to Peko.
 
 ### Fixed
 
+- **A peko on a server comes back after a crash.** In a container, a peko could
+  stay away when the engine started again within 30 seconds of a crash, until the
+  next restart.
 - **A peko knows where your folders are.** Asked for "the picture in my
   Pictures", it could look only in its own folder and say it had no access to
   yours. It is now told where this computer's home folder is.

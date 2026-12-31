@@ -7,11 +7,14 @@
 //! - Another process's lock is stale once that process is gone, or once it
 //!   is older than [`DEFAULT_STALE_LOCK_MS`] (a PID can be used again after
 //!   a crash).
+//! - A lock with this process's PID and a token it never gave out is stale
+//!   at once: an earlier run left it. In a container the engine has the same
+//!   PID every time, so after a crash it would take the lock for a live one.
 //! - Each acquisition writes its own token, and releasing removes the file
 //!   only while it still holds that token.
 
 use anyhow::{Context, Result};
-use std::collections::HashSet;
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{LazyLock, Mutex, PoisonError};
@@ -33,20 +36,30 @@ struct LockPayload {
     token: String,
 }
 
-/// Lock files this process holds, or is about to create.
-static HELD_HERE: LazyLock<Mutex<HashSet<PathBuf>>> = LazyLock::new(Mutex::default);
+/// Lock files this process holds or is about to create, each with its token.
+static HELD_HERE: LazyLock<Mutex<HashMap<PathBuf, String>>> = LazyLock::new(Mutex::default);
 
 /// This process's claim to a lock file, given up when dropped.
 struct Claim(PathBuf);
 
 impl Claim {
     /// `None` when something in this process already has it.
-    fn take(lock_path: &Path) -> Option<Self> {
+    fn take(lock_path: &Path, token: &str) -> Option<Self> {
+        let mut held = HELD_HERE.lock().unwrap_or_else(PoisonError::into_inner);
+        if held.contains_key(lock_path) {
+            return None;
+        }
+        held.insert(lock_path.to_path_buf(), token.to_string());
+        Some(Self(lock_path.to_path_buf()))
+    }
+
+    /// Whether `token` belongs to a lock this process holds, under any path.
+    fn is_held(token: &str) -> bool {
         HELD_HERE
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .insert(lock_path.to_path_buf())
-            .then(|| Self(lock_path.to_path_buf()))
+            .values()
+            .any(|held| held == token)
     }
 }
 
@@ -135,7 +148,8 @@ impl FileLock {
 
     /// Try to acquire the lock immediately (non-blocking)
     async fn try_acquire(lock_path: &Path) -> Result<FileLock> {
-        let Some(claim) = Claim::take(lock_path) else {
+        let token = new_token();
+        let Some(claim) = Claim::take(lock_path, &token) else {
             return Err(anyhow::anyhow!("Lock file exists and is active"));
         };
 
@@ -175,7 +189,7 @@ impl FileLock {
         let payload = LockPayload {
             pid: std::process::id(),
             created_at: chrono::Utc::now().to_rfc3339(),
-            token: new_token(),
+            token,
         };
         let json = serde_json::to_string(&payload)?;
         let mut file = match fs::OpenOptions::new()
@@ -218,9 +232,9 @@ impl FileLock {
             .ok()
             .and_then(|p| {
                 let created = chrono::DateTime::parse_from_rfc3339(&p.created_at).ok()?;
-                Some((p.pid, created))
+                Some((p.pid, created, p.token))
             });
-        let (pid, created) = match written {
+        let (pid, created, token) = match written {
             Some(w) => w,
             None => {
                 // The payload is missing or half-written: a concurrent
@@ -240,6 +254,12 @@ impl FileLock {
                     .unwrap_or(true);
             }
         };
+
+        // An earlier run with the same PID left it (no token: an older version,
+        // which only its age can tell).
+        if pid == std::process::id() && !token.is_empty() && !Claim::is_held(&token) {
+            return true;
+        }
 
         // Check if PID is still alive
         if !Self::is_pid_alive(pid) {
@@ -419,6 +439,34 @@ mod tests {
             // Not held here any more, so its age counts again.
             FileLock::acquire(&data, 1000).await.unwrap();
         }
+    }
+
+    /// In a container the engine has the same PID after a crash as before it.
+    #[tokio::test]
+    async fn a_lock_an_earlier_run_left_under_the_same_pid_is_stale_at_once() {
+        let temp = TempDir::new().unwrap();
+        let data = temp.path().join("test.jsonl");
+        let lock_path = data.with_extension("lock");
+        let left = serde_json::to_string(&LockPayload {
+            pid: std::process::id(),
+            created_at: chrono::Utc::now().to_rfc3339(),
+            token: "of an earlier run".into(),
+        })
+        .unwrap();
+        std::fs::write(&lock_path, left).unwrap();
+        let held = FileLock::acquire(&data, 100).await.unwrap();
+
+        // One held here is active, also through another path to its folder.
+        #[cfg(unix)]
+        {
+            let alias = temp.path().join("alias");
+            std::os::unix::fs::symlink(temp.path(), &alias).unwrap();
+            assert!(FileLock::acquire(alias.join("test.jsonl"), 100)
+                .await
+                .is_err());
+        }
+        held.release().await.unwrap();
+        assert!(!lock_path.exists());
     }
 
     /// A lock file from a version that wrote no token is still understood.
