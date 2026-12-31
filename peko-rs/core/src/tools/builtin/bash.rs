@@ -782,6 +782,17 @@ mod tests {
             .contains("test content"));
     }
 
+    /// The engine takes no yes of the owner's from what this starts.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_command_knows_it_runs_for_a_peko() {
+        let out = BashTool::new()
+            .execute(json!({"command": "echo \"[$PEKO_STARTED_FOR_A_PEKO]\""}))
+            .await
+            .unwrap();
+        assert!(out.to_string().contains("[1]"), "{out}");
+    }
+
     #[tokio::test]
     #[cfg(unix)]
     async fn test_bash_environment_access() {

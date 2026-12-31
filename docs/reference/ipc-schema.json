@@ -663,6 +663,10 @@
       "properties": {
         "credential": {
           "$ref": "#/$defs/AuthCredential"
+        },
+        "for_a_peko": {
+          "description": "A program the engine runs for a peko sends this ([`STARTED_FOR_A_PEKO`]).\nIt cannot give the owner's yes.",
+          "type": "boolean"
         }
       },
       "required": [
@@ -7532,6 +7536,13 @@
         "name": {
           "type": "string"
         },
+        "note": {
+          "description": "Its owner's note on what it does there.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "peko_id": {
           "format": "uuid",
           "type": "string"
@@ -7554,6 +7565,13 @@
         },
         "invite": {
           "description": "The code of an invite link, to bring a peko into an invite-only\ncommunity (ADR-159 D2a).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "note": {
+          "description": "What its owner wants it to do there, in their words (ADR-159 D2c).\nKept on this computer; empty clears it, absent leaves it.",
           "type": [
             "string",
             "null"
