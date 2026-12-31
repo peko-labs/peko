@@ -104,6 +104,8 @@ const FONTS = new Map<string, { family: string; scale: number; weight?: number }
   playfair: { family: "Playfair Display", scale: 1.05 },
 }));
 
+export const NAME_FONTS: readonly string[] = [...FONTS.keys()];
+
 /** A font this version does not have is drawn as usual. */
 export function nameFont(name: string | null): { family: string; scale: number; weight?: number } | null {
   return (name && FONTS.get(name)) || null;

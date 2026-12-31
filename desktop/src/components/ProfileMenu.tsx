@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from "react";
-import { Loader2, LogIn, LogOut, Pencil, User } from "lucide-react";
+import { Loader2, LogIn, LogOut, Palette, Pencil, User } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useLogOut, usePekohubBundle } from "../hooks/useRuntimes";
 import { useSettings } from "../hooks/useSettings";
 import { usePekohubSignIn } from "../hooks/usePekohubSignIn";
 import { configuredHubUrl } from "../lib/api";
 import { useYourProfile } from "../hooks/useYourProfile";
+import CardEditor from "./cards/CardEditor";
 import SignInSteps from "./SignInSteps";
 import { YourFace, YourProfileCard, YourProfileModal } from "./YourProfile";
 import { PEKOHUB_SIGN_IN_EVENT } from "../lib/pekohubSignIn";
@@ -51,6 +52,7 @@ export default function ProfileMenu({
   // The steps after the browser show their own error.
   const oauthError = signInFlow.step === "idle" ? signInFlow.error : null;
   const [editing, setEditing] = useState(false);
+  const [decorating, setDecorating] = useState(false);
 
   const containerRef = useRef<HTMLDivElement>(null);
 
@@ -157,6 +159,16 @@ export default function ProfileMenu({
       {editing && profile && (
         <YourProfileModal profile={profile} onClose={() => setEditing(false)} />
       )}
+      {decorating && profile && (
+        <CardEditor
+          of={{}}
+          name={profile.name}
+          handle={profile.handle}
+          bio={profile.bio}
+          face={(size, frame) => <YourFace profile={profile} size={size} frame={frame} />}
+          onClose={() => setDecorating(false)}
+        />
+      )}
 
       {open && (
         <div
@@ -178,6 +190,20 @@ export default function ProfileMenu({
                 <Pencil className="h-4 w-4" />
                 {t("hub.menu.editProfile")}
               </button>
+              {profile.onHub && (
+                <button
+                  role="menuitem"
+                  data-testid="decorate-your-card"
+                  onClick={() => {
+                    setDecorating(true);
+                    setOpen(false);
+                  }}
+                  className="menu-item"
+                >
+                  <Palette className="h-4 w-4" />
+                  {t("hub.editor.open")}
+                </button>
+              )}
               <div className="my-1 h-px bg-line" />
             </>
           )}

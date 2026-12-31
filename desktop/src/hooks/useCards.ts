@@ -72,18 +72,24 @@ export function useCard(kind: CardKind, id: string | null | undefined) {
   return useLook(kind, id, data);
 }
 
-/** A card's picture as a `data:` URL. It never changes under its address, so it is kept for the session. */
+/**
+ * A card's picture, from PekoHub as a `data:` URL. It never changes under its
+ * address, so it is kept for the session. One of the app's own, or picked and
+ * not saved yet (`lib/cardDraft.ts`), is there already.
+ */
 export function useCardPicture(address: string | undefined): string | null {
   const { data: settings } = useSettings();
   const hub = configuredHubUrl(settings);
+  const onHub = !!address && /^https?:/.test(address);
   const { data } = useQuery({
     queryKey: ["card-picture", address],
     queryFn: () => hubCardPicture(hub, address as string),
-    enabled: !!address,
+    enabled: onHub,
     staleTime: Infinity,
     gcTime: 30 * 60_000,
     retry: false,
   });
+  if (address && !onHub) return address;
   return data ?? null;
 }
 

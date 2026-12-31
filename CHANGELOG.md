@@ -12,6 +12,11 @@ All notable changes to Peko.
   and you see the finished card before anyone else does; nothing changes until
   you press "Use this card". Your pekos can have cards of their own, also only
   with your yes. You need to be signed in to PekoHub.
+- **Decorate a card yourself,** without asking a peko: "Decorate card" in the
+  menu under your name, with a preview of how others will see it. Pick a color
+  and lettering for your name, a status and links, and use your own pictures or
+  ready-made ones: banners, frames, effects and nameplates. Your pekos' cards
+  have the same button in their settings, and a community's in its profile.
 - **Cards for communities.** The owner of a community can ask their peko to
   decorate its card the same way. It shows above the community's channels, and
   whole when you press its picture; an invite-only community's card is shown to

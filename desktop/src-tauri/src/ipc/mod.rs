@@ -60,6 +60,9 @@ pub enum IpcError {
     StreamSilent(Duration),
     #[error("serialization error: {0}")]
     Serialization(String),
+    /// The engine said no, in its own words.
+    #[error("{0}")]
+    Refused(String),
 }
 
 pub type Result<T> = std::result::Result<T, IpcError>;
@@ -207,6 +210,32 @@ pub struct AnnotationChange {
     pub remove: bool,
     /// The note to remove, whoever wrote it.
     pub id: Option<String>,
+}
+
+/// Add one packet of a `hub_call`'s answer to `all`; the whole of it with
+/// the last one.
+fn hub_answer(raw: &serde_json::Value, all: &mut String) -> Result<Option<(u16, String)>> {
+    match raw["type"].as_str() {
+        Some("hub_answered") => {
+            all.push_str(raw["text"].as_str().unwrap_or_default());
+            if raw["more"].as_bool() == Some(true) {
+                return Ok(None);
+            }
+            let status = raw["status"].as_u64().unwrap_or_default();
+            Ok(Some((
+                u16::try_from(status).unwrap_or_default(),
+                std::mem::take(all),
+            )))
+        }
+        Some("heartbeat") => Ok(None),
+        Some("error") => Err(IpcError::Refused(
+            raw["message"]
+                .as_str()
+                .unwrap_or("unknown error")
+                .to_string(),
+        )),
+        _ => Err(IpcError::ReceiveFailed("an answer it does not know".into())),
+    }
 }
 
 /// The `principal_send_stream` request for `send`. `reply_to` and `about`
@@ -1269,6 +1298,45 @@ impl IpcClient {
             "request_id": 1u64,
         });
         self.request_response(req).await
+    }
+
+    /// One call to PekoHub as this computer's owner, through the engine
+    /// (`hub_call`): the status and the whole text of the answer. A card's
+    /// pictures in `body` are named by their absolute paths.
+    pub async fn hub_call(
+        &self,
+        method: &str,
+        path: &str,
+        query: &[(String, String)],
+        body: Option<serde_json::Value>,
+    ) -> Result<(u16, String)> {
+        /// The engine sends a heartbeat every 10 seconds while it waits.
+        const SILENT: Duration = Duration::from_secs(40);
+        ensure_daemon().await?;
+        let req = serde_json::json!({
+            "type": "hub_call",
+            "protocol_version": PROTOCOL_VERSION,
+            "request_id": 1u64,
+            "method": method,
+            "path": path,
+            "query": query,
+            "body": body,
+        });
+        let bytes = serde_json::to_vec(&req).map_err(|e| IpcError::Serialization(e.to_string()))?;
+        self.transport.send(&bytes).await?;
+        let mut buf = vec![0u8; 65536];
+        let mut all = String::new();
+        loop {
+            let len = tokio::time::timeout(SILENT, self.transport.recv(&mut buf))
+                .await
+                .map_err(|_| IpcError::Timeout)?
+                .map_err(|e| IpcError::ReceiveFailed(e.to_string()))?;
+            let raw: serde_json::Value = serde_json::from_slice(&buf[..len])
+                .map_err(|e| IpcError::Serialization(e.to_string()))?;
+            if let Some(answer) = hub_answer(&raw, &mut all)? {
+                return Ok(answer);
+            }
+        }
     }
 
     pub async fn page_list(&self) -> Result<serde_json::Value> {
@@ -3726,6 +3794,21 @@ mod tests {
             IpcError::Timeout.to_string(),
             "no reply from the daemon in time"
         );
+    }
+
+    #[test]
+    fn a_hub_answer_is_put_together_from_its_packets() {
+        let mut all = String::new();
+        let first = serde_json::json!({"type": "hub_answered", "status": 200, "text": "{\"a\":", "more": true});
+        assert_eq!(hub_answer(&first, &mut all).unwrap(), None);
+        let waiting = serde_json::json!({"type": "heartbeat"});
+        assert_eq!(hub_answer(&waiting, &mut all).unwrap(), None);
+        let last = serde_json::json!({"type": "hub_answered", "status": 200, "text": "1}"});
+        let answer = hub_answer(&last, &mut all).unwrap();
+        assert_eq!(answer, Some((200, "{\"a\":1}".to_string())));
+        let refused = serde_json::json!({"type": "error", "message": "`effect`: it has to move"});
+        let said = hub_answer(&refused, &mut all).unwrap_err().to_string();
+        assert_eq!(said, "`effect`: it has to move");
     }
 
     #[test]

@@ -1,7 +1,6 @@
 import { useTranslation } from "react-i18next";
 
-import ProfileCard, { CardLinks, CardName, CardStatus, hasPictures, useCardFrame } from "../cards/ProfileCard";
-import { useNameplate } from "../cards/Nameplate";
+import CardPreview from "../cards/CardPreview";
 import { useJoinedCommunities } from "../../hooks/useCommunity";
 import { usePekoDirectory } from "../../hooks/usePekoDirectory";
 import { usePrincipals } from "../../hooks/usePrincipals";
@@ -48,8 +47,6 @@ export default function CardApproval({
   const { data: pekos } = usePrincipals();
   const { profile } = useYourProfile();
   const look = change.after;
-  const still = useCardFrame(look, false);
-  const plate = useNameplate(look, false);
 
   const asker = directory.resolve(peko).label;
   const yours = change.whose === "owner";
@@ -89,37 +86,16 @@ export default function CardApproval({
       <p className="mt-1 text-xs text-fg-muted">
         {t("chat.card.what")} {t("chat.card.changes", { fields: changed.join(", ") })}
       </p>
-      <div className="mt-3 w-full max-w-80 rounded-xl border border-line bg-surface-card">
-        {hasPictures(look) ? (
-          <ProfileCard look={look} face={(frame) => face("card", frame)} name={name} handle={handle} bio={bio} />
-        ) : (
-          <div className="flex items-start gap-3 p-4">
-            {face("lg", null)}
-            <div className="min-w-0 flex-1">
-              <p className="break-words font-semibold text-fg">
-                <CardName look={look} name={name} size={14} />
-              </p>
-              {handle && <p className="truncate text-xs text-fg-muted">@{handle}</p>}
-              <CardStatus look={look} />
-              {bio && <p className="mt-1.5 whitespace-pre-line break-words text-xs text-fg-soft">{bio}</p>}
-              <CardLinks look={look} name={name} />
-            </div>
-          </div>
-        )}
+      <div className="mt-3">
+        <CardPreview
+          look={look}
+          face={face}
+          name={name}
+          handle={handle}
+          bio={bio}
+          inList={t(space ? "chat.card.inCommunity" : "chat.card.inList")}
+        />
       </div>
-      {(look.pictures.nameplate || look.pictures.frame) && (
-        <>
-          <p className="mt-3 text-xs text-fg-muted">{t(space ? "chat.card.inCommunity" : "chat.card.inList")}</p>
-          <div
-            className={`mt-1.5 flex w-full max-w-80 items-center gap-3 rounded-lg border border-line px-2.5 py-2.5 ${plate?.className ?? "bg-surface-card text-fg"}`}
-            style={plate?.style}
-            data-testid="card-approval-row"
-          >
-            {face("md", still)}
-            <span className="truncate font-medium">{name}</span>
-          </div>
-        </>
-      )}
       <div className="mt-3 flex flex-wrap gap-2">
         <button type="button" disabled={busy} onClick={() => onDecide(true)} className="btn-primary btn-sm">
           {t("chat.card.allow")}

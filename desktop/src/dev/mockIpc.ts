@@ -7,7 +7,7 @@
 import type { FriendsList } from "../lib/api";
 import type { PageAppAction, PageAppEntry, PageAppView } from "../lib/api";
 import type { CommunityOperation } from "../lib/communities";
-import { mockCardChange, mockCardPicture, mockCards } from "./mockCards";
+import { mockCardChange, mockCardPicture, mockCards, mockMyCard } from "./mockCards";
 import { mockCommunity, mockHosting } from "./mockCommunity";
 import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 
@@ -1532,6 +1532,10 @@ function handle(cmd: string, args: Record<string, unknown> = {}): unknown {
     // The mock is signed out of PekoHub: no one's face or profile from there.
     case "hub_cards":
       return mockCards(args);
+    case "my_card_get":
+      return mockMyCard();
+    case "my_card_set":
+      return new Promise((resolve) => setTimeout(() => resolve(mockMyCard(args)), 600));
     case "hub_card_picture":
       return mockCardPicture(String(args.address));
     case "hub_report_profile":

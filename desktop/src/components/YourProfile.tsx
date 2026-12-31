@@ -2,6 +2,7 @@ import { useState, type ReactNode } from "react";
 import { Loader2, Undo2, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
+import { DecorateCard } from "./cards/CardEditor";
 import ProfileCard, { CardLinks, CardName, CardStatus, hasPictures } from "./cards/ProfileCard";
 import AvatarPicker from "./peko/AvatarPicker";
 import type { CroppedPicture } from "./peko/AvatarCropper";
@@ -230,6 +231,16 @@ export function YourProfileModal({ profile, onClose }: { profile: YourProfile; o
               placeholder={t("hub.profile.bioPlaceholder")}
             />
           </div>
+
+          {profile.onHub && (
+            <DecorateCard
+              of={{}}
+              name={profile.name}
+              handle={profile.handle}
+              bio={profile.bio}
+              face={(size, frame) => <YourFace profile={profile} size={size} frame={frame} />}
+            />
+          )}
 
           {error && (
             <div className="note-danger px-3 py-2 text-xs" data-testid="your-profile-error">

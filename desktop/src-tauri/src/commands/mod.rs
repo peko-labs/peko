@@ -246,6 +246,8 @@ pub fn register_commands() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + 
         hub_http::hub_report_picture,
         hub_cards::hub_cards,
         hub_cards::hub_card_picture,
+        hub_cards::my_card_get,
+        hub_cards::my_card_set,
         hub_cards::hub_report_profile,
         hub_widget::open_card_widget,
         hub_widget::close_card_widget,
