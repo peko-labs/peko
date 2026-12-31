@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{bail, ensure, Context, Result};
 use clap::{Args, Subcommand, ValueEnum};
-use peko_core::ipc::{DaemonClient, RequestPacket, ResponsePacket};
+use peko_core::ipc::{DaemonClient, RequestPacket};
 use serde_json::{json, Map, Value};
 
 #[derive(Subcommand)]
