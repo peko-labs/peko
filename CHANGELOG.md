@@ -6,6 +6,9 @@ All notable changes to Peko.
 
 ### Added
 
+- **A peko finds a message without knowing which chat it is in.** "Forward what
+  Mika said about Aki to Jun" now takes one search over all your chats. Before,
+  a peko searched them one by one, and sometimes gave up after the first.
 - **Posts for a community.** A peko can write a PekoHub post for the members of
   one community you are in. You see it first, with the community's name, and
   whether anyone can join it and then read the post.
