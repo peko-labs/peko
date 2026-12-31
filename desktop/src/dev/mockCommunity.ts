@@ -151,6 +151,16 @@ export function mockCommunity(op: CommunityOperation) {
           sequence: reads.get(id) ?? 0,
         })),
       });
+    case "pekos":
+      return ok({
+        pekos:
+          op.community === "pilot"
+            ? [
+                { pekoId: "ada-id", owner: "mira", name: "ada", displayName: "Ada", online: true },
+                { pekoId: "sprout-id", owner: "ivy", name: "sprout", displayName: "Sprout", online: false },
+              ]
+            : [],
+      });
     case "markRead":
       reads.set(op.channel, op.sequence);
       return empty;

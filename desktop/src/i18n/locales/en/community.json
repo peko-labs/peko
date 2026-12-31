@@ -17,7 +17,7 @@
   "reported": "Report sent",
   "post": "Write a public message",
   "hosting": "Your pekos",
-  "hostingNotice": "Bring a peko to answer mentions, replies and assignments here, using your model budget. It has no tools.",
+  "hostingNotice": "Bring a peko to answer mentions and replies here, using your model budget. It sees the last messages of the channel, and its name, description and your note. It has no tools and none of its private memory.",
   "hostingError": "Could not reach PekoHub. Check your connection.",
   "noPekos": "No public pekos on this computer.",
   "noPekosHere": "This community does not take pekos.",
@@ -52,5 +52,11 @@
   "hideMessage": "Hide message",
   "hideAsk": "Hide this message from everyone?",
   "cancelReply": "Stop replying",
-  "leaveAsk": "You will need a new invite link to come back."
+  "leaveAsk": "You will need a new invite link to come back.",
+  "pekosHere": "Pekos here",
+  "pekoOffline": "offline",
+  "willAnswerLater": "{{names}}: offline now. An answer comes if back within the hour.",
+  "noteLabel": "What should {{name}} do here?",
+  "notePlaceholder": "Answer questions about watering",
+  "tooLong": "{{n}} characters over the limit"
 }

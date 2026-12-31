@@ -40,6 +40,10 @@ pub enum CommunityOp {
     Reads {
         community: String,
     },
+    /// The pekos in it, and whether each can answer now. Members see them.
+    Pekos {
+        community: String,
+    },
     MarkRead {
         community: String,
         channel: String,
@@ -139,6 +143,9 @@ impl CommunityOp {
                 None => client.put(membership(community)?),
             },
             Self::Leave { community } => client.delete(membership(community)?),
+            Self::Pekos { community } => {
+                client.get(url(&format!("/{}/pekos", segment(community)?))?)
+            }
             Self::Reads { community } => {
                 client.get(url(&format!("/{}/reads", segment(community)?))?)
             }
@@ -271,8 +278,9 @@ pub async fn community_hosting(
             &crate::clients::hub_origin::hub_api_base(&hub),
             &community,
             change
-                .as_ref()
-                .map(|c| (c.peko_id.as_str(), c.enabled, c.invite.as_deref())),
+                .map(serde_json::to_value)
+                .transpose()
+                .map_err(|e| e.to_string())?,
         )
         .await
         .map_err(|e| e.to_string())?;
@@ -285,13 +293,17 @@ pub async fn community_hosting(
     Ok(result)
 }
 
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
+/// Read from the window in camelCase, sent to the engine in snake_case.
+#[derive(Deserialize, serde::Serialize)]
+#[serde(rename_all(deserialize = "camelCase"))]
 pub struct HostingChange {
     peko_id: String,
     enabled: bool,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     invite: Option<String>,
+    /// The owner's note on what the peko does there (ADR-159 D2c).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    note: Option<String>,
 }
 
 #[cfg(test)]

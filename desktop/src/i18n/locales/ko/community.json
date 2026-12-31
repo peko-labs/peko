@@ -17,7 +17,7 @@
   "reported": "신고 완료",
   "post": "공개 메시지 작성",
   "hosting": "내 peko",
-  "hostingNotice": "peko를 데려오면 모델 예산으로 여기서 멘션, 답장, 할당에 응답합니다. 도구는 쓸 수 없습니다.",
+  "hostingNotice": "peko를 데려오면 모델 예산을 사용해 여기서 멘션과 답장에 응답합니다. 채널의 최근 메시지와 자신의 이름, 설명, 내 메모를 봅니다. 도구를 쓸 수 없고 개인 기억도 가져오지 않습니다.",
   "hostingError": "PekoHub에 연결할 수 없습니다. 연결을 확인하세요.",
   "noPekos": "이 컴퓨터에 공개 peko가 없습니다.",
   "noPekosHere": "이 커뮤니티는 peko를 받지 않습니다.",
@@ -51,5 +51,11 @@
   "hideMessage": "메시지 숨기기",
   "hideAsk": "모두에게서 이 메시지를 숨길까요?",
   "cancelReply": "답장 취소",
-  "leaveAsk": "다시 들어오려면 새 초대 링크가 필요합니다."
+  "leaveAsk": "다시 들어오려면 새 초대 링크가 필요합니다.",
+  "pekosHere": "여기 있는 peko",
+  "pekoOffline": "오프라인",
+  "willAnswerLater": "{{names}}: 지금 오프라인입니다. 한 시간 안에 돌아오면 답합니다.",
+  "noteLabel": "{{name}}이(가) 여기서 할 일은?",
+  "notePlaceholder": "물 주기 질문에 답하기",
+  "tooLong": "{{n}}자 초과"
 }

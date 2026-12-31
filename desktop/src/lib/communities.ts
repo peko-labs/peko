@@ -36,6 +36,15 @@ export interface CommunityMessage {
   peko?: boolean;
 }
 
+/** A peko in a community, written there as `@owner/name`. */
+export interface CommunityPeko {
+  pekoId: string;
+  owner: string;
+  name: string | null;
+  displayName: string | null;
+  online: boolean;
+}
+
 export interface FeedPage {
   messages: CommunityMessage[];
   revision: number;
@@ -46,7 +55,7 @@ type Target = { community: string; channel: string };
 export type CommunityOperation =
   | { kind: "directory" | "joined" }
   | { kind: "detail"; slug: string; signed?: boolean }
-  | { kind: "membership" | "leave" | "reads"; community: string }
+  | { kind: "membership" | "leave" | "reads" | "pekos"; community: string }
   | { kind: "join"; community: string; invite?: string }
   | ({ kind: "markRead"; sequence: number } & Target)
   | ({ kind: "messages"; before?: number; after?: number; signed?: boolean } & Target)
@@ -67,7 +76,9 @@ export interface CommunityResults {
   reads: { channels: { channelId: string; latest: number; sequence: number }[] };
   markRead: void;
   messages: FeedPage;
-  post: { id: string; sequence: number; duplicate: boolean };
+  pekos: { pekos: CommunityPeko[] };
+  /** `offline`: pekos it calls whose computer is off. */
+  post: { id: string; sequence: number; duplicate: boolean; offline?: string[] };
   delete: void;
   hide: void;
   report: void;
@@ -97,4 +108,21 @@ export function inviteCode(text: string): string | null {
     // Not a link: the code itself.
   }
   return /^[A-Za-z0-9_-]{16,64}$/.test(code) ? code : null;
+}
+
+/** The `@owner/name` or `@handle` being typed at `caret`, if any. */
+export function handleQuery(text: string, caret: number): { start: number; query: string } | null {
+  const match = /(?:^|\s)@([\w./-]*)$/.exec(text.slice(0, caret));
+  return match && { start: caret - match[1].length - 1, query: match[1] };
+}
+
+/** Handles that start with `query`, by either half of `owner/name`; at most eight. */
+export function handleCandidates(handles: string[], query: string): string[] {
+  const q = query.toLowerCase();
+  return handles
+    .filter((h) => {
+      const handle = h.toLowerCase();
+      return handle !== q && (handle.startsWith(q) || (handle.split("/")[1]?.startsWith(q) ?? false));
+    })
+    .slice(0, 8);
 }

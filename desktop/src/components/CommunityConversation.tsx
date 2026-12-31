@@ -4,13 +4,15 @@ import { CornerDownRight, CornerUpLeft, EyeOff, Flag, Globe, Hash, Lock, Megapho
 import { useTranslation } from "react-i18next";
 import { useCommunityFeed } from "../hooks/useCommunity";
 import { useCommunityLive, useCommunityTyping } from "../hooks/useCommunityLive";
+import { handleCandidates, handleQuery } from "../lib/communities";
+import { insertMention } from "../lib/mentions";
 import { useDraft } from "../hooks/useDraft";
 import { useTypingSender } from "../hooks/useTypingSender";
 import { useTypingSettings } from "../hooks/useTypingSettings";
 import TypingLine from "./TypingLine";
 import { useHubAccount } from "../hooks/useYourProfile";
 import { hubCommunity } from "../lib/api";
-import type { CommunityChannel, CommunityMessage, CommunityOperation, Standing } from "../lib/communities";
+import type { CommunityChannel, CommunityMessage, CommunityOperation, CommunityPeko, Standing } from "../lib/communities";
 import { messageTime } from "../lib/format";
 
 interface Target {
@@ -49,9 +51,12 @@ export default function CommunityConversation({
   read,
   mark,
   inviteOnly = false,
+  pekos,
   person = null,
 }: Target & {
   inviteOnly?: boolean;
+  /** The pekos here, which `@` offers. */
+  pekos?: CommunityPeko[];
   person?: string | null;
   role?: Standing;
   refresh: () => void;
@@ -267,12 +272,22 @@ export default function CommunityConversation({
             placeholder={inviteOnly ? t("community.postMembers") : t("community.post")}
             replyTo={feed.messages.find((m) => m.id === replyTo?.id && m.text !== null)}
             cancelReply={() => setReplyTo(undefined)}
+            handles={[
+              ...new Set([
+                ...(pekos ?? []).map((p) => `${p.owner}/${p.name}`),
+                // People are known by what they wrote here; the member list is not shown.
+                ...feed.messages.filter((m) => !m.peko && m.author !== handle).map((m) => m.author).reverse(),
+              ]),
+            ]}
           />
         )}
       </footer>
     </section>
   );
 }
+
+/** The longest message PekoHub takes. */
+const LONGEST_POST = 4000;
 
 function Composer({
   hub,
@@ -285,6 +300,7 @@ function Composer({
   placeholder,
   replyTo,
   cancelReply,
+  handles,
 }: Target & {
   refresh: () => void;
   sent: () => void;
@@ -293,6 +309,7 @@ function Composer({
   placeholder: string;
   replyTo?: CommunityMessage;
   cancelReply: () => void;
+  handles: string[];
 }) {
   const { t } = useTranslation();
   // What you had begun here is still here when you come back to the channel.
@@ -325,14 +342,78 @@ function Composer({
       refresh();
     },
   });
+  const over = draft.trim().length - LONGEST_POST;
   const submit = () => {
-    if (draft.trim() && !post.isPending && !blocked) {
+    if (draft.trim() && over <= 0 && !post.isPending && !blocked) {
       typing?.stop();
       post.mutate(draft.trim());
     }
   };
+  // The `@handle` under the caret, and which suggestion is highlighted.
+  const [caret, setCaret] = useState(0);
+  const [highlight, setHighlight] = useState(0);
+  const [dismissed, setDismissed] = useState<number>();
+  const query = handleQuery(draft, caret);
+  const suggestions = query && query.start !== dismissed && !blocked ? handleCandidates(handles, query.query) : [];
+  const choose = (name: string) => {
+    if (!query) return;
+    const next = insertMention(draft, query.start, caret, name);
+    setDraft(next.text);
+    setCaret(next.caret);
+    setHighlight(0);
+    requestAnimationFrame(() => {
+      box.current?.focus();
+      box.current?.setSelectionRange(next.caret, next.caret);
+    });
+  };
+  const pick = (e: React.KeyboardEvent): boolean => {
+    if (!suggestions.length || e.nativeEvent.isComposing) return false;
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      const step = e.key === "ArrowDown" ? 1 : -1;
+      setHighlight((h) => (h + step + suggestions.length) % suggestions.length);
+    } else if ((e.key === "Enter" && !e.shiftKey) || e.key === "Tab") {
+      choose(suggestions[Math.min(highlight, suggestions.length - 1)]);
+    } else if (e.key === "Escape") setDismissed(query?.start);
+    else return false;
+    e.preventDefault();
+    return true;
+  };
   return (
-    <div>
+    <div className="relative">
+      {!!suggestions.length && (
+        <ul
+          role="listbox"
+          aria-label={t("channel.composer.mentionLabel")}
+          className="popover absolute bottom-full left-0 z-20 mb-2 min-w-48"
+        >
+          {suggestions.map((name, i) => (
+            <li
+              key={name}
+              role="option"
+              aria-selected={i === highlight}
+              onMouseDown={(e) => {
+                e.preventDefault();
+                choose(name);
+              }}
+              className={`cursor-pointer rounded-lg px-2.5 py-1.5 text-sm ${
+                i === highlight ? "bg-brand-soft text-fg" : "text-fg-soft hover:bg-surface-sunken"
+              }`}
+            >
+              @{name}
+            </li>
+          ))}
+        </ul>
+      )}
+      {!!post.data?.offline?.length && !draft && (
+        <p role="status" className="mb-1 text-xs text-fg-muted">
+          {t("community.willAnswerLater", { names: post.data.offline.join(", ") })}
+        </p>
+      )}
+      {over > 0 && (
+        <p role="alert" className="mb-1 text-xs text-fg-muted">
+          {t("community.tooLong", { n: over })}
+        </p>
+      )}
       {post.error && (
         <p className="note-danger" role="alert">
           {post.error.message}
@@ -358,12 +439,15 @@ function Composer({
           rows={2}
           value={draft}
           readOnly={post.isPending || blocked}
-          maxLength={4000}
+          onSelect={(e) => setCaret(e.currentTarget.selectionStart)}
           onChange={(e) => {
             setDraft(e.target.value);
+            setCaret(e.target.selectionStart);
+            setHighlight(0);
             typing?.edit(e.target.value);
           }}
           onKeyDown={(e) => {
+            if (pick(e)) return;
             if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
               e.preventDefault();
               submit();
@@ -374,7 +458,7 @@ function Composer({
           className="btn-primary btn-sm"
           aria-label={t("common.send")}
           onClick={submit}
-          disabled={post.isPending || blocked || !draft.trim()}
+          disabled={post.isPending || blocked || !draft.trim() || over > 0}
         >
           <Send className="size-4" />
         </button>

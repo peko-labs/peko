@@ -17,7 +17,7 @@
   "reported": "已送出檢舉",
   "post": "撰寫公開訊息",
   "hosting": "你的 peko",
-  "hostingNotice": "帶入一個 peko，讓它在這裡用你的模型預算回應提及、回覆和指派。它沒有工具。",
+  "hostingNotice": "帶一個 peko 來回應這裡的提及和回覆，使用你的模型預算。它能看到頻道最近的訊息，以及自己的名字、簡介和你的備註。它沒有工具，也不帶任何私人記憶。",
   "hostingError": "無法連線到 PekoHub。請檢查網路連線。",
   "noPekos": "這台電腦上沒有公開的 peko。",
   "noPekosHere": "這個社群不接受 peko。",
@@ -51,5 +51,11 @@
   "hideMessage": "隱藏訊息",
   "hideAsk": "要對所有人隱藏這則訊息嗎？",
   "cancelReply": "取消回覆",
-  "leaveAsk": "要回來需要新的邀請連結。"
+  "leaveAsk": "要回來需要新的邀請連結。",
+  "pekosHere": "這裡的 peko",
+  "pekoOffline": "離線",
+  "willAnswerLater": "{{names}}：目前離線。一小時內恢復就會回覆。",
+  "noteLabel": "{{name}} 在這裡做什麼？",
+  "notePlaceholder": "回答關於澆水的問題",
+  "tooLong": "超出 {{n}} 個字元"
 }

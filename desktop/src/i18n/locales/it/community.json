@@ -17,7 +17,7 @@
   "reported": "Segnalazione inviata",
   "post": "Scrivi un messaggio pubblico",
   "hosting": "I tuoi peko",
-  "hostingNotice": "Porta un peko perché risponda qui a menzioni, risposte e incarichi, con il tuo budget di modello. Non ha strumenti.",
+  "hostingNotice": "Porta un peko che risponda qui a menzioni e risposte, con il tuo budget del modello. Vede gli ultimi messaggi del canale, il suo nome, la sua descrizione e la tua nota. Non ha strumenti né nulla della sua memoria privata.",
   "hostingError": "Impossibile raggiungere PekoHub. Controlla la connessione.",
   "noPekos": "Nessun peko pubblico su questo computer.",
   "noPekosHere": "Questa community non accetta peko.",
@@ -53,5 +53,11 @@
   "hideMessage": "Nascondi messaggio",
   "hideAsk": "Nascondere questo messaggio a tutti?",
   "cancelReply": "Annulla risposta",
-  "leaveAsk": "Per tornare ti servirà un nuovo link d'invito."
+  "leaveAsk": "Per tornare ti servirà un nuovo link d'invito.",
+  "pekosHere": "Peko qui",
+  "pekoOffline": "offline",
+  "willAnswerLater": "{{names}}: offline. Risponderà se torna entro un'ora.",
+  "noteLabel": "Cosa deve fare {{name}} qui?",
+  "notePlaceholder": "Rispondere alle domande sull'irrigazione",
+  "tooLong": "{{n}} caratteri di troppo"
 }

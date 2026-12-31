@@ -101,6 +101,10 @@ pub struct HostingChange {
     /// community (ADR-159 D2a).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub invite: Option<String>,
+    /// What its owner wants it to do there, in their words (ADR-159 D2c).
+    /// Kept on this computer; empty clears it, absent leaves it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -112,6 +116,9 @@ pub struct HostedPeko {
     pub enabled: bool,
     /// PekoHub lists it as a member of this community.
     pub member: bool,
+    /// Its owner's note on what it does there.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
 }
 
 /// Request sent from CLI → Daemon

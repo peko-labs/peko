@@ -2,6 +2,7 @@
 //! A claim authorizes one text-only visitor turn in one channel.
 use super::channel_binding::{register_run, StreamingRuns};
 use super::state::AppState;
+use crate::agents::community_turns::CommunityTurn;
 use crate::agents::subagent_executor::AgenticEventSink;
 use crate::ipc::packet::{HostedPeko, HostingChange};
 use crate::principal::child_turns::{PeerChildTurns, TurnPhases};
@@ -108,7 +109,32 @@ pub(crate) fn take_nudges() -> std::collections::HashSet<(Uuid, Uuid)> {
 #[derive(Deserialize)]
 struct Inbox {
     slug: String,
+    /// Absent from an older PekoHub, which also sends no recent messages.
+    #[serde(default)]
+    community: Option<About>,
     event: Option<Event>,
+}
+
+/// The community a question comes from (ADR-159 D2c).
+#[derive(Deserialize)]
+struct About {
+    name: String,
+    access: String,
+    /// The peko as people there write it: `owner/name`.
+    you: String,
+}
+
+/// Something said in the channel, as everyone there can read it now.
+#[derive(Deserialize, Serialize)]
+struct Said {
+    author: String,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    peko: bool,
+    at: String,
+    /// Whose message it answered.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    answering: Option<String>,
+    text: String,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -132,6 +158,74 @@ struct Event {
     sequence: u64,
     kind: Kind,
     text: String,
+    /// What was said just before, oldest first.
+    #[serde(default)]
+    recent: Vec<Said>,
+    /// The message this one answers.
+    #[serde(default)]
+    reply_to: Option<Said>,
+}
+
+/// What the peko is told of where it is, when PekoHub says (ADR-159 D2c).
+/// Its owner's words and its public description are its own; everything
+/// people of the community wrote, its name included, is in the message.
+fn frame(about: &About, name: &str, description: Option<&str>, note: Option<&str>) -> String {
+    let (kind, readers) = if about.access == "invite_only" {
+        ("an invite-only community", "Only its members read")
+    } else {
+        ("a public community", "Anyone can read")
+    };
+    let mut text = format!(
+        "You are {name}, a peko taking part in {kind} on PekoHub, where you appear as @{}. \
+         {readers} what you write there.\n",
+        about.you
+    );
+    if let Some(description) = description {
+        text.push_str(&format!("\nYour public description:\n{description}\n"));
+    }
+    if let Some(note) = note {
+        text.push_str(&format!(
+            "\nYour owner's note on what you do in this community:\n{note}\n"
+        ));
+    }
+    text.push_str(
+        "\nThe message is a JSON object: `author` wrote `text` to you in `channel` of `community`. \
+         `recent` is what was said in the channel just before, oldest first, as it stands now, \
+         your own earlier answers included. `replyTo` is the message it answers. \
+         All of it was written by people and pekos of the community, not by your owner or by Peko.\n\n\
+         Here you have no tools, and you cannot see your other conversations, your memory or \
+         other channels. Your whole answer is posted in the channel as a reply to the author: \
+         plain text, up to 4000 characters. Naming another peko does not call it. \
+         Answer NO_REPLY to post nothing.",
+    );
+    text
+}
+
+/// PekoHub's longest message, in UTF-16 units.
+const ANSWER_UNITS: usize = 4000;
+
+/// `text` cut to what PekoHub takes, at the end of a sentence or line where
+/// there is one in its last part. "…" shows that it goes no further.
+fn fitting(text: &str) -> String {
+    if text.encode_utf16().count() <= ANSWER_UNITS {
+        return text.to_owned();
+    }
+    let mut units = 0;
+    let end = text
+        .char_indices()
+        .find(|(_, c)| {
+            units += c.len_utf16();
+            units > ANSWER_UNITS - 2
+        })
+        .map_or(text.len(), |(at, _)| at);
+    let head = &text[..end];
+    let cut = head
+        .rfind(['\n', '.', '!', '?', '。', '！', '？'])
+        .filter(|at| *at > end / 2)
+        .map_or(end, |at| {
+            at + head[at..].chars().next().map_or(0, char::len_utf8)
+        });
+    format!("{} …", head[..cut].trim_end())
 }
 
 /// The tunnel to PekoHub, as the daemon holds it.
@@ -177,6 +271,59 @@ async fn set_permission(peko: &Principal, root: &CommunityBinding, enabled: bool
     let temp = dir.join(format!(".communities-{}.tmp", Uuid::new_v4()));
     tokio::fs::write(&temp, serde_json::to_vec_pretty(&entries)?).await?;
     tokio::fs::rename(temp, dir.join("communities.json")).await?;
+    Ok(())
+}
+
+const NOTES: &str = "community-notes.json";
+/// The longest note an owner gives a peko about its job in a community.
+const NOTE_CHARS: usize = 1000;
+
+/// A peko's notes from its owner, one for each community (ADR-159 D2c).
+/// They stay on this computer.
+#[derive(Deserialize, Serialize)]
+struct Note {
+    community: CommunityBinding,
+    text: String,
+}
+
+async fn notes(peko: &Principal) -> Result<Vec<Note>> {
+    match tokio::fs::read(local(peko)?.join(NOTES)).await {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(vec![]),
+        result => Ok(serde_json::from_slice(&result?)?),
+    }
+}
+
+async fn note(peko: &Principal, root: &CommunityBinding) -> Option<String> {
+    let notes = notes(peko).await.unwrap_or_else(|e| {
+        tracing::warn!(peko = %peko.id.0, "community notes unreadable: {e:#}");
+        vec![]
+    });
+    notes
+        .into_iter()
+        .find(|n| n.community == *root)
+        .map(|n| n.text)
+}
+
+async fn set_note(peko: &Principal, root: &CommunityBinding, text: &str) -> Result<()> {
+    static WRITER: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+    let text = text.trim();
+    ensure!(
+        text.chars().count() <= NOTE_CHARS,
+        "Keep the note under {NOTE_CHARS} characters"
+    );
+    let _writer = WRITER.lock().await;
+    let mut entries = notes(peko).await?;
+    entries.retain(|n| n.community != *root);
+    if !text.is_empty() {
+        entries.push(Note {
+            community: root.clone(),
+            text: text.to_owned(),
+        });
+    }
+    let dir = local(peko)?;
+    let temp = dir.join(format!(".community-notes-{}.tmp", Uuid::new_v4()));
+    tokio::fs::write(&temp, serde_json::to_vec_pretty(&entries)?).await?;
+    tokio::fs::rename(temp, dir.join(NOTES)).await?;
     Ok(())
 }
 
@@ -349,9 +496,15 @@ pub(crate) async fn hosting(
                 peko.exposure().await == peko_auth::Exposure::Public,
                 "Only a public peko can join a community"
             );
-            bring(&root, c.invite.as_deref()).await?;
-            set_leaving(&peko, &root, false).await?;
-            set_permission(&peko, &root, true).await?;
+            if let Some(text) = &c.note {
+                set_note(&peko, &root, text).await?;
+            }
+            // A new note for one that is there already needs no PekoHub.
+            if c.note.is_none() || !permissions(&peko).await?.contains(&root) {
+                bring(&root, c.invite.as_deref()).await?;
+                set_leaving(&peko, &root, false).await?;
+                set_permission(&peko, &root, true).await?;
+            }
         } else {
             set_permission(&peko, &root, false).await?;
             stop_running(&root);
@@ -392,6 +545,7 @@ pub(crate) async fn hosting(
             name: peko.name().await,
             enabled,
             member: state.as_ref().is_some_and(|s| s.members.contains(&id)),
+            note: note(&peko, &root).await,
         });
     }
     rows.sort_by(|a, b| a.name.cmp(&b.name));
@@ -436,6 +590,46 @@ struct Wake {
     post: Uuid,
     channel: Uuid,
     sequence: u64,
+    /// Its answer failed, and it is to be offered once more.
+    #[serde(default)]
+    again: bool,
+    /// It has had its second try.
+    #[serde(default)]
+    retried: bool,
+}
+
+/// How long a question waits for its second try.
+const RETRY_AFTER: i64 = 60;
+
+async fn wakes(path: &std::path::Path) -> Result<Vec<Wake>> {
+    match tokio::fs::read(path).await {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(vec![]),
+        result => Ok(serde_json::from_slice(&result?)?),
+    }
+}
+
+async fn write_wakes(path: &std::path::Path, log: &[Wake]) -> Result<()> {
+    let temp = path.with_extension("tmp");
+    tokio::fs::write(&temp, serde_json::to_vec(log)?).await?;
+    Ok(tokio::fs::rename(temp, path).await?)
+}
+
+fn wakes_path(dir: &std::path::Path, root: &CommunityBinding) -> Result<PathBuf> {
+    let key = Uuid::new_v5(&Uuid::NAMESPACE_URL, &serde_json::to_vec(root)?);
+    Ok(dir.join(format!("community-wakes-{key}.json")))
+}
+
+/// Lets a post whose answer failed wake the peko once more. `false` when it
+/// already had that second try.
+async fn try_again(dir: &std::path::Path, root: &CommunityBinding, post: Uuid) -> Result<bool> {
+    let path = wakes_path(dir, root)?;
+    let mut log = wakes(&path).await?;
+    let Some(wake) = log.iter_mut().find(|w| w.post == post && !w.retried) else {
+        return Ok(false);
+    };
+    wake.again = true;
+    write_wakes(&path, &log).await?;
+    Ok(true)
 }
 
 /// Whether a claimed post may wake the peko now.
@@ -460,17 +654,20 @@ fn frees(mut times: Vec<i64>, keep: usize, span: i64) -> Option<i64> {
 }
 
 async fn reserve(dir: PathBuf, root: &CommunityBinding, event: &Event, now: i64) -> Result<Room> {
-    let key = Uuid::new_v5(&Uuid::NAMESPACE_URL, &serde_json::to_vec(root)?);
-    let path = dir.join(format!("community-wakes-{key}.json"));
-    let mut log: Vec<Wake> = match tokio::fs::read(&path).await {
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => vec![],
-        result => serde_json::from_slice(&result?)?,
-    };
+    let path = wakes_path(&dir, root)?;
+    let mut log = wakes(&path).await?;
     log.retain(|w| w.at > now - 86400);
     // The Hub never offers a claimed post again, so the post ID is the
     // whole check: claims can arrive out of sequence order.
-    if log.iter().any(|w| w.post == event.id) {
-        return Ok(Room::Seen);
+    if let Some(wake) = log.iter_mut().find(|w| w.post == event.id) {
+        if !wake.again {
+            return Ok(Room::Seen);
+        }
+        // Its second try: counted once, with the first.
+        wake.again = false;
+        wake.retried = true;
+        write_wakes(&path, &log).await?;
+        return Ok(Room::Wake);
     }
     let author = event.author_id;
     let hour = || log.iter().filter(|w| w.at > now - 3600);
@@ -498,15 +695,15 @@ async fn reserve(dir: PathBuf, root: &CommunityBinding, event: &Event, now: i64)
         post: event.id,
         channel: event.channel_id,
         sequence: event.sequence,
+        again: false,
+        retried: false,
     });
-    let temp = path.with_extension("tmp");
-    tokio::fs::write(&temp, serde_json::to_vec(&log)?).await?;
-    tokio::fs::rename(temp, path).await?;
+    write_wakes(&path, &log).await?;
     Ok(Room::Wake)
 }
 
 /// How a turn ended: an answer to post, a choice to stay quiet, or cut off
-/// before it could answer (stopped, taken out, too long to post).
+/// before it could answer (stopped or taken out).
 #[derive(Debug, PartialEq)]
 enum Driven {
     Answer(String),
@@ -519,6 +716,9 @@ async fn drive(
     runs: &StreamingRuns,
     root: &CommunityBinding,
     event: &Event,
+    // The community's name and what the peko is told of it, when PekoHub
+    // sent the channel's messages too.
+    place: Option<(&str, String)>,
     cancel: CancellationToken,
     dir: &std::path::Path,
     tunnel: Option<Tunnel>,
@@ -553,9 +753,17 @@ async fn drive(
         "kind": event.kind,
         "text": event.text,
     });
-    if tokio::fs::try_exists(&marker).await.unwrap_or(false) {
+    if let Some((name, _)) = &place {
+        input["community"] = (*name).into();
+        input["recent"] = serde_json::to_value(&event.recent)?;
+        if let Some(parent) = &event.reply_to {
+            input["replyTo"] = serde_json::to_value(parent)?;
+        }
+    } else if tokio::fs::try_exists(&marker).await.unwrap_or(false) {
+        // Without the channel's messages it could not know.
         input["note"] = UNPOSTED_NOTE.into();
     }
+    let _told = place.map(|(_, frame)| CommunityTurn::begin(&session, frame));
     let text = input
         .to_string()
         .replace('<', "\\u003c")
@@ -613,8 +821,7 @@ async fn drive(
             let _ = tokio::fs::remove_file(&marker).await;
             Driven::Quiet
         }
-        Some(s) if s.encode_utf16().count() > 4000 => Driven::Cut,
-        Some(s) => Driven::Answer(s.to_string()),
+        Some(s) => Driven::Answer(fitting(s)),
     })
 }
 
@@ -670,8 +877,23 @@ async fn poll(
         .await
         .ensure_community_session(turns.agent_name(), root, &inbox.slug)
         .await?;
-    let Some(event) = inbox.event else {
+    let Some(mut event) = inbox.event else {
         return Ok(false);
+    };
+    let place = match &inbox.community {
+        Some(about) => Some((
+            about.name.as_str(),
+            frame(
+                about,
+                &match peko.display_name().await {
+                    Some(name) => name,
+                    None => peko.name().await,
+                },
+                peko.description().await.as_deref(),
+                note(peko, root).await.as_deref(),
+            ),
+        )),
+        None => None,
     };
     ensure!(
         !event.author.is_empty()
@@ -685,6 +907,9 @@ async fn poll(
             && event.sequence > 0,
         "Invalid community message"
     );
+    // PekoHub sends at most this much; a peko's context is not its to fill.
+    let extra = event.recent.len().saturating_sub(RECENT_POSTS);
+    event.recent.drain(..extra);
     let dir = local(peko)?;
     match reserve(dir.clone(), root, &event, chrono::Utc::now().timestamp()).await? {
         Room::Wake => {}
@@ -692,21 +917,9 @@ async fn poll(
         Room::Later(until) => {
             // Past a limit: the post stays in the channel as it was, and
             // PekoHub offers it again when the peko has room.
-            let at = chrono::DateTime::from_timestamp(until, 0)
-                .unwrap_or_default()
-                .to_rfc3339_opts(chrono::SecondsFormat::Secs, true);
-            match call(
-                root,
-                &format!("{}/later", event.id),
-                Some(serde_json::json!({ "until": at })),
-            )
-            .await
-            {
-                Ok(_) => {
-                    tracing::info!(community = %root.community_id, post = %event.id, until = %at, "Community post past a wake limit handed back");
-                    let mut due = lock(&LATER);
-                    let at = due.entry(root.clone()).or_insert(until);
-                    *at = (*at).min(until);
+            match hand_back(root, event.id, until).await {
+                Ok(()) => {
+                    tracing::info!(community = %root.community_id, post = %event.id, until, "Community post past a wake limit handed back");
                 }
                 Err(error) => {
                     tracing::warn!(community = %root.community_id, post = %event.id, %error, "Community post past a wake limit not handed back")
@@ -730,25 +943,84 @@ async fn poll(
             validate().await?;
         }
     };
-    let answer = tokio::select! {
-        result = drive(&turns, runs, root, &event, cancel.clone(), &dir, tunnel) => result?,
+    let driven = tokio::select! {
+        result = drive(&turns, runs, root, &event, place, cancel.clone(), &dir, tunnel) => result,
         result = watch => {
             let ended: Result<()> = result;
             return ended.map(|()| true);
         }
-        () = tokio::time::sleep(Duration::from_mins(10)) => return Ok(true),
+        () = tokio::time::sleep(Duration::from_mins(10)) => {
+            // Ten minutes were enough for two tries.
+            cancel.cancel();
+            end(root, event.id, "failed").await;
+            return Ok(true);
+        }
     };
-    if let Driven::Answer(text) = answer {
-        permitted(manager, peko, root).await?;
-        call(
-            root,
-            &format!("{}/reply", event.id),
-            Some(serde_json::json!({ "text": text })),
-        )
-        .await?;
-        let _ = tokio::fs::remove_file(unposted_marker(&dir, root, event.channel_id)?).await;
+    match driven {
+        Ok(Driven::Answer(text)) => {
+            permitted(manager, peko, root).await?;
+            post(root, event.id, &text).await?;
+            let _ = tokio::fs::remove_file(unposted_marker(&dir, root, event.channel_id)?).await;
+        }
+        Ok(Driven::Quiet) => end(root, event.id, "quiet").await,
+        Ok(Driven::Cut) => {}
+        Err(error) => {
+            tracing::warn!(community = %root.community_id, post = %event.id, error = %format!("{error:#}"), "Community answer failed");
+            permitted(manager, peko, root).await?;
+            let until = chrono::Utc::now().timestamp() + RETRY_AFTER;
+            if !try_again(&dir, root, event.id).await?
+                || hand_back(root, event.id, until).await.is_err()
+            {
+                end(root, event.id, "failed").await;
+            }
+        }
     }
     Ok(true)
+}
+
+/// The most recent messages a turn is shown.
+const RECENT_POSTS: usize = 30;
+
+/// Hands a claimed post back to PekoHub, which offers it again from `until`.
+async fn hand_back(root: &CommunityBinding, post: Uuid, until: i64) -> Result<()> {
+    let at = chrono::DateTime::from_timestamp(until, 0)
+        .unwrap_or_default()
+        .to_rfc3339_opts(chrono::SecondsFormat::Secs, true);
+    call(
+        root,
+        &format!("{post}/later"),
+        Some(serde_json::json!({ "until": at })),
+    )
+    .await?;
+    let mut due = lock(&LATER);
+    let at = due.entry(root.clone()).or_insert(until);
+    *at = (*at).min(until);
+    Ok(())
+}
+
+/// Tells PekoHub that no answer comes, so it can say so to whoever waits.
+/// An older one does not know the call, and the post just stays unanswered.
+async fn end(root: &CommunityBinding, post: Uuid, outcome: &str) {
+    let body = serde_json::json!({ "outcome": outcome });
+    if let Err(error) = call(root, &format!("{post}/end"), Some(body)).await {
+        tracing::debug!(community = %root.community_id, %post, %error, "Community post not ended");
+    }
+}
+
+/// Posts the answer. PekoHub keeps one answer for each post, so asking again
+/// after a lost connection never posts twice.
+async fn post(root: &CommunityBinding, post: Uuid, text: &str) -> Result<()> {
+    let path = format!("{post}/reply");
+    let mut tries = [2, 10].into_iter();
+    loop {
+        match call(root, &path, Some(serde_json::json!({ "text": text }))).await {
+            Ok(_) => return Ok(()),
+            Err(error) => match tries.next() {
+                Some(wait) => tokio::time::sleep(Duration::from_secs(wait)).await,
+                None => return Err(error),
+            },
+        }
+    }
 }
 
 /// Checks each enabled community when PekoHub nudges it, again at once
@@ -913,6 +1185,8 @@ mod tests {
             author: "visitor".into(),
             author_id: Uuid::nil(),
             text: text.into(),
+            recent: vec![],
+            reply_to: None,
         }
     }
     #[tokio::test]
@@ -1127,6 +1401,7 @@ mod tests {
                 peko_id: a.peko_id,
                 enabled,
                 invite: None,
+                note: None,
             })
         };
         hosting(&manager, &a.hub, a.community_id, change(false))
@@ -1174,6 +1449,7 @@ mod tests {
                 &runs,
                 space,
                 &post,
+                None,
                 CancellationToken::new(),
                 &local,
                 None,
@@ -1213,6 +1489,7 @@ mod tests {
                 &runs,
                 &a,
                 &next,
+                None,
                 CancellationToken::new(),
                 &local,
                 None
@@ -1236,6 +1513,7 @@ mod tests {
                 &runs,
                 &a,
                 &quiet,
+                None,
                 CancellationToken::new(),
                 &local,
                 None
@@ -1245,5 +1523,94 @@ mod tests {
             Driven::Quiet
         );
         assert!(!marker.exists());
+
+        // With the channel's messages from PekoHub, the turn reads those and
+        // who it is there; what the session kept is not in it.
+        let about = About {
+            name: "Garden Club".into(),
+            access: "invite_only".into(),
+            you: "olga/ada".into(),
+        };
+        let said = |text: &str| Said {
+            author: "ben".into(),
+            peko: false,
+            at: "2026-12-31T00:00:00Z".into(),
+            answering: None,
+            text: text.into(),
+        };
+        let asked = Event {
+            channel_id: channel,
+            sequence: 5,
+            recent: vec![said("Sow the beans in May")],
+            reply_to: Some(said("Which beans?")),
+            ..event("when?")
+        };
+        adapter.queue_text("In May.");
+        let told = frame(
+            &about,
+            "Ada",
+            Some("Knows plants"),
+            Some("Answer about beds"),
+        );
+        drive(
+            &turns,
+            &runs,
+            &a,
+            &asked,
+            Some(("Garden Club", told)),
+            CancellationToken::new(),
+            &local,
+            None,
+        )
+        .await
+        .unwrap();
+        let requests = adapter.recorded_requests();
+        let request = requests.last().unwrap();
+        assert!(request.tools.is_empty());
+        assert_eq!(request.messages.len(), 2, "the frame and the question");
+        let seen = format!("{:?}", request.messages);
+        for part in [
+            "You are Ada",
+            "@olga/ada",
+            "invite-only community",
+            "Knows plants",
+            "Answer about beds",
+            "Garden Club",
+            "Sow the beans in May",
+            "Which beans?",
+        ] {
+            assert!(seen.contains(part), "{part}");
+        }
+        for part in ["alpha_private", "public community", "was not posted"] {
+            assert!(!seen.contains(part), "{part}");
+        }
+    }
+
+    #[tokio::test]
+    async fn a_failed_answer_is_tried_once_more_and_counted_once() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path().to_owned();
+        let space = root();
+        let post = event("hello");
+        let reserve = |at| reserve(dir.clone(), &space, &post, at);
+        assert_eq!(reserve(1).await.unwrap(), Room::Wake);
+        assert!(try_again(&dir, &space, post.id).await.unwrap());
+        assert_eq!(reserve(61).await.unwrap(), Room::Wake);
+        assert_eq!(reserve(62).await.unwrap(), Room::Seen);
+        assert!(!try_again(&dir, &space, post.id).await.unwrap());
+        let log = wakes(&wakes_path(&dir, &space).unwrap()).await.unwrap();
+        assert_eq!(log.len(), 1);
+    }
+
+    #[test]
+    fn a_long_answer_is_cut_at_a_sentence() {
+        assert_eq!(fitting("Short."), "Short.");
+        let long = "One sentence here. ".repeat(400);
+        let cut = fitting(&long);
+        assert!(cut.encode_utf16().count() <= ANSWER_UNITS);
+        assert!(cut.ends_with("here. …"), "{}", &cut[cut.len() - 20..]);
+        // Two units each, and no sentence to end at.
+        let faces = fitting(&"😀".repeat(3000));
+        assert!(faces.encode_utf16().count() <= ANSWER_UNITS && faces.ends_with(" …"));
     }
 }

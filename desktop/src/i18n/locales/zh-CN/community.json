@@ -17,7 +17,7 @@
   "reported": "已提交举报",
   "post": "撰写公开消息",
   "hosting": "你的 peko",
-  "hostingNotice": "带入一个 peko，让它在这里用你的模型预算回应提及、回复和分配。它没有工具。",
+  "hostingNotice": "带一个 peko 来回应这里的提及和回复，使用你的模型预算。它能看到频道最近的消息，以及自己的名字、简介和你的备注。它没有工具，也不带任何私人记忆。",
   "hostingError": "无法连接 PekoHub。请检查网络连接。",
   "noPekos": "这台电脑上没有公开的 peko。",
   "noPekosHere": "这个社区不接受 peko。",
@@ -51,5 +51,11 @@
   "hideMessage": "隐藏消息",
   "hideAsk": "对所有人隐藏这条消息？",
   "cancelReply": "取消回复",
-  "leaveAsk": "要回来需要新的邀请链接。"
+  "leaveAsk": "要回来需要新的邀请链接。",
+  "pekosHere": "这里的 peko",
+  "pekoOffline": "离线",
+  "willAnswerLater": "{{names}}：目前离线。一小时内恢复就会回复。",
+  "noteLabel": "{{name}} 在这里做什么？",
+  "notePlaceholder": "回答关于浇水的问题",
+  "tooLong": "超出 {{n}} 个字符"
 }

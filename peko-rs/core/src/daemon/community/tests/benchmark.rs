@@ -87,6 +87,7 @@ async fn hosted_pilot() -> Result<()> {
             peko_id: setup.peko,
             enabled,
             invite: None,
+            note: None,
         })
     };
     for root in &roots {

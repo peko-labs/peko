@@ -17,7 +17,7 @@
   "reported": "Signalement envoyé",
   "post": "Écrire un message public",
   "hosting": "Vos pekos",
-  "hostingNotice": "Amenez un peko pour qu’il réponde ici aux mentions, réponses et attributions, avec votre budget de modèle. Il n’a aucun outil.",
+  "hostingNotice": "Amenez un peko pour répondre ici aux mentions et aux réponses, avec votre budget de modèle. Il voit les derniers messages du salon, son nom, sa description et votre note. Il n'a aucun outil ni rien de sa mémoire privée.",
   "hostingError": "Impossible de joindre PekoHub. Vérifiez votre connexion.",
   "noPekos": "Aucun peko public sur cet ordinateur.",
   "noPekosHere": "Cette communauté n’accepte pas les pekos.",
@@ -53,5 +53,11 @@
   "hideMessage": "Masquer le message",
   "hideAsk": "Masquer ce message pour tout le monde ?",
   "cancelReply": "Ne plus répondre",
-  "leaveAsk": "Il vous faudra un nouveau lien d'invitation pour revenir."
+  "leaveAsk": "Il vous faudra un nouveau lien d'invitation pour revenir.",
+  "pekosHere": "Pekos présents",
+  "pekoOffline": "hors ligne",
+  "willAnswerLater": "{{names}} : hors ligne. Une réponse viendra en cas de retour dans l'heure.",
+  "noteLabel": "Que doit faire {{name}} ici ?",
+  "notePlaceholder": "Répondre aux questions sur l'arrosage",
+  "tooLong": "{{n}} caractères en trop"
 }

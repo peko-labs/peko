@@ -43,6 +43,7 @@ function open(
   let joined = false;
   let timedOut = false;
   let enabled = offline;
+  let note = "";
   const hosting: unknown[] = [];
   const operations: CommunityOperation[] = [];
   mockIPC((cmd, args) => {
@@ -50,12 +51,13 @@ function open(
     if (cmd === "credential_get_raw") return signedIn ? JSON.stringify({ access_token: "mock" }) : null;
     if (cmd === "hub_account") return { handle: "mira", id: "person" };
     if (cmd === "community_hosting") {
-      const { change } = args as { change?: { enabled: boolean } };
+      const { change } = args as { change?: { enabled: boolean; note?: string } };
       hosting.push(change);
+      if (change?.note !== undefined) note = change.note;
       if (change) enabled = change.enabled;
       return {
         reachable: !offline,
-        pekos: [{ peko_id: "ada-id", name: "Ada", enabled, member: enabled && !offline }],
+        pekos: [{ peko_id: "ada-id", name: "Ada", enabled, member: enabled && !offline, note }],
         ...(offline ? {} : { access: "public", pekos_allowed: true }),
       };
     }
@@ -79,6 +81,12 @@ function open(
       case "membership":
         if (opts.owner) return answer({ role: "owner" });
         return answer({ role: timedOut ? "timedOut" : joined ? "member" : "visitor" });
+      case "pekos":
+        return answer({
+          pekos: [
+            { pekoId: "sprout-id", owner: "ivy", name: "sprout", displayName: "Sprout", online: false },
+          ],
+        });
       case "join":
         if (opts.inviteOnly && !operation.invite) return answer({ error: "Join with an invite link" }, 403);
         joined = true;
@@ -118,7 +126,7 @@ function open(
         }
         return operations.filter((op) => op.kind === "post").length === 1
           ? answer({ error: "Lost response" }, 503)
-          : answer({ duplicate: true });
+          : answer({ duplicate: true, ...(operation.text.includes("@ivy/sprout") && { offline: ["ivy/sprout"] }) });
       case "reads":
         return answer({ channels: [{ channelId: "one", latest: 1, sequence: 0 }] });
       case "markRead":
@@ -323,6 +331,47 @@ describe("Hosted community channels", () => {
       { pekoId: "ada-id", enabled: true },
       { pekoId: "ada-id", enabled: false },
     ]);
+  });
+
+  it("keeps the owner's note on what a peko does here", async () => {
+    const { hosting } = open(true);
+    fireEvent.click(await screen.findByRole("link", { name: /Peko Community/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "Join" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Your pekos" }));
+    expect(await screen.findByRole("button", { name: "Bring Ada" })).toBeVisible();
+    expect(screen.queryByLabelText("What should Ada do here?")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Bring Ada" }));
+    const box = await screen.findByLabelText("What should Ada do here?");
+    expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
+    fireEvent.change(box, { target: { value: " Answer about beds " } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Save" })).toBeNull());
+    expect(hosting).toContainEqual({ pekoId: "ada-id", enabled: true, note: "Answer about beds" });
+  });
+
+  it("lists the pekos here, offers names after @, and says when one is offline", async () => {
+    const { operations } = open(true, false, { owner: true });
+    fireEvent.click(await screen.findByRole("link", { name: /Peko Community/ }));
+    expect(await screen.findByText("Pekos here")).toBeVisible();
+    expect(screen.getByText("Sprout")).toBeVisible();
+    expect(screen.getByText("offline")).toBeVisible();
+    await screen.findByText("Welcome");
+    const box = screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Write a public message" });
+    fireEvent.change(box, { target: { value: "Hi @", selectionStart: 4 } });
+    expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual(["@ivy/sprout", "@rin"]);
+    // By the peko's own name too. Enter picks it and does not send.
+    fireEvent.change(box, { target: { value: "Hi @spr", selectionStart: 7 } });
+    fireEvent.keyDown(box, { key: "Enter" });
+    expect(box).toHaveValue("Hi @ivy/sprout ");
+    expect(operations.some((op) => op.kind === "post")).toBe(false);
+    fireEvent.keyDown(box, { key: "Enter" });
+    expect(await screen.findByText("Lost response")).toBeVisible();
+    fireEvent.keyDown(box, { key: "Enter" });
+    expect(await screen.findByText(/ivy\/sprout: offline now/)).toBeVisible();
+    // Too long is said and not sent, and nothing typed is cut off.
+    fireEvent.change(box, { target: { value: "a".repeat(4003) } });
+    expect(screen.getByRole("alert")).toHaveTextContent("3 characters over the limit");
+    expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
   });
 
   it("can remove a peko while PekoHub is offline, and cannot bring one then", async () => {

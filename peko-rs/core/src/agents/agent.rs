@@ -1511,6 +1511,10 @@ impl peko_engine::AgentView for Agent {
         crate::agents::unposted_turns::is_unposted(session)
     }
 
+    fn community_frame(&self, session: &str) -> Option<String> {
+        crate::agents::community_turns::frame(session)
+    }
+
     fn starts_with_short_tools(&self) -> bool {
         self.config.delegated
     }
