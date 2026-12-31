@@ -2454,6 +2454,29 @@ pub async fn principal_set_access(
     access_envelope(value)
 }
 
+/// Whether a local peko's commands run in the sandbox, after setting it to
+/// `on` when that is given. `available` is false where there is none.
+#[tauri::command]
+pub async fn peko_sandbox(name: String, on: Option<bool>) -> Result<serde_json::Value, String> {
+    let client = crate::ipc::engine().await?;
+    let value = client
+        .peko_sandbox(&name, on)
+        .await
+        .map_err(|e| format!("peko_sandbox failed: {e}"))?;
+    match value.get("type").and_then(|t| t.as_str()) {
+        Some("peko_sandbox") => {
+            let is = |k: &str| value.get(k).and_then(serde_json::Value::as_bool) == Some(true);
+            Ok(serde_json::json!({ "available": is("available"), "on": is("on") }))
+        }
+        Some("error") => Err(value
+            .get("message")
+            .and_then(|m| m.as_str())
+            .unwrap_or("runtime error")
+            .to_string()),
+        _ => Err(format!("unexpected sandbox response: {value}")),
+    }
+}
+
 #[cfg(test)]
 mod access_tests {
     use super::access_envelope;

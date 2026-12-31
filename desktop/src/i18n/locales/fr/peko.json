@@ -213,6 +213,11 @@
     "remoteHint": "Demandez au propriétaire de {{name}} de vous lire le code qu'il voit. S'il correspond, vous joignez le {{name}} qu'il connaît.",
     "unknown": "Cet ordinateur ne l'a pas encore rencontré, il n'a donc pas de code."
   },
+  "sandbox": {
+    "title": "Exécuter ses commandes dans un bac à sable",
+    "hint": "Les commandes que {{name}} exécute sur ce Mac ne peuvent alors plus modifier ses règles, lire les clés de Peko, répondre à ta place, ni ouvrir et contrôler d'autres apps. Docker et les outils qui ont leur propre bac à sable n'y fonctionnent plus.",
+    "limits": "Cela couvre les commandes, les workflows et les hooks. Cela ne couvre pas les outils de fichiers, le navigateur, l'utilisation de l'ordinateur, les serveurs MCP ni les étapes d'installation de {{name}}. Les commandes accèdent toujours à tes fichiers et à Internet."
+  },
   "sharing": {
     "title": "Partage",
     "loading": "Chargement du partage…",

@@ -795,6 +795,10 @@ async fn spawn(
 ) -> Result<(bool, String), String> {
     let workspace = &principal.workspace_path;
     let name = principal.name().await;
+    let sandboxed = |program: &std::ffi::OsStr| {
+        crate::security::shell_sandbox::command(program, Some(&principal.id.0))
+            .map_err(|e| format!("could not start: {e:#}"))
+    };
     let mut command = match &hook.run {
         Run::Workflow(file) => {
             let script = crate::tools::builtin::workflow::resolve_workflow_path(
@@ -805,7 +809,7 @@ async fn spawn(
             let (python, args) = crate::tools::builtin::workflow::find_python()
                 .await
                 .map_err(|e| e.to_string())?;
-            let mut c = tokio::process::Command::new(python);
+            let mut c = sandboxed(python.as_ref())?;
             c.args(args).arg(script).current_dir(workspace);
             c
         }
@@ -816,7 +820,7 @@ async fn spawn(
             } else {
                 PathBuf::from(program)
             };
-            let mut c = tokio::process::Command::new(program);
+            let mut c = sandboxed(program.as_ref())?;
             c.args(args).current_dir(&hook.dir);
             c
         }

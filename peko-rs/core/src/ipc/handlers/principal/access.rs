@@ -92,6 +92,54 @@ pub(super) async fn set(
     view(request_id, name, &principal, host).await
 }
 
+/// Whether `name`'s commands run in the sandbox, after setting it to `on`
+/// when that is given.
+pub(super) async fn sandbox(
+    request_id: u64,
+    name: &str,
+    on: Option<bool>,
+    caller: &CallerContext,
+    host: &dyn PrincipalHost,
+) -> ResponsePacket {
+    use crate::security::shell_sandbox;
+
+    let Some(principal) = host.principal_manager().get_by_name(name).await else {
+        return error(request_id, format!("Peko '{name}' not loaded"));
+    };
+    if owner_only(caller, &principal, host).await.is_err() {
+        return error(
+            request_id,
+            "only this peko's owner, from this computer, sets how its commands run".into(),
+        );
+    }
+    let runtime_dir = crate::common::paths::PathResolver::default().runtime_dir();
+    let peko = &principal.id.0;
+    if let Some(on) = on {
+        if let Err(e) = shell_sandbox::set(&runtime_dir, peko, on) {
+            return error(request_id, format!("{e:#}"));
+        }
+        if let Some(audit) = host.observability() {
+            let _ = audit
+                .audit_security_with_caller(
+                    Some(&caller.subject()),
+                    "principal.sandbox_changed",
+                    Some(peko),
+                    serde_json::json!({ "on": on }),
+                )
+                .await;
+        }
+    }
+    match shell_sandbox::is_on(&runtime_dir, peko) {
+        Ok(on) => ResponsePacket::PekoSandbox {
+            request_id,
+            name: name.to_string(),
+            available: shell_sandbox::AVAILABLE,
+            on,
+        },
+        Err(e) => error(request_id, format!("{e:#}")),
+    }
+}
+
 /// The rules as the file has them now, with names for the people.
 async fn view(
     request_id: u64,

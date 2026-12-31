@@ -359,6 +359,22 @@ pub enum PrincipalCommands {
         actor: Option<String>,
     },
 
+    /// Run a peko's commands in a sandbox, on a Mac (off at first)
+    ///
+    /// Without `on` or `off`, says whether it is on. In the sandbox, what a
+    /// peko runs keeps your files and the network, and cannot change the
+    /// peko's rules, read the engine's keys, answer for you, or
+    /// open and control other apps. Docker, and tools with a sandbox of
+    /// their own, do not work in it. It does not cover the peko's file
+    /// tools, its browser, computer use, its MCP servers or its setup steps.
+    Sandbox {
+        /// Peko name
+        name: String,
+        /// `on` or `off`
+        #[arg(value_parser = ["on", "off"])]
+        state: Option<String>,
+    },
+
     /// Revoke a permission from a peko
     Revoke {
         /// Peko name
@@ -613,6 +629,9 @@ pub async fn handle_principal(
             action,
             actor,
         } => access(&name, action, actor, json).await,
+        PrincipalCommands::Sandbox { name, state } => {
+            sandbox(&name, state.map(|s| s == "on"), json).await
+        }
         PrincipalCommands::Permissions { name } => list_permissions(&name).await,
         PrincipalCommands::Invite { name, scope, ttl } => mint_invite(&name, scope, &ttl).await,
         PrincipalCommands::RevokeInvite { name, jti } => revoke_invite(&name, &jti).await,
@@ -2228,6 +2247,35 @@ async fn set_block(
 }
 
 /// ADR-134 D15: show or change a peko's access matrix.
+/// `peko sandbox <peko> [on|off]`.
+async fn sandbox(name: &str, on: Option<bool>, json: bool) -> Result<()> {
+    let client = DaemonClient::connect().await?;
+    let response = client
+        .request_response(RequestPacket::PekoSandbox {
+            request_id: 0,
+            name: name.to_string(),
+            on,
+        })
+        .await?;
+    match response {
+        ResponsePacket::PekoSandbox { .. } if json => {
+            println!("{}", serde_json::to_string_pretty(&response)?);
+        }
+        ResponsePacket::PekoSandbox {
+            available: false, ..
+        } => println!("The sandbox for a peko's commands is on the Mac only for now."),
+        ResponsePacket::PekoSandbox { on: true, .. } => {
+            println!("{name}'s commands run in the sandbox.");
+        }
+        ResponsePacket::PekoSandbox { on: false, .. } => {
+            println!("{name}'s commands run without a sandbox.");
+        }
+        ResponsePacket::Error { message, .. } => anyhow::bail!(message),
+        other => anyhow::bail!("unexpected answer: {other:?}"),
+    }
+    Ok(())
+}
+
 async fn access(
     name: &str,
     action: Option<AccessAction>,

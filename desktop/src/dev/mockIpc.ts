@@ -25,6 +25,7 @@ const mockMods = [
 const mockInstalled = new Set<string>();
 let mockActive: string | null = null;
 let mockTypingShown = true;
+let mockSandbox = false;
 
 /** A peko's sharing (runtime ADR-113), changed by `principal_set_access`. */
 // A peko's spend this day, near its budget so the chat meter shows amber.
@@ -1357,6 +1358,11 @@ function handle(cmd: string, args: Record<string, unknown> = {}): unknown {
     case "principal_set_limits":
       mockLimits = (args as { config: typeof mockLimits }).config;
       return mockUsage();
+    case "peko_sandbox": {
+      const a = args as { on?: boolean | null };
+      mockSandbox = a.on ?? mockSandbox;
+      return { available: true, on: mockSandbox };
+    }
     case "principal_access":
       return mockAccess;
     case "principal_set_access": {
