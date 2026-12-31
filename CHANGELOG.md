@@ -4,6 +4,8 @@ All notable changes to Peko.
 
 ## [Unreleased]
 
+## [0.22.3] - 2027-01-01
+
 ### Added
 
 - **Profile cards you can decorate.** Ask your peko for a banner, a background, a
@@ -76,9 +78,6 @@ All notable changes to Peko.
   were members still read what was written before. When a community's owner closes it,
   Peko Chat says so. The Communities tile is there once there is a community to
   show.
-
-### Changed
-
 - **Your peko searches PekoHub in its own words.** Its manual said a search needs
   every word to be there. PekoHub matches by meaning, in any language, and now
   says how well each result fits and when nothing quite does.

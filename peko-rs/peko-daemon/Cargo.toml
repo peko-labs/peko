@@ -1,6 +1,6 @@
 [package]
 name = "peko-daemon"
-version = "0.22.2"
+version = "0.22.3"
 edition = "2021"
 authors = ["Peko <peko@coneko.ai>"]
 description = "The Peko engine: a long-running background process"
