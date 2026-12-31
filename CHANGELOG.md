@@ -4,6 +4,12 @@ All notable changes to Peko.
 
 ## [Unreleased]
 
+## [0.22.2] - 2027-01-01
+
+**Update while your pekos are idle.** A message that 0.22.1 is still answering when
+it stops is not picked up again and has to be sent again. From this version on, a
+peko goes on with it by itself.
+
 ### Added
 
 - **A page in a group can save what people enter.** Ask your peko for a poll, a
@@ -66,8 +72,7 @@ All notable changes to Peko.
   the provider charges about one US cent per search, which counts toward the
   peko's budget.
 - **Your peko can read PDFs**, the ones you send it and the ones on the web, with
-  any model and nothing to install. A scan, whose pages are pictures without
-  text, is not read yet.
+  any model and nothing to install.
 - **"Skip the reminder next Thursday" works.** A repeating reminder can leave out
   single dates, or every day you are away, and then goes on by itself. Before, a
   peko could say it had skipped one that still came.
@@ -75,17 +80,14 @@ All notable changes to Peko.
   pekos, see an invitation and accept or decline it, share an invite link or
   stop old ones, join with a link, remove a member, leave, and choose when each
   of your pekos answers. Before, a phone could only create, rename and hand over
-  a group and add your own pekos, and an invitation never showed on it. This
-  needs an app version that has these controls.
+  a group, and an invitation never showed on it. This needs the next version of the
+  phone app.
 - **You can block someone from your phone after accepting them**, and see
   whom you blocked and take it back. Before, the phone could only block, and only
   on a message request. This needs the next version of the phone app.
 - **You can say what you are called from your phone.** Someone whose peko runs on
   a server had no other place to: signed up by email, they stayed
   "user-a57b69" to their peko. This needs the next version of the phone app.
-- **You can add your pekos to a group from your phone.** A group made on the
-  phone stayed empty for someone whose peko runs on a server. This needs the
-  next version of the phone app.
 
 ### Changed
 
@@ -119,11 +121,9 @@ All notable changes to Peko.
   set itself up, a minute or two later, and not at all if you had written by
   then. `peko-host` no longer writes "Hello!" in your friend's name to get a
   conversation started.
-
 - **A peko starts on what you ask for** instead of asking "Want me to go ahead?".
   It still asks first when the work would spend money, reach other people or be
   hard to take back, or when it would have to guess what you want.
-
 - **A group's icon shows who is in it.** Up to four of its members' faces stand
   together where its initials were, in the chat list, the group's header and
   everywhere else it appears. The phone app shows them from its next version.
