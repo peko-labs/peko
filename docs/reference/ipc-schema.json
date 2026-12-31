@@ -7319,6 +7319,13 @@
           "description": "The device that added it (itself, for the first one).",
           "type": "string"
         },
+        "hosted_by": {
+          "description": "Who runs it, for a computer on a server that hosts pekos for people,\nas PekoHub says. Shown as in the cloud.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "hub_device_id": {
           "description": "A phone's id at PekoHub.",
           "type": [

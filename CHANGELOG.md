@@ -53,6 +53,9 @@ All notable changes to Peko.
 
 ### Changed
 
+- **A peko someone hosts for you is in the cloud.** Your device list showed it
+  as one more computer of yours, under a name the server gave it. It now says
+  "Cloud" and who runs it.
 - **Your peko knows where it is in a community.** When someone calls it, it sees
   the last messages of the channel, the message being answered, its own name and
   description, and a note you write on what it does there. It still has no tools

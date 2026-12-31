@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { KeyRound, Laptop, Loader2, ShieldAlert, Smartphone, Trash2 } from "lucide-react";
+import { Cloud, KeyRound, Laptop, Loader2, ShieldAlert, Smartphone, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import {
   deviceAdd,
@@ -74,7 +74,7 @@ export default function AccountDevices({ className }: { className?: string }) {
     const added = data.devices.find((d) => !known.current.has(d.id));
     if (added) {
       setShown(null);
-      setJoined(added.name || t(added.kind === "phone" ? "settings.devices.phone" : "settings.devices.computer"));
+      setJoined(added.hostedBy ? t("settings.devices.cloud") : added.name || t(added.kind === "phone" ? "settings.devices.phone" : "settings.devices.computer"));
     }
   }, [shown, data, t]);
 
@@ -246,15 +246,18 @@ function DeviceRow({
   onRemove: () => void;
 }) {
   const { t } = useTranslation();
-  const Icon = device.kind === "phone" ? Smartphone : Laptop;
-  const kind = t(device.kind === "phone" ? "settings.devices.phone" : "settings.devices.computer");
+  // On a server someone runs for you: no computer of yours, and that server's name for it says nothing.
+  const Icon = device.hostedBy ? Cloud : device.kind === "phone" ? Smartphone : Laptop;
+  const kind = device.hostedBy
+    ? t("settings.devices.runBy", { host: device.hostedBy })
+    : t(device.kind === "phone" ? "settings.devices.phone" : "settings.devices.computer");
   const added = timeAgo(device.addedAt);
   return (
     <li className="flex items-center gap-2 px-3 py-2.5" data-testid={`device-${device.id}`}>
       <Icon className="h-4 w-4 shrink-0 text-fg-subtle" />
       <div className="min-w-0 flex-1">
         <div className="truncate text-sm text-fg">
-          {device.name || kind}
+          {device.hostedBy ? t("settings.devices.cloud") : device.name || kind}
           {device.this && <span className="ml-1.5 text-xs text-fg-subtle">{t("settings.devices.thisComputer")}</span>}
         </div>
         <div className="truncate text-xs text-fg-subtle">
@@ -278,7 +281,9 @@ function DeviceRow({
       {/* Runtime ADR-152 D3: this computer is removed in the danger zone, in one action. */}
       {!onList || device.this ? null : confirming ? (
         <div className="flex shrink-0 items-center gap-1.5">
-          <span className="text-2xs text-fg-muted">{t("settings.devices.removeConfirm")}</span>
+          <span className="text-2xs text-fg-muted">{device.hostedBy
+              ? t("settings.devices.removeCloudConfirm", { host: device.hostedBy })
+              : t("settings.devices.removeConfirm")}</span>
           <button
             type="button"
             onClick={onRemove}
