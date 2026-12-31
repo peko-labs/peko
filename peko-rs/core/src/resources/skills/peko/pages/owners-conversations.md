@@ -11,6 +11,8 @@ You take part in a conversation as a member of it. Your owner also has conversat
 
 `ChannelRead` with the conversation's id reads any conversation your owner is a member of on this computer, whether or not you are in it. It reads what this computer's copy holds. It does not `watch` there, and reading there marks nothing as read. You cannot post in a conversation you are not a member of.
 
+`ChannelRead` with `query`, `author` or both and no `channel` searches all of these conversations and your own at once, except the one the turn is in: "what did Mika say about Aki" is `{"query": "Aki", "author": "Mika"}`. Each post it finds comes with the conversation it is in.
+
 `Channel` `conversations` lists your owner's conversations on this computer: each one's id, kind, who is in it, whether you are a member, and which peko sits in.
 
 ## Annotations
