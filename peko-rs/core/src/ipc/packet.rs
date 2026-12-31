@@ -5630,7 +5630,9 @@ impl AuthenticatedRequest {
         }
         let yes = match &self.packet {
             RequestPacket::ApprovalDecide { approve, .. }
-            | RequestPacket::ChannelPekoApprovalDecide { approve, .. } => *approve,
+            | RequestPacket::ChannelPekoApprovalDecide { approve, .. }
+            | RequestPacket::SecurityDecide { approve, .. }
+            | RequestPacket::LendingDecide { allow: approve, .. } => *approve,
             RequestPacket::PagePublish { confirm, .. }
             | RequestPacket::PageRestore { confirm, .. }
             | RequestPacket::PageRemove { confirm, .. } => confirm.is_some(),
@@ -7743,6 +7745,22 @@ mod tests {
             (elsewhere, true),
             (page(Some("digest")), true),
             (page(None), false),
+            (
+                RequestPacket::SecurityDecide {
+                    request_id: 1,
+                    id: "apr_owner1".into(),
+                    approve: true,
+                },
+                true,
+            ),
+            (
+                RequestPacket::LendingDecide {
+                    request_id: 1,
+                    call_id: "c".into(),
+                    allow: true,
+                },
+                true,
+            ),
             (RequestPacket::Ping { request_id: 1 }, false),
             (
                 RequestPacket::HubCall {
