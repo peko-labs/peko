@@ -4776,11 +4776,10 @@ mod tests {
         let fake = FakePlatform::new();
         let desk = ComputerDesk::with_platform(Arc::new(Arc::clone(&fake)));
         crate::computer::install_for_test(Some(&desk));
-        adapter.queue_tool_call(
-            "call-1",
-            "Computer",
-            serde_json::json!({"action": "screenshot"}),
-        );
+        // The first call only explains the tool, the second one runs.
+        for id in ["call-1", "call-2"] {
+            adapter.queue_tool_call(id, "Computer", serde_json::json!({"action": "screenshot"}));
+        }
         adapter.queue_text("looked".to_string());
         let response = manager
             .receive_streaming(
