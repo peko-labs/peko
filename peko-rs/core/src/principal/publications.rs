@@ -179,7 +179,8 @@ pub struct Publication {
     #[serde(default)]
     pub details: Vec<Detail>,
     /// Its photos that were sent from this computer, small, each a JPEG in
-    /// base64. `photos` in `details` says how many there are in all.
+    /// base64. `photos` in `details` says how many there are in all;
+    /// a list of requests leaves out those that do not fit in it.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub pictures: Vec<String>,
     /// The names of what the yes changes in it, beside who reads it.
