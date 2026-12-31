@@ -105,8 +105,8 @@ pub enum ModelCommands {
         #[arg(long)]
         dry_run: bool,
     },
-    /// Live-test a configured model: ping its endpoint with the stored
-    /// credential and report the outcome.
+    /// Live-test a configured model: ask it for a short answer with the
+    /// stored credential and report the outcome. Costs a few tokens.
     Test {
         /// Configured model id to test.
         id: String,
@@ -969,9 +969,6 @@ async fn test_cmd(id: &str, paths: &GlobalPaths) -> Result<()> {
 
     if outcome.ok {
         println!("✓ {id}: {} ({}ms)", outcome.message, outcome.latency_ms);
-        if let Some(model) = &outcome.model_used {
-            println!("  via {model} (~1 token billed)");
-        }
         Ok(())
     } else {
         println!("✗ {id}: {}", outcome.message);

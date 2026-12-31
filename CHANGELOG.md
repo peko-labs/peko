@@ -82,6 +82,11 @@ All notable changes to Peko.
 
 ### Fixed
 
+- **Testing a model tells you whether it answers.** "Test model" and
+  `peko model test` only checked your key or sign-in, so a model your ChatGPT
+  plan refuses passed, and your peko then said nothing. The model is now asked for
+  a short answer, which costs a few tokens, and a refusal shows the provider's own
+  words.
 - **A peko on a server comes back after a crash.** In a container, a peko could
   stay away when the engine started again within 30 seconds of a crash, until the
   next restart.
