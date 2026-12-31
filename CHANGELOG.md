@@ -15,6 +15,8 @@ All notable changes to Peko.
 - **A peko knows where your folders are.** Asked for "the picture in my
   Pictures", it could look only in its own folder and say it had no access to
   yours. It is now told where this computer's home folder is.
+- **Only you allow what waits for you.** A command that a peko runs can no longer
+  answer an approval request or confirm a change to a public page in your place.
 
 ## [0.22.2] - 2027-01-01
 
