@@ -813,6 +813,9 @@ impl AppState {
                             "display_name": info.display_name,
                         });
                         put(&mut row["peer"], "avatar", self.hosted_avatar(&info).await);
+                        // By which a phone asks PekoHub for their card
+                        // (ADR-167).
+                        put(&mut row["peer"], "hub_id", info.hub_id.clone());
                         if blocked.contains(&info.address) {
                             row["blocked"] = json!(true);
                         }
@@ -1565,6 +1568,8 @@ impl AppState {
             "name": info.name,
             "you": you,
         });
+        let hub_id = if you { &own.hub_id } else { &info.hub_id };
+        put(&mut out, "hub_id", hub_id.clone());
         let code_of = if you {
             let person = crate::tunnel::people::person_in(self.store()).await;
             put(&mut out, "name", person.name);
@@ -5473,6 +5478,7 @@ mod tests {
             let card = rig.ask("profile", json!({ "actor": actor })).await.unwrap();
             assert_eq!(card["you"], true, "{card}");
             assert_eq!(card["kind"], "user");
+            assert_eq!(card["hub_id"], ACCOUNT);
             assert!(card.get("mine").is_none() && card.get("owner").is_none());
         }
 
@@ -5499,6 +5505,7 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(card["address"], format!("user:hub:{NOAH}"));
+        assert_eq!(card["hub_id"], NOAH);
         assert_eq!(card["kind"], "user");
         assert_eq!(card["you"], false);
         for absent in ["bio", "description", "owner", "mine", "here"] {

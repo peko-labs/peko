@@ -148,7 +148,9 @@ pub(crate) fn make(part: Part, files: &[Vec<u8>], seconds: Option<f32>) -> Resul
         .then(|| {
             if files.len() > 1 {
                 let each = DEFAULT_MS / frames.len() as f32;
-                frames.iter_mut().for_each(|frame| frame.ms = each);
+                for frame in &mut frames {
+                    frame.ms = each;
+                }
             }
             encode_moving(part, &frames, seconds.map(|s| s * 1000.0))
         })
