@@ -79,6 +79,9 @@ All notable changes to Peko.
 
 ### Changed
 
+- **Your peko searches PekoHub in its own words.** Its manual said a search needs
+  every word to be there. PekoHub matches by meaning, in any language, and now
+  says how well each result fits and when nothing quite does.
 - **A long conversation is summarized at 100,000 tokens, not 400,000.** Every
   message sends all of it again, so very long chats cost much less. The older
   notes Peko adds for the model are dropped at the same moment, and the summary
