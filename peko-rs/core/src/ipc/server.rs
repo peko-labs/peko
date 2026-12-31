@@ -801,6 +801,20 @@ impl IpcServer {
                                         }
                                     };
 
+                                    if let Some(why) = envelope.refused_for_a_peko() {
+                                        warn!("Request {request_id} refused: it came from a program run for a peko");
+                                        let response = ResponsePacket::Error {
+                                            request_id,
+                                            message: why.into(),
+                                        };
+                                        if let Ok(bytes) = response.to_bytes() {
+                                            if let Ok(sink) = sink_for_unix(&self.socket, &addr) {
+                                                let _ = sink.send_bytes(&bytes).await;
+                                            }
+                                        }
+                                        continue;
+                                    }
+
                                     // Check rate limit (remote credentials only)
                                     if let (Some(rate_limiter), Some(is_jwt)) = (
                                         self.app_state.rate_limiter(),
@@ -1008,6 +1022,18 @@ impl IpcServer {
                 return true;
             }
         };
+
+        if let Some(why) = envelope.refused_for_a_peko() {
+            warn!("Request {request_id} refused: it came from a program run for a peko");
+            let response = ResponsePacket::Error {
+                request_id,
+                message: why.into(),
+            };
+            if let Ok(bytes) = response.to_bytes() {
+                let _ = sink_for_pipe(server).send_bytes(&bytes).await;
+            }
+            return true;
+        }
 
         // Rate limit (remote credentials only)
         if let (Some(rate_limiter), Some(is_jwt)) = (

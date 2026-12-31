@@ -1472,7 +1472,7 @@ Path(os.environ["PEKO_WORKSPACE"], sys.argv[1]).write_text("WORKFLOW_EXECUTED")
             r#"import json, os, sys
 keys = ["PEKO_DAEMON_SOCK", "PEKO_WORKSPACE", "PEKO_PRINCIPAL_ID",
         "PEKO_SESSION_KEY", "PEKO_RUN_TOKEN", "PEKO_WORKFLOW_DEPTH",
-        "PEKO_ACTING_FOR", "PEKO_ACTING_FOR_TRUST",
+        "PEKO_ACTING_FOR", "PEKO_ACTING_FOR_TRUST", "PEKO_STARTED_FOR_A_PEKO",
         "PEKO_WORKFLOW_TEST_SENTINEL"]
 print(json.dumps({k: os.environ.get(k) for k in keys}))
 print("argv:" + ",".join(sys.argv[1:]))
@@ -1520,6 +1520,7 @@ print("argv:" + ",".join(sys.argv[1:]))
             "agent:runner:workflow:550e8400-e29b-41d4-a716-446655440000"
         );
         assert_eq!(env["PEKO_WORKFLOW_DEPTH"].as_str().unwrap(), "1");
+        assert_eq!(env["PEKO_STARTED_FOR_A_PEKO"].as_str().unwrap(), "1");
         // Whom the run is for comes from its stamp, not its arguments.
         assert_eq!(
             env["PEKO_ACTING_FOR"].as_str().unwrap(),

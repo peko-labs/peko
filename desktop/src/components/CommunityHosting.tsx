@@ -56,7 +56,8 @@ export default function CommunityHosting({
           {list.data && !takesPekos && <p className="text-fg-muted">{t("community.noPekosHere")}</p>}
           {!!list.data?.pekos.length && takesPekos && <p className="text-fg-muted">{t("community.hostingNotice")}</p>}
           {list.data?.pekos.map((p) => (
-            <div key={p.peko_id} className="flex items-center gap-1">
+            <div key={p.peko_id} className="space-y-1">
+            <div className="flex items-center gap-1">
               <span className="min-w-0 flex-1 truncate font-medium" title={p.name}>
                 {p.name}
                 {p.enabled && <span className="ml-1.5 font-normal text-fg-subtle">{t("community.here")}</span>}
@@ -75,6 +76,15 @@ export default function CommunityHosting({
               >
                 {t(p.enabled ? "community.remove" : "community.bring")}
               </button>
+            </div>
+            {p.enabled && (
+              <Note
+                name={p.name}
+                saved={p.note ?? ""}
+                pending={update.isPending}
+                save={(note) => update.mutate({ pekoId: p.peko_id, enabled: true, note })}
+              />
+            )}
             </div>
           ))}
           {update.error && (
@@ -99,5 +109,46 @@ export default function CommunityHosting({
         </div>
       )}
     </div>
+  );
+}
+
+/** What its owner wants the peko to do here. Kept on this computer. */
+function Note({
+  name,
+  saved,
+  pending,
+  save,
+}: {
+  name: string;
+  saved: string;
+  pending: boolean;
+  save: (note: string) => void;
+}) {
+  const { t } = useTranslation();
+  const [text, setText] = useState(saved);
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        save(text.trim());
+      }}
+    >
+      <label className="text-fg-muted">
+        {t("community.noteLabel", { name })}
+        <textarea
+          className="input mt-1 w-full resize-none text-xs"
+          rows={2}
+          maxLength={1000}
+          placeholder={t("community.notePlaceholder")}
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+        />
+      </label>
+      {text.trim() !== saved && (
+        <button className="btn-secondary btn-xs mt-1" disabled={pending}>
+          {t("common.save")}
+        </button>
+      )}
+    </form>
   );
 }

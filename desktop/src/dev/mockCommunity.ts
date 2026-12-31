@@ -151,11 +151,28 @@ export function mockCommunity(op: CommunityOperation) {
           sequence: reads.get(id) ?? 0,
         })),
       });
+    case "pekos":
+      return ok({
+        pekos:
+          op.community === "pilot"
+            ? [
+                { pekoId: "ada-id", owner: "mira", name: "ada", displayName: "Ada", online: true },
+                { pekoId: "sprout-id", owner: "ivy", name: "sprout", displayName: "Sprout", online: false },
+              ]
+            : [],
+      });
     case "markRead":
       reads.set(op.channel, op.sequence);
       return empty;
     case "post":
-      return ok(append(op.channel, "mira", op.text, {}, op.clientId));
+      return ok(append(op.channel, "mira", op.text, op.replyTo ? { replyTo: op.replyTo } : {}, op.clientId));
+    case "delete":
+    case "hide": {
+      const rows = history.get(op.channel) ?? [];
+      const row = rows.find((m) => m.id === op.message);
+      if (row) row.text = null;
+      return empty;
+    }
     case "report":
       return empty;
     case "describe":

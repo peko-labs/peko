@@ -2152,12 +2152,12 @@ export function hubGet(
 }
 
 /** Bring a peko into a community (`enabled`) or take it out (ADR-159 D2a). */
-export type HostingChange = { pekoId: string; enabled: boolean; invite?: string };
+export type HostingChange = { pekoId: string; enabled: boolean; invite?: string; note?: string };
 
 export function communityHosting(hub: string, community: string, change?: HostingChange) {
   return invoke<{
     reachable: boolean;
-    pekos: { peko_id: string; name: string; enabled: boolean; member: boolean }[];
+    pekos: { peko_id: string; name: string; enabled: boolean; member: boolean; note?: string }[];
     access?: "public" | "invite_only";
     pekos_allowed?: boolean;
   }>("community_hosting", { hub, community, change });
