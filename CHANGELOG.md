@@ -15,6 +15,8 @@ All notable changes to Peko.
 - **A peko knows where your folders are.** Asked for "the picture in my
   Pictures", it could look only in its own folder and say it had no access to
   yours. It is now told where this computer's home folder is.
+- **A peko using this computer leaves Peko Chat to you.** It can look at the window,
+  but it can no longer click or type in it, where you allow what it asks for.
 
 ## [0.22.2] - 2027-01-01
 
