@@ -72,4 +72,19 @@ describe("HubNotificationBell", () => {
     fireEvent.click(screen.getByRole("menuitem", { name: /@alice offers you ada/ }));
     expect(openUrlMock).toHaveBeenCalledWith("https://pekohub.ai/dashboard");
   });
+
+  it("opens the website, where you answer, when a community is offered to you", async () => {
+    usePekohubBundleMock.mockReturnValue({ data: { access_token: "t" } });
+    const url = "https://pekohub.ai/c/garden";
+    hubNotificationsMock.mockResolvedValue({
+      unread: 0,
+      notifications: [
+        { ...OFFER, kind: "community.offered", text: "You are asked to become the owner of Garden.", path: "/c/garden", url },
+      ],
+    });
+    renderBell();
+    fireEvent.click(await screen.findByRole("button", { name: "PekoHub notifications" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: /become the owner of Garden/ }));
+    expect(openUrlMock).toHaveBeenCalledWith(url);
+  });
 });

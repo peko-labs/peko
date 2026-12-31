@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { ChevronRight, ExternalLink, Globe, Hash, Lock, Megaphone, Pencil, Users } from "lucide-react";
+import { Bot, ChevronRight, ExternalLink, Globe, Hash, Lock, Megaphone, Pencil, Users } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useCommunityAccount } from "../hooks/useCommunity";
 import { hubCommunity, hubWebOrigin } from "../lib/api";
@@ -35,8 +35,8 @@ export default function Communities({
   });
   const detail = useQuery({
     queryKey: ["community", hub, slug, person],
-    // ADR-159 D2a: read a public community anonymously; ask again as the
-    // signed-in person only when it is invite-only, to see members' channels.
+    // ADR-159 D2a: ask as the signed-in person only when it is invite-only,
+    // to see members' channels.
     queryFn: async () => {
       const open = await hubCommunity(hub, { kind: "detail", slug: slug! });
       return open.access === "invite_only" && person
@@ -48,6 +48,17 @@ export default function Communities({
   });
   const query = slug ? detail : directory;
   if (!ready || query.isPending) return <p className="p-6">{t("common.loading")}</p>;
+  // Closed by its owner, perhaps while it was open here.
+  if (slug && query.isError && (query.error as { status?: number }).status === 404) {
+    return (
+      <div className="space-y-3 p-6">
+        <p role="alert">{t("community.gone")}</p>
+        <Link to={route} params={{ community: undefined, channel: undefined }} className="btn-secondary">
+          {t("community.title")}
+        </Link>
+      </div>
+    );
+  }
   if (query.isError && !query.data) {
     return (
       <div className="space-y-3 p-6">
@@ -161,6 +172,7 @@ function Space({
   const inviteOnly = space.access === "invite_only";
   const [pasted, setPasted] = useState("");
   const [editing, setEditing] = useState(false);
+  const [leaving, setLeaving] = useState(false);
   const code = invite ?? inviteCode(pasted) ?? undefined;
   const refresh = () =>
     Promise.all([
@@ -187,6 +199,13 @@ function Space({
     queryFn: () => hubCommunity(hub, { kind: "reads", community }),
     enabled: role === "owner" || role === "member" || role === "admin" || role === "moderator" || role === "timedOut",
     refetchInterval: live ? safetyRefresh : 30_000,
+  });
+  const pekos = useQuery({
+    queryKey: ["community-pekos", hub, person, community],
+    queryFn: async () => (await hubCommunity(hub, { kind: "pekos", community })).pekos,
+    enabled: member && space.pekosAllowed !== false,
+    retry: false,
+    refetchInterval: 60_000,
   });
   const mark = useMutation({
     mutationFn: ({ channel, sequence }: { channel: string; sequence: number }) =>
@@ -275,6 +294,22 @@ function Space({
               </Link>
             );
           })}
+          {member && !!pekos.data?.length && (
+            <>
+              <h2 className="eyebrow px-2 pb-1 pt-4">{t("community.pekosHere")}</h2>
+              <ul className="space-y-1 px-2 text-sm">
+                {pekos.data.map((p) => (
+                  <li key={p.pekoId} className="flex items-center gap-2" title={`@${p.owner}/${p.name}`}>
+                    <Bot className="size-4 shrink-0 text-fg-muted" aria-hidden />
+                    <span className="truncate">{p.displayName ?? p.name}</span>
+                    {!p.online && (
+                      <span className="ml-auto shrink-0 text-xs text-fg-muted">{t("community.pekoOffline")}</span>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
         </nav>
         <div className="space-y-2 p-3">
           {person && member && (
@@ -295,13 +330,26 @@ function Space({
               {t("common.join")}
             </button>
           ) : role === "member" || role === "admin" || role === "moderator" || role === "timedOut" ? (
-            <button
-              className="btn-ghost btn-sm"
-              disabled={membership.isPending}
-              onClick={() => membership.mutate("leave")}
-            >
-              {t("community.leave")}
-            </button>
+            <>
+              {leaving && <p className="px-2 text-xs text-fg-muted">{t("community.leaveAsk")}</p>}
+              <button
+                className={leaving ? "btn-danger btn-sm" : "btn-ghost btn-sm"}
+                disabled={membership.isPending}
+                onClick={() => {
+                  // Leaving an invite-only community cannot be undone from here.
+                  if (inviteOnly && !leaving) return setLeaving(true);
+                  setLeaving(false);
+                  membership.mutate("leave");
+                }}
+              >
+                {t("community.leave")}
+              </button>
+              {leaving && (
+                <button className="btn-ghost btn-sm" onClick={() => setLeaving(false)}>
+                  {t("common.cancel")}
+                </button>
+              )}
+            </>
           ) : null}
           {membership.error && !locked && (
             <p role="alert" className="note-danger">
@@ -319,7 +367,8 @@ function Space({
           role={role}
           refresh={refresh}
           person={person}
-          signed={inviteOnly}
+          inviteOnly={inviteOnly}
+          pekos={pekos.data}
           read={
             reads.isEnabled
               ? reads.data?.channels.find((r) => r.channelId === channel.id)?.sequence
@@ -339,9 +388,11 @@ function Space({
               <p className="whitespace-pre-line text-sm text-fg-soft [overflow-wrap:anywhere]">{space.description}</p>
             )}
             <p className="text-sm text-fg-muted">
-              {invite ? t("community.invited", { name: space.name }) : t("community.membersOnlyName", { name: space.name })}
+              {role === "banned"
+                ? t("community.bannedFrom", { name: space.name })
+                : invite ? t("community.invited", { name: space.name }) : t("community.membersOnlyName", { name: space.name })}
             </p>
-            {!person ? null : invite ? (
+            {!person || role === "banned" ? null : invite ? (
               <button
                 className="btn-primary"
                 disabled={membership.isPending}

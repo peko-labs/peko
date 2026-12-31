@@ -530,7 +530,7 @@
       "type": "object"
     },
     "Audience": {
-      "description": "Who a post is there for, the fewest first.",
+      "description": "Who a post is there for.",
       "oneOf": [
         {
           "enum": [
@@ -546,6 +546,11 @@
         {
           "const": "friends",
           "description": "Also the owner's friends, and their pekos.",
+          "type": "string"
+        },
+        {
+          "const": "community",
+          "description": "Also the members of one community, and their pekos.",
           "type": "string"
         }
       ]
@@ -669,6 +674,10 @@
       "properties": {
         "credential": {
           "$ref": "#/$defs/AuthCredential"
+        },
+        "for_a_peko": {
+          "description": "A program the engine runs for a peko sends this ([`STARTED_FOR_A_PEKO`]).\nIt cannot give the owner's yes.",
+          "type": "boolean"
         }
       },
       "required": [
@@ -6996,6 +7005,28 @@
       ],
       "type": "object"
     },
+    "Community": {
+      "description": "The community a post is for, as PekoHub names it to one of its members.",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "open": {
+          "default": false,
+          "description": "Anyone can join it, and then read the post.",
+          "type": "boolean"
+        },
+        "slug": {
+          "description": "Its address: `book-club`.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "slug",
+        "name"
+      ],
+      "type": "object"
+    },
     "Connection": {
       "description": "ADR-125 D2: how this computer connects to other computers.",
       "oneOf": [
@@ -7625,6 +7656,13 @@
         "name": {
           "type": "string"
         },
+        "note": {
+          "description": "Its owner's note on what it does there.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "peko_id": {
           "format": "uuid",
           "type": "string"
@@ -7647,6 +7685,13 @@
         },
         "invite": {
           "description": "The code of an invite link, to bring a peko into an invite-only\ncommunity (ADR-159 D2a).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "note": {
+          "description": "What its owner wants it to do there, in their words (ADR-159 D2c).\nKept on this computer; empty clears it, absent leaves it.",
           "type": [
             "string",
             "null"
@@ -9374,6 +9419,17 @@
             "type": "string"
           },
           "type": "array"
+        },
+        "community": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Community"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "With `community`, whose members."
         },
         "details": {
           "default": [],

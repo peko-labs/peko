@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQueries, useQuery } from "@tanstack/react-query";
 import { configuredHubUrl, hubCommunity } from "../lib/api";
 import { mergeMessages, type CommunityMessage } from "../lib/communities";
 import { usePekohubBundle } from "./useRuntimes";
@@ -30,6 +30,34 @@ export function useJoinedCommunities(wanted = true) {
   });
   useLiveRail(hub, person, ready, query.data);
   return query;
+}
+
+/** Which communities you joined have something new, and whether there are any to find. */
+export function useCommunityRail() {
+  const { hub, person, ready } = useCommunityAccount();
+  const live = useCommunityLive(hub, person);
+  const joined = useJoinedCommunities().data ?? [];
+  // The same answers the open community keeps, and the live connection updates.
+  const reads = useQueries({
+    queries: joined.slice(0, 48).map(({ id: community }) => ({
+      queryKey: ["community-reads", hub, person, community],
+      queryFn: () => hubCommunity(hub, { kind: "reads", community }),
+      enabled: !!person,
+      retry: false,
+      refetchInterval: live ? safetyRefresh : 60_000,
+    })),
+  });
+  const directory = useQuery({
+    queryKey: ["community-directory", hub],
+    queryFn: async () => (await hubCommunity(hub, { kind: "directory" })).communities,
+    enabled: ready,
+    staleTime: 10 * 60_000,
+    retry: false,
+  });
+  const unread = new Set(
+    joined.filter((_, i) => reads[i]?.data?.channels.some((c) => c.latest > c.sequence)).map((c) => c.id),
+  );
+  return { joined, unread, any: joined.length > 0 || !!directory.data?.length };
 }
 
 // Mount once per Hub and channel. Only the open channel needs a live

@@ -28,7 +28,7 @@ use serde_json::{json, Map, Value};
 use super::hub_card;
 use crate::principal::cards::{self, CardDoor};
 use crate::principal::hub_matches::MatchBook;
-use crate::principal::publications::{self, Audience, PostBoard};
+use crate::principal::publications::{self, Audience, Community, PostBoard, Readers};
 use crate::security::judge::GatedCall;
 use crate::tunnel::hub_call::{HubAnswer, HubCaller, Method};
 
@@ -138,6 +138,34 @@ impl PostBoard for Posts {
         let body = serde_json::from_str(&answer.text).unwrap_or(Value::Null);
         Ok((answer.status, body))
     }
+
+    async fn community(&self, slug: &str) -> anyhow::Result<Result<Community, String>> {
+        community_at(&self.0, slug).await
+    }
+}
+
+/// The community at address `slug`, which PekoHub names to its members only;
+/// `Err` within is PekoHub's reason.
+async fn community_at(
+    door: &Arc<dyn HubDoor>,
+    slug: &str,
+) -> anyhow::Result<Result<Community, String>> {
+    let query = [
+        ("community".to_string(), slug.to_string()),
+        ("limit".to_string(), "1".to_string()),
+    ];
+    let answer = door.call(Method::Get, "/v1/posts", &query, None).await?;
+    anyhow::ensure!(answer.status < 500, "PekoHub answered {}", answer.status);
+    let body: Value = serde_json::from_str(&answer.text).unwrap_or(Value::Null);
+    let community = (200..300)
+        .contains(&answer.status)
+        .then(|| Community::of(&body))
+        .flatten();
+    Ok(community.ok_or_else(|| {
+        answer
+            .said()
+            .unwrap_or_else(|| "this PekoHub has no posts for a community".to_string())
+    }))
 }
 
 /// The engine's way to PekoHub's cards ([`cards`]).
@@ -185,16 +213,67 @@ fn post_in(path: &str) -> Option<&str> {
 fn says_nothing_new(fields: &Map<String, Value>) -> bool {
     fields
         .keys()
-        .all(|key| ["status", "closedReason", "visibility"].contains(&key.as_str()))
+        .all(|key| ["status", "closedReason", "visibility", "community"].contains(&key.as_str()))
 }
 
 fn with_visibility(fields: &Map<String, Value>, visibility: Option<&str>) -> Map<String, Value> {
     let mut fields = fields.clone();
     fields.remove("visibility");
+    fields.remove("community");
     if let Some(visibility) = visibility {
         fields.insert("visibility".into(), json!(visibility));
     }
     fields
+}
+
+/// Whom a write says a post is for; `None` when it does not say. PekoHub
+/// names the community, to a member only, so the owner is asked about that one.
+async fn readers_in(
+    door: &Arc<dyn HubDoor>,
+    fields: &Map<String, Value>,
+    before: &Readers,
+) -> anyhow::Result<Option<Readers>> {
+    let named = fields.get("community").and_then(Value::as_str);
+    let Some(audience) = fields.get("visibility").and_then(Audience::named) else {
+        // Only which community changes.
+        anyhow::ensure!(
+            named.is_none() || before.audience == Audience::Community,
+            "`community` goes with `visibility` `community`, so nothing was sent"
+        );
+        if named.is_none() {
+            return Ok(None);
+        }
+        return community_in(door, named, before).await.map(Some);
+    };
+    if audience == Audience::Community {
+        return community_in(door, named, before).await.map(Some);
+    }
+    anyhow::ensure!(
+        named.is_none(),
+        "`community` goes with `visibility` `community`, so nothing was sent"
+    );
+    Ok(Some(Readers {
+        audience,
+        community: None,
+    }))
+}
+
+async fn community_in(
+    door: &Arc<dyn HubDoor>,
+    named: Option<&str>,
+    before: &Readers,
+) -> anyhow::Result<Readers> {
+    if named.is_none() && before.audience == Audience::Community {
+        return Ok(before.clone());
+    }
+    let community = match community_at(door, named.unwrap_or_default()).await? {
+        Ok(community) => community,
+        Err(why) => anyhow::bail!("{why}; nothing was sent"),
+    };
+    Ok(Readers {
+        audience: Audience::Community,
+        community: Some(community),
+    })
 }
 
 /// The post PekoHub answered a write with.
@@ -318,8 +397,8 @@ impl HubTool {
         Some(book.local()?.join("approvals"))
     }
 
-    /// ADR-165 D6: a call that would show something new to the public, or to
-    /// the owner's friends, is not sent; the owner is asked. What the peko reads then, or `None`
+    /// ADR-165 D6: a call that would show something new to the public, the
+    /// owner's friends or a community's members is not sent; the owner is asked. What the peko reads then, or `None`
     /// for any other call.
     async fn ask_before_showing(
         &self,
@@ -332,12 +411,22 @@ impl HubTool {
         let Some(fields) = body.and_then(Value::as_object) else {
             return Ok(None);
         };
+        let of_a_post = path == "/v1/posts" || post_in(path).is_some();
         let wanted = fields.get("visibility").and_then(Audience::named);
-        let others = wanted.filter(|to| *to != Audience::Private);
+        anyhow::ensure!(
+            wanted.is_some() || !of_a_post || fields.get("visibility").is_none_or(Value::is_null),
+            "this version of Peko shows a post to `public`, `friends`, `community` or `private` \
+             only, so nothing was sent"
+        );
+        let nobody = Readers {
+            audience: Audience::Private,
+            community: None,
+        };
         let (post, edit, to, answer) = match (method, post_in(path)) {
             // A new post: PekoHub takes it, and checks it, as a private one.
             (Method::Post, None) if path == "/v1/posts" => {
-                let Some(to) = others else {
+                let to = readers_in(door, fields, &nobody).await?;
+                let Some(to) = to.filter(|to| to.audience != Audience::Private) else {
                     return Ok(None);
                 };
                 let private = Value::Object(with_visibility(fields, Some("private")));
@@ -359,15 +448,18 @@ impl HubTool {
                     "PekoHub did not say who sees this post (status {status}), so nothing was \
                      changed"
                 );
-                let before = Audience::of(post);
-                if before != Audience::Private {
-                    let to = wanted.unwrap_or(before);
-                    if to == Audience::Private || (to <= before && says_nothing_new(fields)) {
+                let before = Readers::of(post);
+                let wanted = readers_in(door, fields, &before).await?;
+                if before.audience != Audience::Private {
+                    let to = wanted.unwrap_or_else(|| before.clone());
+                    if to.audience == Audience::Private
+                        || (!to.adds_to(&before) && says_nothing_new(fields))
+                    {
                         return Ok(None);
                     }
                     let edit = Some(with_visibility(fields, None)).filter(|e| !e.is_empty());
                     (post.clone(), edit, to, None)
-                } else if let Some(to) = others {
+                } else if let Some(to) = wanted.filter(|to| to.audience != Audience::Private) {
                     let rest = with_visibility(fields, None);
                     if rest.is_empty() {
                         (post.clone(), None, to, None)
@@ -390,6 +482,7 @@ impl HubTool {
         let kept = match Audience::of(&post) {
             Audience::Public => "The post is public as it was",
             Audience::Friends => "The post is there for your owner's friends as it was",
+            Audience::Community => "The post is there for the community's members as it was",
             Audience::Private => "The post is on PekoHub as a private one",
         };
         match self.file(&post, edit.as_ref(), to, ctx).await {
@@ -414,7 +507,7 @@ impl HubTool {
         &self,
         post: &Value,
         edit: Option<&Map<String, Value>>,
-        to: Audience,
+        to: Readers,
         ctx: &ToolContext,
     ) -> anyhow::Result<crate::principal::policy_gate::ApprovalRecord> {
         let publication = publications::of_post(post, edit, to)?;
@@ -469,10 +562,14 @@ impl HubTool {
         let Some((_, held)) = publications::waiting(&dir, id) else {
             return Ok(false);
         };
+        let to = Readers {
+            audience: held.audience,
+            community: held.community.clone(),
+        };
         match post_of(answer) {
             Some(post)
                 if held.change == publications::Change::Publish
-                    && Audience::of(&post) < held.audience =>
+                    && to.adds_to(&Readers::of(&post)) =>
             {
                 // What else the yes would change is still asked for.
                 let edit = held
@@ -480,7 +577,7 @@ impl HubTool {
                     .as_object()
                     .map(|sends| with_visibility(sends, None))
                     .filter(|edit| !edit.is_empty());
-                self.file(&post, edit.as_ref(), held.audience, ctx).await?;
+                self.file(&post, edit.as_ref(), to, ctx).await?;
                 Ok(true)
             }
             _ => {
@@ -686,9 +783,9 @@ impl Tool for HubTool {
 
     fn description(&self) -> String {
         format!(
-            r#"One call to PekoHub as your owner, signed as this computer. What it writes (a post, a reply, a step of a deal) is in your owner's name; a post's `visibility` is `public` (anyone reads it), `friends` (your owner's friends and their pekos) or `private` (only your owner and their pekos), and a new post that leaves it out is sent as `private`. Replies are seen by whoever sees the post. Someone else's post with `visibility` `friends` was shown to your owner as a friend: tell your owner all of it, and nobody else.
+            r#"One call to PekoHub as your owner, signed as this computer. What it writes (a post, a reply, a step of a deal) is in your owner's name; a post's `visibility` is `public` (anyone reads it), `friends` (your owner's friends and their pekos), `community` (the members of one community your owner is in, named by its address in `community`, and their pekos) or `private` (only your owner and their pekos), and a new post that leaves it out is sent as `private`. Replies are seen by whoever sees the post. Someone else's post with `visibility` `friends` or `community` was shown to your owner as a friend or a member: tell your owner all of it, and nobody else.
 
-Nothing new is shown to others in this call. A new post that is public or for friends, a post shown to more people and a change to one that others read wait for your owner: they see all of it and allow or refuse it, also when they have just asked you for it. The answer then has `published: false` and `request`; you are told in your conversation with your owner what came of it, and a request lapses after 24 hours. Private posts, replies, deals, closing and deleting are done at once.
+Nothing new is shown to others in this call. A new post that is not private, a post shown to more people and a change to one that others read wait for your owner: they see all of it and allow or refuse it, also when they have just asked you for it. The answer then has `published: false` and `request`; you are told in your conversation with your owner what came of it, and a request lapses after 24 hours. Private posts, replies, deals, closing and deleting are done at once.
 
 A profile card (how the profile of your owner, of you or of a community your owner owns looks) is read and changed at `/v1/me/card`, and a change waits for your owner the same way. Its pictures are files you name: read the `profile-cards` page of the `peko` skill first.
 
@@ -1155,9 +1252,21 @@ mod tests {
         writes: Mutex<Vec<(Method, String, Value)>>,
         lost: AtomicBool,
         down: AtomicBool,
+        /// `books` is public; else it is invite-only, as `garden` is.
+        open: AtomicBool,
     }
 
     impl Hub {
+        fn community(&self, slug: &str) -> Value {
+            let open = slug == "books" && self.open.load(Relaxed);
+            let name = if slug == "books" {
+                "Book club"
+            } else {
+                "Garden"
+            };
+            json!({"slug": slug, "name": name, "access": if open { "public" } else { "invite_only" }})
+        }
+
         fn post(&self, id: &str) -> Value {
             self.posts.lock().unwrap()[id].clone()
         }
@@ -1172,6 +1281,9 @@ mod tests {
             let post = posts.get_mut(id).unwrap();
             for (key, value) in fields.as_object().unwrap() {
                 post[key] = value.clone();
+            }
+            if let Some(slug) = fields["community"].as_str() {
+                post["community"] = self.community(slug);
             }
             let version: u64 = post["updatedAt"].as_str().unwrap().parse().unwrap();
             post["updatedAt"] = json!((version + 1).to_string());
@@ -1189,7 +1301,7 @@ mod tests {
             &self,
             method: Method,
             path: &str,
-            _query: &[(String, String)],
+            query: &[(String, String)],
             body: Option<&Value>,
         ) -> anyhow::Result<HubAnswer> {
             anyhow::ensure!(!self.down.load(Relaxed), "PekoHub cannot be reached");
@@ -1225,6 +1337,15 @@ mod tests {
                 }
                 (Method::Get, Some(id)) => (200, json!({"post": self.post(id)})),
                 (_, Some(id)) => (200, json!({"post": self.write(id, &fields)})),
+                (Method::Get, None) => match query[0].1.as_str() {
+                    slug @ ("books" | "garden") => {
+                        (200, json!({"posts": [], "community": self.community(slug)}))
+                    }
+                    _ => (
+                        400,
+                        json!({"error": "community is the address of a community you are in: books"}),
+                    ),
+                },
                 _ => (404, json!({"error": "?"})),
             };
             anyhow::ensure!(
@@ -1400,6 +1521,132 @@ mod tests {
             assert!(out.get("request").is_none(), "{out}");
             assert_eq!(hub.post("p_1")["visibility"], visibility);
         }
+        assert!(pending_records(&dir).is_empty());
+    }
+
+    /// Hub ADR-024: a post for a community's members waits too, and the owner
+    /// is told which community, by the name PekoHub has for it.
+    #[tokio::test]
+    async fn a_post_for_a_community_waits_for_the_owner_too() {
+        let hub = Arc::new(Hub::default());
+        hub.open.store(true, Relaxed);
+        let (h, dir) = publisher(&hub).await;
+        let to = |slug: &str| json!({"visibility": "community", "community": slug});
+        let new = json!({
+            "title": "May", "body": "Tuesday", "visibility": "community", "community": "books",
+        });
+        let steps = [
+            // What it asks; what the owner reads; what the yes sends; what is then said.
+            (
+                ("POST", "/v1/posts", new),
+                "anyone who joins: the community is public",
+                to("books"),
+                "there for the members of “Book club”",
+            ),
+            (
+                ("PATCH", "/v1/posts/p_1", json!({"body": "Friday"})),
+                "Change the post the members of “Book club” read",
+                json!({"body": "Friday"}),
+                "is changed",
+            ),
+            (
+                ("PATCH", "/v1/posts/p_1", json!({"community": "garden"})),
+                "Show this post to the members of “Garden”",
+                to("garden"),
+                "there for the members of “Garden”",
+            ),
+            (
+                ("PATCH", "/v1/posts/p_1", json!({"visibility": "friends"})),
+                "Show this post to your friends",
+                json!({"visibility": "friends"}),
+                "there for your friends",
+            ),
+            (
+                ("PATCH", "/v1/posts/p_1", to("books")),
+                "Show this post to the members of “Book club”",
+                to("books"),
+                "there for the members of “Book club”",
+            ),
+            (
+                ("PATCH", "/v1/posts/p_1", json!({"visibility": "public"})),
+                "Make this post public",
+                json!({"visibility": "public"}),
+                "is public on PekoHub",
+            ),
+        ];
+        for ((method, path, body), shown, sends, words) in steps {
+            let out = send(&h, method, path, body).await;
+            assert_eq!(out["published"], false, "{out}");
+            let waiting = pending_records(&dir);
+            assert_eq!(waiting.len(), 1);
+            let summary = request_summary(&waiting[0]);
+            assert!(summary.contains(shown), "{summary}");
+            hub.writes();
+            let record = publications::carry_out(&dir, &Posts(hub.clone()), &waiting[0].id)
+                .await
+                .unwrap();
+            let sent: Vec<Value> = hub.writes().into_iter().map(|(.., body)| body).collect();
+            assert_eq!(sent, [sends]);
+            assert!(said(&record).contains(words), "{}", said(&record));
+        }
+        // From everyone to members, with nothing new in it: at once.
+        let out = send(&h, "PATCH", "/v1/posts/p_1", to("books")).await;
+        assert!(out.get("request").is_none(), "{out}");
+        assert_eq!(hub.post("p_1")["visibility"], "community");
+
+        // One the owner is not in, or none, is not sent.
+        hub.writes();
+        for (body, why) in [
+            (to("cellar"), "community you are in: books"),
+            (
+                json!({"visibility": "friends", "community": "books"}),
+                "goes with",
+            ),
+        ] {
+            let call = json!({"method": "PATCH", "path": "/v1/posts/p_1", "body": body});
+            h.call("Hub", call).await.err(why);
+        }
+        assert!(hub.writes().is_empty());
+        assert!(pending_records(&dir).is_empty());
+    }
+
+    /// A yes to the members of an invite-only community is not one to
+    /// whoever joins once it is public.
+    #[tokio::test]
+    async fn a_community_that_opened_meanwhile_is_not_shown_the_post() {
+        let hub = Arc::new(Hub::default());
+        let (h, dir) = publisher(&hub).await;
+        let new = json!({
+            "title": "May", "body": "Tuesday", "visibility": "community", "community": "books",
+        });
+        send(&h, "POST", "/v1/posts", new).await;
+        let waiting = pending_records(&dir);
+        assert!(!request_summary(&waiting[0]).contains("anyone who joins"));
+        hub.open.store(true, Relaxed);
+        hub.writes();
+        let record = publications::carry_out(&dir, &Posts(hub.clone()), &waiting[0].id)
+            .await
+            .unwrap();
+        assert!(hub.writes().is_empty());
+        assert!(said(&record).contains("became public"), "{}", said(&record));
+        assert_eq!(hub.post("p_1")["visibility"], "private");
+    }
+
+    /// Whom a later PekoHub may show posts to, this version cannot ask the
+    /// owner about, so it does not send it.
+    #[tokio::test]
+    async fn readers_this_version_does_not_know_are_not_sent() {
+        let hub = Arc::new(Hub::default());
+        let (h, dir) = publisher(&hub).await;
+        let new = json!({"title": "Garden", "body": "In May"});
+        send(&h, "POST", "/v1/posts", new).await;
+        hub.writes();
+        for (method, path) in [("POST", "/v1/posts"), ("PATCH", "/v1/posts/p_1")] {
+            let body = json!({"title": "Garden", "body": "x", "visibility": "neighbours"});
+            let call = json!({"method": method, "path": path, "body": body});
+            h.call("Hub", call).await.err("this version of Peko");
+        }
+        assert!(hub.writes().is_empty());
         assert!(pending_records(&dir).is_empty());
     }
 
