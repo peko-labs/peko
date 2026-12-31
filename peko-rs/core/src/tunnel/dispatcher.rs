@@ -11368,6 +11368,14 @@ mod tests {
 
     #[async_trait::async_trait]
     impl crate::tools::builtin::hub::HubDoor for FriendsHub {
+        async fn upload(
+            &self,
+            _name: &str,
+            _bytes: Vec<u8>,
+        ) -> anyhow::Result<crate::tunnel::hub_call::HubAnswer> {
+            anyhow::bail!("no post here carries a file")
+        }
+
         async fn call(
             &self,
             method: crate::tunnel::hub_call::Method,
