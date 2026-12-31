@@ -3012,6 +3012,10 @@ pub struct DeviceInfo {
     /// and from older engines.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub path: Option<crate::tunnel::link::Path>,
+    /// Who runs it, for a computer on a server that hosts pekos for people,
+    /// as PekoHub says. Shown as in the cloud.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hosted_by: Option<String>,
 }
 
 /// Something about the account that waits for the owner (ADR-111 D6).

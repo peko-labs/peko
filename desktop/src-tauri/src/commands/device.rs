@@ -32,6 +32,8 @@ pub struct AccountDevice {
     /// Runtime ADR-125: how another computer is reached now: `direct`,
     /// `relay`, `waiting` or `offline`. Absent for phones and this one.
     pub path: Option<String>,
+    /// Who runs it, for a computer on a server that hosts pekos for people.
+    pub hosted_by: Option<String>,
 }
 
 /// Something about your account that waits for you.
@@ -179,6 +181,7 @@ fn devices_from(value: &serde_json::Value) -> Result<AccountDevices, String> {
                     this: row.get("this").and_then(|v| v.as_bool()).unwrap_or(false),
                     last_seen: text(row, "last_seen"),
                     path: text(row, "path"),
+                    hosted_by: text(row, "hosted_by"),
                 })
             })
             .collect(),

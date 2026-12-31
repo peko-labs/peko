@@ -685,6 +685,11 @@ PekoHub is told only the first six characters of a code. With the other ten the
 app and the server prove themselves to each other, so PekoHub cannot add a
 device to anyone's account.
 
+With `PEKO_HOSTED_BY` and the token set, the server also tells PekoHub which
+computers it runs. Mina's device list then shows this one as **Cloud**, run by
+you, and not as a computer of theirs. For someone who was here before,
+`peko-host update` does it.
+
 Without a beta code, `sudo peko-host add mina` does the same by hand: Mina
 approves the link it shows on their phone, signed in to PekoHub, and types the
 code it prints under **Use a code instead**.

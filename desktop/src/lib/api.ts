@@ -2943,6 +2943,8 @@ export interface AccountDevice {
    * phones, this computer, and from older engines.
    */
   path?: NetworkPath | null;
+  /** Who runs it for you, when it is on a server that hosts pekos: shown as in the cloud. */
+  hostedBy?: string | null;
 }
 
 /** Something about your account that waits for you (runtime ADR-111 D6). */

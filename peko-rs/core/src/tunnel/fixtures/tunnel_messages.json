@@ -825,6 +825,7 @@
   {
     "devices": [
       {
+        "hostedBy": "Mina",
         "id": "did:key:z6MkpTHR8VNsBxYAAWHut2Geadd9jSwuBV8xRoAnwWsdvktH",
         "lastSeenAt": "2026-12-12T10:00:00Z",
         "removalAskedAt": "2026-12-12T11:00:00Z"

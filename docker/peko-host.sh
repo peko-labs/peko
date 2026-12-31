@@ -358,6 +358,19 @@ add() {
 # 'peko device list' succeeds signed out too; on_list says if it is.
 signed_in() { [ "$(docker exec "peko-$1" peko --json device list | jq -r .on_list)" = true ]; }
 
+# Apps show a computer that PekoHub knows this server runs as in the cloud,
+# not as one of the person's own. Said again at every start, because a
+# computer that signs in anew is unmarked. Nothing here depends on it.
+mark_hosted() {
+    local id
+    [ -s "$ROOT/hub-token" ] && [ -n "$HOSTED_BY" ] || return 0
+    id="$(docker exec "peko-$1" peko --json device list \
+        | jq -r 'select(.on_list) | .devices[] | select(.this) | .id')" || return 0
+    [ -n "$id" ] || return 0
+    hub PUT "/computers/$id" "$(jq -nc --arg host "$HOSTED_BY" '{host:$host}')" >/dev/null 2>&1 \
+        || say "PekoHub was not told that $1 is hosted here; 'peko-host update' tries again"
+}
+
 # The person's peko, once: $2 is its handle and $3 the name people see.
 create_peko() {
     [ "$(docker exec "peko-$1" peko list --json | jq length)" -eq 0 ] || return 0
@@ -378,6 +391,7 @@ finish() {
         docker exec "peko-$name" peko signin \
             || die "not signed in. Try again with: peko-host code $name"
     fi
+    mark_hosted "$name"
     # A new peko writes to its owner first, which puts it in their app.
     create_peko "$name" "$name"
     set_budget "$name" "$(peko_of "$name")"
@@ -474,6 +488,7 @@ welcome() {
             peko --json signin --hub "$HUB" ${with[@]+"${with[@]}"} >/dev/null || return 1
         signed_in "$name" || return 1
     fi
+    mark_hosted "$name"
     # A plain name is the handle too; any other is only shown.
     if [[ "$peko_name" =~ ^[A-Za-z][A-Za-z0-9_-]{0,29}[A-Za-z0-9]$ ]]; then
         handle="$(tr '[:upper:]' '[:lower:]' <<<"$peko_name")"
@@ -562,6 +577,7 @@ start() {
     docker rm -f "peko-$1" >/dev/null 2>&1 || true
     start_container "$1"
     wait_for_engine "$1"
+    mark_hosted "$1"
     say "$1 runs again"
 }
 
@@ -579,6 +595,7 @@ update() {
         docker rm "peko-$name" >/dev/null 2>&1 || true
         start_container "$name"
         wait_for_engine "$name"
+        mark_hosted "$name"
     done
 }
 

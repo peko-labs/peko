@@ -3486,6 +3486,7 @@ impl crate::ipc::handlers::device::DeviceHost for AppState {
                     .to_rfc3339(),
                 added_by: m.added_by.clone(),
                 this: m.device.id == status.me,
+                hosted_by: hub.get(&m.device.id).and_then(|d| d.hosted_by.clone()),
                 last_seen: m
                     .device
                     .hub_device_id
@@ -6587,6 +6588,7 @@ mod tests {
             id: phone_id.clone(),
             last_seen_at: Some("2026-11-01T08:00:00Z".into()),
             removal_asked_at: Some("2026-12-12T10:00:00Z".into()),
+            hosted_by: None,
         }];
         let seen = view().await;
         let item = seen

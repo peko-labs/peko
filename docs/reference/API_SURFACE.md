@@ -365,7 +365,7 @@ me*; a number that doesn't match is an `error` starting `[mismatch]`);
 `signed_in`, or `needs_approval` again (with `ended` once the ask is over);
 `device_list` → `device_list_result { account?, runtime, on_list,
 devices: [{ id, kind, name, hub_device_id?, added_at, added_by, this,
-last_seen? }], security: [{ id, kind, summary, reason, created_at }] }`;
+last_seen?, hosted_by? }], security: [{ id, kind, summary, reason, created_at }] }`;
 `device_remove { device_id }` → `done`; `security_decide
 { id, approve }` → `approval_decided` (owner changes, key changes, device
 resets; `principal::policy_gate::decide_account_claim`). `channel_mark_read { channel, msg_id |
