@@ -26,11 +26,13 @@ const ANSWER_WITHIN: Duration = Duration::from_secs(3);
 /// How long it may take to load. One whose first script never ends never does.
 const LOADED_WITHIN: Duration = Duration::from_secs(20);
 
-/// Taken away before the page's first line: a connection between browsers is
-/// the one way out that the page's own policy does not close.
-const NO_PEERS: &str = "for (const name of ['RTCPeerConnection', 'webkitRTCPeerConnection', \
-     'RTCDataChannel', 'WebTransport']) { try { Object.defineProperty(window, name, { value: \
-     undefined, writable: false, configurable: false }); } catch {} }";
+/// Taken away before the page's first line: a connection between browsers,
+/// the one way out that the page's own policy does not close, and dialogs,
+/// which would look like the app's own.
+const NOT_ITS: &str = "for (const name of ['RTCPeerConnection', 'webkitRTCPeerConnection', \
+     'RTCDataChannel', 'WebTransport', 'alert', 'confirm', 'prompt']) { try { \
+     Object.defineProperty(window, name, { value: undefined, writable: false, configurable: \
+     false }); } catch {} }";
 
 /// `address` when it is a hosted page's: a host of its own, and nothing else.
 fn widget_url(address: &str) -> Result<tauri::Url, String> {
@@ -68,7 +70,7 @@ pub async fn open_card_widget(
         .min_inner_size(240.0, 240.0)
         .center()
         .incognito(true)
-        .initialization_script_for_all_frames(NO_PEERS)
+        .initialization_script_for_all_frames(NOT_ITS)
         .on_navigation(move |to| to.origin() == origin)
         .on_new_window(|_, _| NewWindowResponse::Deny)
         .on_download(|_, _| false);
@@ -173,7 +175,11 @@ mod tests {
     #[tokio::test]
     async fn tells_a_page_that_loads_from_one_that_hangs_or_died() {
         let short = Duration::from_millis(30);
-        for (said, means) in [("1", Heard::Here), ("", Heard::Nothing), ("null", Heard::Nothing)] {
+        for (said, means) in [
+            ("1", Heard::Here),
+            ("", Heard::Nothing),
+            ("null", Heard::Nothing),
+        ] {
             let (answer, answered) = tokio::sync::mpsc::channel(1);
             answer.try_send(said.to_string()).unwrap();
             assert_eq!(heard(answered, short).await, means, "{said}");
