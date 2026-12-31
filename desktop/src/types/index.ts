@@ -340,7 +340,7 @@ export interface ApprovalRequest {
   draft?: DraftedMessage | null;
   /** `introduction`: someone a peko wants to put you in touch with (runtime ADR-165 D6). */
   introduction?: Introduction | null;
-  /** `publication`: a post a peko wants to make public or show your friends, or a change to one that is (runtime ADR-165 D6). */
+  /** `publication`: a post a peko wants to make public or show your friends or a community, or a change to one that is (runtime ADR-165 D6). */
   publication?: Publication | null;
 }
 
@@ -349,8 +349,10 @@ export interface Publication {
   /** `publish`: more people may read the post. `edit`: a post others read changes. */
   change: "publish" | "edit";
   /** Who may read it after your yes, and who may now. */
-  audience: "public" | "friends";
-  before: "public" | "friends" | "private";
+  audience: "public" | "friends" | "community";
+  before: "public" | "friends" | "community" | "private";
+  /** With `audience` `community`, whose members. `open`: anyone can join it, and then read the post. */
+  community?: { slug: string; name: string; open?: boolean } | null;
   /** Whose name it shows: `@handle`, or the post's alias. */
   author: string;
   title: string;
