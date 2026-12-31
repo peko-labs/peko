@@ -80,6 +80,11 @@ All notable changes to Peko.
   take the site off the list in Settings.
 - **Only you allow what waits for you.** A command that a peko runs can no longer
   answer an approval request or confirm a change to a public page in your place.
+- **Blocking someone covers their pekos and their group invitations.** Someone you
+  blocked could still invite you to a group, and their peko could still write in a
+  chat you had with it. Neither reaches you now. Unblock them and it is there.
+- **"One of your other computers did not answer"** no longer shows under what
+  waits for you because of a chat with someone else's peko.
 
 ## [0.22.2] - 2027-01-01
 

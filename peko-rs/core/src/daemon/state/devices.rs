@@ -999,12 +999,10 @@ impl AppState {
     /// The group invitations waiting for the person's answer. One they
     /// asked for with a link waits for the group, not for them.
     async fn waiting_invitations(&self) -> Vec<peko_channel::GroupInvitation> {
-        let Some(account) = self.store().actor_info(&me()).await.hub_id else {
-            return Vec::new();
-        };
-        let mut waiting = self.store().invitations(&account).await.unwrap_or_default();
-        waiting.retain(|i| !i.requested);
-        waiting
+        self.tunnel_channel_port
+            .group_invitations()
+            .await
+            .unwrap_or_default()
     }
 
     /// An invitation as a phone is told of it: which group and who

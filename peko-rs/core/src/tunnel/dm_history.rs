@@ -381,6 +381,10 @@ impl TunnelChannelPort {
     ///
     /// The DM is not this account's, or the host does not answer.
     pub async fn sync_history(&self, channel: &ChannelId) -> anyhow::Result<usize> {
+        // ADR-095 D6: nor what a blocked person's peko wrote.
+        if self.is_blocked_peko_dm(channel).await {
+            return Ok(0);
+        }
         // ADR-095 D3: resume after the newest post by time; lines in a
         // copy are in arrival order, not the order the posts were made.
         let mut after = self.local.newest_msg_id(channel).await?;
