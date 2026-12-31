@@ -24,6 +24,9 @@ vi.mock("../hooks/useRuntimes", () => ({
 vi.mock("../hooks/useSettings", () => ({
   useSettings: () => ({ data: [{ key: "pekohub.base_url", value: "https://pekohub.example" }] }),
 }));
+vi.mock("../hooks/useCommunity", () => ({
+  useJoinedCommunities: () => ({ data: [{ id: "c1", slug: "ramen", name: "Ramen club", picture: null, description: "Broth, mostly" }] }),
+}));
 vi.mock("../hooks/useYourProfile", () => ({
   useYourProfile: () => ({
     profile: { onHub: true, hub: "", name: "Mira", handle: "mira", avatar: "garden:moss", picture: null, bio: "Hello", signInPicture: false, avatarChosen: true },
@@ -48,6 +51,7 @@ vi.mock("../lib/api", async (importOriginal) => ({
 }));
 
 import CardApproval from "../components/chat/CardApproval";
+import CommunityHeader from "../components/cards/CommunityCard";
 import { PersonProfileModal } from "../components/PersonFace";
 import { useCard } from "../hooks/useCards";
 import { cardLink, groundOf, nameFont, readable, resetCardChoices, setBasicCards } from "../lib/cards";
@@ -245,5 +249,61 @@ describe("a card a peko drew", () => {
     expect(screen.getByTestId("card-approval-row")).toHaveTextContent("Mira");
     fireEvent.click(screen.getByRole("button", { name: "Use this card" }));
     expect(decide).toHaveBeenCalledWith(true);
+  });
+
+  it("names the community whose card it is", async () => {
+    wrap(
+      <CardApproval
+        peko="aria"
+        busy={false}
+        onDecide={vi.fn()}
+        change={{
+          whose: "community",
+          community: { id: "c1", slug: "ramen", name: "Ramen club" },
+          changed: ["banner"],
+          before: null,
+          after: LOOK,
+        }}
+      />,
+    );
+    expect(await screen.findByTestId("card-banner")).toBeInTheDocument();
+    expect(screen.getByText(/wants to change the card of Ramen club/)).toBeInTheDocument();
+    expect(screen.getByText("Broth, mostly")).toBeInTheDocument();
+    expect(screen.queryByText("@mira")).toBeNull();
+  });
+});
+
+describe("a community's card", () => {
+  const show = (isOwner: boolean) =>
+    wrap(
+      <CommunityHeader
+        community={{ id: "c1", slug: "ramen", name: "Ramen club", card: LOOK }}
+        hub="https://pekohub.example"
+        signedIn
+        isOwner={isOwner}
+        facts={<span>Public</span>}
+      />,
+    );
+  const press = () => fireEvent.click(screen.getByRole("button", { name: /Ramen club/ }));
+
+  it("stands still above the channels, opens whole, and can be plain or reported", async () => {
+    show(false);
+    expect((await screen.findByTestId("card-frame")).getAttribute("src")).toContain("frame");
+    expect(screen.queryByTestId("card-banner")).toBeNull();
+    press();
+    expect(await screen.findByTestId("card-banner")).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("report-profile"));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Decorations" }));
+    fireEvent.click(screen.getByRole("button", { name: /Send/ }));
+    await waitFor(() => expect(state.hubReportProfile).toHaveBeenCalled());
+    expect(state.hubReportProfile.mock.calls[0][1]).toBe("community:ramen");
+    await waitFor(() => expect(screen.queryByTestId("card-banner")).toBeNull());
+    expect(screen.queryByTestId("card-frame")).toBeNull();
+  });
+
+  it("is not reported by its owner", () => {
+    show(true);
+    press();
+    expect(screen.queryByTestId("report-profile")).toBeNull();
   });
 });

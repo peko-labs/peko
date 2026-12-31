@@ -184,9 +184,11 @@
   "card": {
     "titleOwner": "{{peko}} vuole cambiare la tua scheda profilo",
     "titlePeko": "{{peko}} vuole cambiare la propria scheda profilo",
+    "titleCommunity": "{{peko}} vuole cambiare la scheda di {{community}}",
     "what": "Così la vedrebbero gli altri. Resta com'è finché non lo permetti.",
     "changes": "Novità: {{fields}}.",
     "inList": "In un elenco di chat",
+    "inCommunity": "Sopra i suoi canali",
     "allow": "Usa questa scheda",
     "fields": {
       "nameColor": "colore del nome",

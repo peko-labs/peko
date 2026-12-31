@@ -2,10 +2,12 @@ import { useTranslation } from "react-i18next";
 
 import ProfileCard, { CardLinks, CardName, CardStatus, hasPictures, useCardFrame } from "../cards/ProfileCard";
 import { useNameplate } from "../cards/Nameplate";
+import { useJoinedCommunities } from "../../hooks/useCommunity";
 import { usePekoDirectory } from "../../hooks/usePekoDirectory";
 import { usePrincipals } from "../../hooks/usePrincipals";
 import { useYourProfile } from "../../hooks/useYourProfile";
 import type { CardChange } from "../../types";
+import { CommunityPicture } from "../CommunityProfile";
 import PekoAvatar from "../peko/PekoAvatar";
 import { YourFace } from "../YourProfile";
 
@@ -25,8 +27,8 @@ const FIELDS = [
 type Field = (typeof FIELDS)[number];
 
 /**
- * A change a peko wants to make to your profile card, or to its own
- * (runtime ADR-167): the card as others would see it, with every
+ * A change a peko wants to make to your profile card, to its own or to a
+ * community's of yours (runtime ADR-167): the card as others would see it, with every
  * decoration, also while this window shows basic cards only. PekoHub
  * changes nothing until you allow it.
  */
@@ -51,12 +53,19 @@ export default function CardApproval({
 
   const asker = directory.resolve(peko).label;
   const yours = change.whose === "owner";
-  const title = t(yours ? "chat.card.titleOwner" : "chat.card.titlePeko", { peko: asker });
-  const name = yours ? (profile?.name ?? directory.yourName) : asker;
-  const handle = yours ? (profile?.handle ?? directory.yourHandle) : peko;
-  const bio = yours ? profile?.bio : pekos?.find((p) => p.name === peko)?.description;
+  const space = change.community ?? null;
+  const joined = useJoinedCommunities(!!space).data?.find((c) => c.id === space?.id);
+  const community = space && { picture: null, description: null, ...joined, name: space.name };
+  const title = space
+    ? t("chat.card.titleCommunity", { peko: asker, community: space.name })
+    : t(yours ? "chat.card.titleOwner" : "chat.card.titlePeko", { peko: asker });
+  const name = space ? space.name : yours ? (profile?.name ?? directory.yourName) : asker;
+  const handle = space ? null : yours ? (profile?.handle ?? directory.yourHandle) : peko;
+  const bio = space ? community?.description : yours ? profile?.bio : pekos?.find((p) => p.name === peko)?.description;
   const face = (size: "md" | "lg" | "card", frame: string | null) =>
-    yours && profile ? (
+    community ? (
+      <CommunityPicture community={community} size={size === "card" ? "card" : "sm"} frame={frame} />
+    ) : yours && profile ? (
       <YourFace profile={profile} size={size} frame={frame} />
     ) : (
       <PekoAvatar peko={directory.identityOf(yours ? name : peko)} size={size} frame={frame} />
@@ -100,7 +109,7 @@ export default function CardApproval({
       </div>
       {(look.pictures.nameplate || look.pictures.frame) && (
         <>
-          <p className="mt-3 text-xs text-fg-muted">{t("chat.card.inList")}</p>
+          <p className="mt-3 text-xs text-fg-muted">{t(space ? "chat.card.inCommunity" : "chat.card.inList")}</p>
           <div
             className={`mt-1.5 flex w-full max-w-80 items-center gap-3 rounded-lg border border-line px-2.5 py-2.5 ${plate?.className ?? "bg-surface-card text-fg"}`}
             style={plate?.style}

@@ -184,9 +184,11 @@
   "card": {
     "titleOwner": "{{peko}} veut modifier votre carte de profil",
     "titlePeko": "{{peko}} veut modifier sa propre carte de profil",
+    "titleCommunity": "{{peko}} veut modifier la carte de {{community}}",
     "what": "Voici comment les autres la verraient. Elle reste telle quelle tant que vous ne l'autorisez pas.",
     "changes": "Nouveau : {{fields}}.",
     "inList": "Dans une liste de discussions",
+    "inCommunity": "Au-dessus de ses salons",
     "allow": "Utiliser cette carte",
     "fields": {
       "nameColor": "couleur du nom",

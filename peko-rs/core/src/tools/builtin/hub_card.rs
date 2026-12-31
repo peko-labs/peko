@@ -44,14 +44,17 @@ pub(crate) fn files_of_call(params: &Value) -> Vec<&str> {
 }
 
 /// Whose card `query` asks for. `peko` is `me`: a peko changes its owner's
-/// card and its own, and no other peko's.
+/// card, its own and those of its owner's communities, and no other peko's.
+/// Whether the community is the owner's, PekoHub says.
 pub(super) fn whose(query: &[(String, String)]) -> Result<Whose> {
     match query {
         [] => Ok(Whose::Owner),
         [(name, me)] if name == "peko" && me == "me" => Ok(Whose::Peko),
-        _ => {
-            bail!("`/v1/me/card` is your owner's card; with `query` `{{\"peko\": \"me\"}}`, yours")
-        }
+        [(name, slug)] if name == "community" && !slug.is_empty() => Ok(Whose::Community),
+        _ => bail!(
+            "`/v1/me/card` is your owner's card; with `query` `{{\"peko\": \"me\"}}`, yours; with \
+             `{{\"community\": \"<name in its address>\"}}`, that of a community your owner owns"
+        ),
     }
 }
 
@@ -157,6 +160,10 @@ pub(super) async fn change(
             .context("PekoHub's answer names no draft")?
             .into(),
         whose,
+        community: (whose == Whose::Community)
+            .then(|| serde_json::from_value(made["community"].clone()))
+            .transpose()
+            .context("PekoHub's answer names no community")?,
         changed,
         before: serde_json::from_value(made["before"].clone())?,
         after: serde_json::from_value(made["card"].clone())?,
@@ -174,7 +181,7 @@ pub(super) async fn change(
             params: serde_json::to_value(&change)?,
             call_id: ctx.call_id.clone(),
         },
-        whose,
+        &change,
     )?;
     let notice = cards::notice(&record, &change);
     crate::principal::drafts::announce_note(&record, &notice).await;
@@ -245,6 +252,9 @@ mod tests {
                 text: json!({
                     "draft": draft,
                     "before": null,
+                    "community": query.iter().find(|(name, _)| name == "community").map(|(_, slug)| {
+                        json!({"id": format!("id-of-{slug}"), "slug": slug, "name": "Ramen club"})
+                    }),
                     "card": {
                         "nameColor": null, "nameFont": "pacifico", "status": "out for ramen",
                         "links": [], "pictures": {"frame": "https://hub.test/1"},
@@ -336,6 +346,30 @@ mod tests {
             .ok();
         }
         assert_eq!(pending_records(&dir).len(), 2);
+    }
+
+    #[tokio::test]
+    async fn a_community_s_card_is_asked_for_by_its_name() {
+        let hub = Arc::new(Hub::default());
+        let (h, dir) = decorator(&hub).await;
+        for slug in ["ramen", "udon", "ramen"] {
+            h.call(
+                "Hub",
+                json!({"method": "PATCH", "path": "/v1/me/card", "query": {"community": slug},
+                       "body": {"status": "out for ramen"}}),
+            )
+            .await
+            .ok();
+        }
+        let waiting = pending_records(&dir);
+        assert_eq!(waiting.len(), 2);
+        let summary = request_summary(&waiting[0]);
+        assert!(
+            summary.starts_with("Change the card of your community Ramen club"),
+            "{summary}"
+        );
+        let calls = hub.calls.lock().unwrap();
+        assert_eq!(calls[0].2, [("community".to_string(), "ramen".to_string())]);
     }
 
     #[tokio::test]

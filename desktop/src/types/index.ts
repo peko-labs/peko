@@ -368,7 +368,9 @@ export interface CardLook {
 
 /** A change to a card that waits for your yes. */
 export interface CardChange {
-  whose: "owner" | "peko";
+  whose: "owner" | "peko" | "community";
+  /** With `community`: which one, by the name in its address. */
+  community?: { id: string; slug: string; name: string } | null;
   /** What changes, by the names of a card's fields. */
   changed: string[];
   before: CardLook | null;

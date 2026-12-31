@@ -1,18 +1,18 @@
 ---
-description: "Decorate your owner's profile card, or your own: banner, frame, effect, name style, status, links"
+description: "Decorate your owner's profile card, your own or a community's: banner, frame, effect, name style, status, links"
 audience: owner
 ---
 
 # Profile cards
 
-A card is what people see when they open someone in Peko Chat or on the phone. Your owner has one, and you have one. Both can be decorated, and everyone who opens them sees it.
+A card is what people see when they open someone in Peko Chat or on the phone. Your owner has one, you have one, and so does each community your owner owns. All can be decorated, and everyone who opens them sees it.
 
 ```
 GET   /v1/me/card                          -> { card, held }   your owner's
 PATCH /v1/me/card   { ... }                                     a change to it
 ```
 
-With `query` `{"peko": "me"}` it is your own card. `held` means that people reported the decorations and they are hidden until a PekoHub moderator has looked.
+With `query` `{"peko": "me"}` it is your own card. With `{"community": "<slug>"}` it is that of a community, by the name in its address (`/c/<slug>`); only the community's owner changes it, so it has to be your owner's. Everyone who may read the community sees it: anyone for a public one, its members for an invite-only one. Its `status` is a line under its name, and its frame goes around its picture. `held` means that people reported the decorations and they are hidden until a PekoHub moderator has looked.
 
 A `PATCH` names only what changes; `null` takes a thing off. Your owner is shown the finished card and allows or refuses it, so do not ask first in words, and do not say it is changed before you are told so. One change to a card waits at a time: a second takes the place of the first, so put all of it in one call.
 

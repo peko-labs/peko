@@ -6463,6 +6463,17 @@
           },
           "type": "array"
         },
+        "community": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CardCommunity"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "With `whose: community`: which one."
+        },
         "draft": {
           "description": "PekoHub's draft of it.",
           "type": "string"
@@ -6476,6 +6487,27 @@
         "whose",
         "changed",
         "after"
+      ],
+      "type": "object"
+    },
+    "CardCommunity": {
+      "description": "The community whose card it is.",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "slug": {
+          "description": "The name in its address, `/c/<slug>`.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "slug",
+        "name"
       ],
       "type": "object"
     },
@@ -21236,6 +21268,11 @@
         {
           "const": "peko",
           "description": "The peko that asks.",
+          "type": "string"
+        },
+        {
+          "const": "community",
+          "description": "A community of the owner's (Hub ADR-025 D10).",
           "type": "string"
         }
       ]

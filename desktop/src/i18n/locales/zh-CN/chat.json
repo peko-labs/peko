@@ -184,9 +184,11 @@
   "card": {
     "titleOwner": "{{peko}} 想更改你的资料卡",
     "titlePeko": "{{peko}} 想更改它自己的资料卡",
+    "titleCommunity": "{{peko}} 想更改 {{community}} 的资料卡",
     "what": "别人看到的会是这样。在你允许之前保持原样。",
     "changes": "新的：{{fields}}。",
     "inList": "在聊天列表中",
+    "inCommunity": "频道列表上方",
     "allow": "使用这张卡",
     "fields": {
       "nameColor": "名字颜色",

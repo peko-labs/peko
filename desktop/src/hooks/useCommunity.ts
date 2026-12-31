@@ -17,12 +17,13 @@ export function useCommunityAccount() {
   return { hub, person, ready: !settings.isPending && !bundle.isPending };
 }
 
-export function useJoinedCommunities() {
+/** `wanted`: false where only some of what is shown is about a community. */
+export function useJoinedCommunities(wanted = true) {
   const { hub, person, ready } = useCommunityAccount();
   const live = useCommunityLive(hub, person);
   const query = useQuery({
     queryKey: ["joined-communities", hub, person],
-    enabled: ready && !!person,
+    enabled: wanted && ready && !!person,
     queryFn: async () => (await hubCommunity(hub, { kind: "joined" })).communities,
     retry: false,
     refetchInterval: (q) => (live && (q.state.data?.length ?? 0) <= 48 ? safetyRefresh : 60_000),

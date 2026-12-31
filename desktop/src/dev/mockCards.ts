@@ -18,6 +18,15 @@ const RIN: CardLook = {
   pictures: { banner: at("banner"), frame: at("frame"), nameplate: at("nameplate") },
   bases: { nameplate: "#ffe9dd" },
 };
+/** Peko Community's. */
+export const communityLook: CardLook = {
+  nameColor: "#ffd27a",
+  nameFont: "baloo",
+  status: "Show and tell on Fridays",
+  links: ["https://example.com/peko/friday"],
+  pictures: { banner: at("banner"), background: at("background"), frame: at("frame"), nameplate: at("nameplate") },
+  bases: { background: "#1f1d52", nameplate: "#ffe9dd" },
+};
 const YOURS = {
   name_color: "#ffd27a",
   name_font: "orbitron",
