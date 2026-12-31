@@ -114,7 +114,7 @@ async fn hosted_pilot() -> Result<()> {
     ensure!(counts().await == 2);
     println!("PILOT ready");
     std::io::stdout().flush()?;
-    for line in std::io::stdin().lines().take(16) {
+    for line in std::io::stdin().lines().take(64) {
         let line = line?;
         if line == "stop" {
             break;
@@ -122,10 +122,44 @@ async fn hosted_pilot() -> Result<()> {
         let (index, answer) = line.split_once(' ').unwrap_or((&line, ""));
         let root = &roots[index.parse::<usize>()?];
         if let Some(adapter) = mock.as_ref().filter(|_| !answer.is_empty()) {
-            adapter.queue_text(answer);
+            match answer {
+                // The words of the last model request, for the Hub's half.
+                "!seen" => {
+                    let requests = adapter.recorded_requests();
+                    let last = requests.last().map(|r| serde_json::to_string(&r.messages));
+                    println!("PILOT {}", last.transpose()?.unwrap_or_default());
+                    std::io::stdout().flush()?;
+                    continue;
+                }
+                "!clear" => {
+                    adapter.clear();
+                    println!("PILOT ok");
+                    std::io::stdout().flush()?;
+                    continue;
+                }
+                "!note" => {
+                    let mut change = decide(true);
+                    if let Some(change) = &mut change {
+                        change.note = Some("Look after the seed swap".into());
+                    }
+                    hosting(&manager, &root.hub, root.community_id, change).await?;
+                    println!("PILOT ok");
+                    std::io::stdout().flush()?;
+                    continue;
+                }
+                "!fail" => (0..8).for_each(|_| adapter.queue_error("The model is down")),
+                "!long" => adapter.queue_text("One sentence here. ".repeat(400)),
+                text => adapter.queue_text(text),
+            }
         }
         let start = std::time::Instant::now();
-        poll(&manager, &runs, &peko, root, None).await?;
+        // The poller logs a refused turn and goes on.
+        if let Err(error) = poll(&manager, &runs, &peko, root, None).await {
+            eprintln!("poll: {error:#}");
+        }
+        if let Some(adapter) = mock.as_ref().filter(|_| answer == "!fail") {
+            adapter.clear();
+        }
         println!("PILOT {} {}", start.elapsed().as_millis(), counts().await);
         std::io::stdout().flush()?;
     }
