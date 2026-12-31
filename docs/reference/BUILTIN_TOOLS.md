@@ -11,8 +11,8 @@ and the first sentence of the description. Its first call to one runs nothing an
 says so; the full definition is there from the next request on. Which tools start
 in full is in [short_tools.rs](../../peko-rs/engine/src/short_tools.rs).
 
-A conversation has 13 seldom used tools in short form throughout: `Access`,
-`Browser`, `Changes`, `Channel`, `Computer`, `Contacts`, `Hub`, `MCP`, `Machines`,
+A conversation has 12 seldom used tools in short form throughout: `Browser`,
+`Changes`, `Channel`, `Computer`, `Contacts`, `Hub`, `MCP`, `Machines`,
 `ModelCall`, `Page`, `Secret` and `Workflow`. The first call to one runs nothing and
 returns its full description; the next call runs.
 

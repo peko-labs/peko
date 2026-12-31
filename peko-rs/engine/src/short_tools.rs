@@ -40,9 +40,10 @@ const MORE: &str = "(Short form: call it with {} to see how to use it.)";
 const SMALL: usize = 500;
 
 /// What a conversation has in short, each with what it is for. A tool the
-/// peko should think of by itself (`Ask`, `Suggest`, `Draft`) is not here.
-const RARE: [(&str, &str); 13] = [
-    ("Access", "Who may do what with this peko: show it, or change it when your owner says so."),
+/// peko should think of by itself (`Ask`, `Suggest`, `Draft`) is not here,
+/// nor is `Access`: with it in short, a small model denied visitors the
+/// wrong tool and answered what they may do without looking.
+const RARE: [(&str, &str); 12] = [
     ("Browser", "A web browser, for pages `Fetch` cannot read: drawn by scripts, behind a sign-in, or on sites that turn automated requests away."),
     ("Changes", "The files your recent turns changed, and undoing a turn when your owner asks (\"undo that\", \"put my notes back\")."),
     ("Channel", "Group channels: create, invite, join, leave, members, invite links, a group's board of work, what wakes you there; your owner's conversations, and sitting in on one."),
