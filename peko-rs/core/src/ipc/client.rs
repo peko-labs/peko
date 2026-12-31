@@ -81,7 +81,7 @@ impl DaemonClient {
         let request_id = packet.request_id();
         let stream = self.router.register(request_id).await;
 
-        let bytes = packet.to_bytes()?;
+        let bytes = bytes_of(packet, peko_protocol::ipc::started_for_a_peko())?;
         trace!("Sending request {} ({} bytes)", request_id, bytes.len());
         self.conn.send(&bytes).await?;
 
@@ -1226,9 +1226,31 @@ impl DaemonClient {
     }
 }
 
+/// `packet` as it is sent; one from a program that runs for a peko says so.
+fn bytes_of(packet: RequestPacket, for_a_peko: bool) -> anyhow::Result<Vec<u8>> {
+    if !for_a_peko {
+        return packet.to_bytes();
+    }
+    let auth = super::packet::AuthHeader {
+        for_a_peko,
+        ..Default::default()
+    };
+    super::packet::AuthenticatedRequest { auth, packet }.to_bytes()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_program_that_runs_for_a_peko_says_so() {
+        let sent = |for_a_peko| {
+            let bytes = bytes_of(RequestPacket::Ping { request_id: 4 }, for_a_peko).unwrap();
+            super::super::packet::AuthenticatedRequest::from_bytes(&bytes).unwrap()
+        };
+        assert!(sent(true).auth.for_a_peko && sent(true).request_id() == 4);
+        assert!(!sent(false).auth.for_a_peko);
+    }
 
     // Note: These tests require a running daemon. They are integration tests.
     // Unit tests for serialization are in packet.rs.

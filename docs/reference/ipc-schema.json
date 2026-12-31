@@ -658,6 +658,10 @@
       "properties": {
         "credential": {
           "$ref": "#/$defs/AuthCredential"
+        },
+        "for_a_peko": {
+          "description": "A program the engine runs for a peko sends this ([`STARTED_FOR_A_PEKO`]).\nIt cannot give the owner's yes.",
+          "type": "boolean"
         }
       },
       "required": [
