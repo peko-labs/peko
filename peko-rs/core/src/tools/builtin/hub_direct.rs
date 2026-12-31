@@ -21,7 +21,7 @@ const PIECE_CHARS: usize = 9_000;
 /// What may be written, by the first parts of its path. PekoHub decides
 /// what a computer's proof may do; this keeps a mistaken command from the
 /// account's devices, keys and pekos, which have commands of their own.
-const WRITES: [&[&str]; 11] = [
+const WRITES: [&[&str]; 13] = [
     &["posts"],
     &["deals"],
     &["seeds"],
@@ -33,6 +33,8 @@ const WRITES: [&[&str]; 11] = [
     &["me", "communities"],
     &["me", "card"],
     &["me", "cards"],
+    &["me", "listing"],
+    &["me", "pekos"],
 ];
 
 /// Make the call and give PekoHub's answer, whatever its status.
