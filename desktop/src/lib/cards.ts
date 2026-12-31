@@ -15,11 +15,13 @@ const PLAIN_KEY = "peko.cards.plain";
 
 /** Whose card: a person by account ID, a peko by Hub ID. */
 export type CardKind = "people" | "pekos";
+/** A community's comes with the community (hub ADR-025 D10), by its ID there. */
+export type LookKind = CardKind | "communities";
 
 export interface CardChoices {
   /** *Show basic cards only*: nobody's decorations are drawn or downloaded. */
   basic: boolean;
-  /** Those shown plain, as `people:<id>` and `pekos:<id>`. */
+  /** Those shown plain, as `people:<id>`, `pekos:<id>` and `communities:<id>`. */
   plain: readonly string[];
 }
 
@@ -64,7 +66,7 @@ export function setBasicCards(basic: boolean) {
   keep({ ...choices, basic });
 }
 
-export function setPlainCard(kind: CardKind, id: string, plain: boolean) {
+export function setPlainCard(kind: LookKind, id: string, plain: boolean) {
   const key = `${kind}:${id}`;
   const others = choices.plain.filter((other) => other !== key);
   keep({ ...choices, plain: plain ? [...others, key] : others });

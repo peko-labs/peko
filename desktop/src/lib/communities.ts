@@ -1,3 +1,5 @@
+import type { CardLook } from "../types";
+
 export interface Community {
   id: string;
   slug: string;
@@ -9,6 +11,8 @@ export interface Community {
   /** A URL on the Hub, or null until the owner sets one. */
   picture?: string | null;
   members?: number;
+  /** How its owner made it look (hub ADR-025 D10); null for outsiders of an invite-only one. */
+  card?: CardLook | null;
 }
 
 export interface CommunityChannel extends Community {

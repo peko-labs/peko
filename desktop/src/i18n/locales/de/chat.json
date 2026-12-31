@@ -176,9 +176,11 @@
   "card": {
     "titleOwner": "{{peko}} möchte deine Profilkarte ändern",
     "titlePeko": "{{peko}} möchte die eigene Profilkarte ändern",
+    "titleCommunity": "{{peko}} möchte die Karte von {{community}} ändern",
     "what": "So würden andere sie sehen. Sie bleibt, wie sie ist, bis du es erlaubst.",
     "changes": "Neu: {{fields}}.",
     "inList": "In einer Chatliste",
+    "inCommunity": "Über den Kanälen",
     "allow": "Diese Karte verwenden",
     "fields": {
       "nameColor": "Namensfarbe",

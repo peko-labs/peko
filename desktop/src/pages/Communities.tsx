@@ -8,6 +8,7 @@ import { useTranslation } from "react-i18next";
 import { useCommunityAccount } from "../hooks/useCommunity";
 import { hubCommunity, hubWebOrigin } from "../lib/api";
 import { inviteCode, type CommunityDetail } from "../lib/communities";
+import CommunityHeader from "../components/cards/CommunityCard";
 import CommunityHosting from "../components/CommunityHosting";
 import { CommunityPicture, CommunityProfileModal } from "../components/CommunityProfile";
 import CommunityConversation from "../components/CommunityConversation";
@@ -222,14 +223,13 @@ function Space({
     <div className="flex h-full">
       <aside className="flex w-64 shrink-0 flex-col border-r border-line bg-surface-raised pb-[68px]">
         <div className="border-b border-line px-4 py-4">
-          <div className="flex items-start gap-3">
-            <CommunityPicture community={space} />
-            <div className="min-w-0 flex-1">
-              <h1 className="truncate font-semibold" title={space.name}>
-                {space.name}
-              </h1>
-              <Facts space={space} />
-            </div>
+          <CommunityHeader
+            community={space}
+            hub={hub}
+            signedIn={!!person && (!inviteOnly || member)}
+            isOwner={role === "owner"}
+            facts={<Facts space={space} />}
+          >
             {role === "owner" && (
               <button
                 className="btn-icon -mr-2"
@@ -240,7 +240,7 @@ function Space({
                 <Pencil className="size-4" />
               </button>
             )}
-          </div>
+          </CommunityHeader>
           {space.description && !locked && (
             <p className="mt-3 line-clamp-4 whitespace-pre-line text-xs text-fg-soft [overflow-wrap:anywhere]">
               {space.description}

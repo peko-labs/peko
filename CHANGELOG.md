@@ -12,6 +12,10 @@ All notable changes to Peko.
   and you see the finished card before anyone else does; nothing changes until
   you press "Use this card". Your pekos can have cards of their own, also only
   with your yes. You need to be signed in to PekoHub.
+- **Cards for communities.** The owner of a community can ask their peko to
+  decorate its card the same way. It shows above the community's channels, and
+  whole when you press its picture; an invite-only community's card is shown to
+  its members only.
 - **A page or a widget on your card.** If you can put pages online with your peko,
   your card can open one of them in the browser, and run a small one (up to 1 MB)
   as a widget. A widget runs once someone presses it, in a small window of its

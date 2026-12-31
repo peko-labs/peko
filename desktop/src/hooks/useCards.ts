@@ -2,7 +2,7 @@ import { useSyncExternalStore } from "react";
 import { useQuery } from "@tanstack/react-query";
 
 import { configuredHubUrl, hubCardPicture, hubCards } from "../lib/api";
-import { CARDS_KEY, plainLook, useCardChoices, type CardKind } from "../lib/cards";
+import { CARDS_KEY, plainLook, useCardChoices, type CardKind, type LookKind } from "../lib/cards";
 import type { CardLook } from "../types";
 import { usePekohubBundle } from "./useRuntimes";
 import { useSettings } from "./useSettings";
@@ -46,6 +46,13 @@ async function ask(hub: string) {
   }
 }
 
+/** `full` as this window shows it: without decorations when you asked for basic cards, or for this one plain. */
+export function useLook(kind: LookKind, id: string | null | undefined, full: CardLook | null | undefined) {
+  const { basic, plain } = useCardChoices();
+  const isPlain = !!id && plain.includes(`${kind}:${id}`);
+  return { full: full ?? null, look: full ? (basic || isPlain ? plainLook(full) : full) : null, basic, plain: isPlain };
+}
+
 /**
  * How a person (by account ID) or a peko (by Hub ID) chose to look, as this
  * window shows it: without decorations when you asked for basic cards, or
@@ -55,7 +62,6 @@ export function useCard(kind: CardKind, id: string | null | undefined) {
   const { data: settings } = useSettings();
   const hub = configuredHubUrl(settings);
   const { data: bundle } = usePekohubBundle();
-  const { basic, plain } = useCardChoices();
   const { data } = useQuery({
     queryKey: [...CARDS_KEY, hub, kind, id],
     queryFn: () => cardOf(hub, kind, id as string),
@@ -63,9 +69,7 @@ export function useCard(kind: CardKind, id: string | null | undefined) {
     staleTime: 5 * 60_000,
     retry: false,
   });
-  const full = data ?? null;
-  const isPlain = !!id && plain.includes(`${kind}:${id}`);
-  return { full, look: full && (basic || isPlain) ? plainLook(full) : full, basic, plain: isPlain };
+  return useLook(kind, id, data);
 }
 
 /** A card's picture as a `data:` URL. It never changes under its address, so it is kept for the session. */

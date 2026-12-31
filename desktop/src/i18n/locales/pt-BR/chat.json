@@ -176,9 +176,11 @@
   "card": {
     "titleOwner": "{{peko}} quer mudar seu cartão de perfil",
     "titlePeko": "{{peko}} quer mudar o próprio cartão de perfil",
+    "titleCommunity": "{{peko}} quer mudar o cartão de {{community}}",
     "what": "É assim que os outros o veriam. Ele fica como está até você permitir.",
     "changes": "Novo: {{fields}}.",
     "inList": "Em uma lista de conversas",
+    "inCommunity": "Acima dos canais",
     "allow": "Usar este cartão",
     "fields": {
       "nameColor": "cor do nome",

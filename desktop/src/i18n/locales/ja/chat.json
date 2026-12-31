@@ -176,9 +176,11 @@
   "card": {
     "titleOwner": "{{peko}}があなたのプロフィールカードを変更しようとしています",
     "titlePeko": "{{peko}}が自分のプロフィールカードを変更しようとしています",
+    "titleCommunity": "{{peko}}が{{community}}のカードを変更しようとしています",
     "what": "ほかの人にはこのように見えます。許可するまで今のままです。",
     "changes": "変更点：{{fields}}。",
     "inList": "チャットの一覧では",
+    "inCommunity": "チャンネルの上",
     "allow": "このカードを使う",
     "fields": {
       "nameColor": "名前の色",

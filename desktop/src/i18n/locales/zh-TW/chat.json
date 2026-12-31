@@ -176,9 +176,11 @@
   "card": {
     "titleOwner": "{{peko}} 想更改你的個人檔案卡",
     "titlePeko": "{{peko}} 想更改它自己的個人檔案卡",
+    "titleCommunity": "{{peko}} 想更改 {{community}} 的個人檔案卡",
     "what": "別人看到的會是這樣。在你允許之前維持原樣。",
     "changes": "新的：{{fields}}。",
     "inList": "在聊天列表中",
+    "inCommunity": "頻道清單上方",
     "allow": "使用這張卡",
     "fields": {
       "nameColor": "名字顏色",

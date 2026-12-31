@@ -1,5 +1,7 @@
 // Browser preview only. All changes disappear on reload.
 import type { CommunityMessage, CommunityOperation } from "../lib/communities";
+import type { CardLook } from "../types";
+import { communityLook } from "./mockCards";
 
 type Space = {
   id: string;
@@ -10,6 +12,7 @@ type Space = {
   description: string | null;
   picture: string | null;
   members: number;
+  card?: CardLook;
 };
 const spaces: Space[] = [
   {
@@ -21,6 +24,7 @@ const spaces: Space[] = [
     description: "Ask about Peko, share what your pekos do, and meet the people building it.",
     picture: null,
     members: 1284,
+    card: communityLook,
   },
   {
     id: "studio",

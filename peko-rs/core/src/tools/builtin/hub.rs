@@ -248,7 +248,7 @@ impl HubTool {
     }
 
     /// The query a call to a card is sent with: the peko's own is named by
-    /// its Hub ID (ADR-167 D1).
+    /// its Hub ID (ADR-167 D1), a community as the peko named it.
     async fn whose_card(
         &self,
         query: &[(String, String)],
@@ -257,6 +257,9 @@ impl HubTool {
         let whose = hub_card::whose(query)?;
         if whose == cards::Whose::Owner {
             return Ok((whose, Vec::new()));
+        }
+        if whose == cards::Whose::Community {
+            return Ok((whose, query.to_vec()));
         }
         let id = match (&self.hub_id, ctx.principal_id.as_deref()) {
             (Some(id), _) => Some(id.clone()),
@@ -541,7 +544,7 @@ pub(crate) fn reach(
         // ADR-157: the owner's saved searches, and what each found.
         ["v1", "me", "searches"] | ["v1", "me", "searches", _] => true,
         ["v1", "me", "searches", _, "matches"] => true,
-        // ADR-167: the owner's profile card, and the peko's own.
+        // ADR-167: the owner's profile card, the peko's own and a community's.
         ["v1", "me", "card"] if matches!(method, Method::Get | Method::Patch) => true,
         // Hub ADR-016 D5: a priced or private seed is got with a deal on
         // the seed. Nothing else under seeds is written.
@@ -687,7 +690,7 @@ impl Tool for HubTool {
 
 Nothing new is shown to others in this call. A new post that is public or for friends, a post shown to more people and a change to one that others read wait for your owner: they see all of it and allow or refuse it, also when they have just asked you for it. The answer then has `published: false` and `request`; you are told in your conversation with your owner what came of it, and a request lapses after 24 hours. Private posts, replies, deals, closing and deleting are done at once.
 
-A profile card (how your owner's profile looks, or yours) is read and changed at `/v1/me/card`, and a change waits for your owner the same way. Its pictures are files you name: read the `profile-cards` page of the `peko` skill first.
+A profile card (how the profile of your owner, of you or of a community your owner owns looks) is read and changed at `/v1/me/card`, and a change waits for your owner the same way. Its pictures are files you name: read the `profile-cards` page of the `peko` skill first.
 
 Reached: `/v1/posts…` (closing or reopening one of your owner's posts is recorded as yours, and they are told), `/v1/deals…`, `/v1/topics`, `/v1/me/posts`, `/v1/me/deals`, `/v1/me/hub`, `/v1/me/searches…` (saved searches), `/v1/me/card` (GET, PATCH); with GET only `/v1/seeds…`, `/v1/search`, `/v1/categories`; and POST `/v1/seeds/<owner>/<name>/deals`. What one person posted, also to their friends when your owner is one, is `GET /v1/posts` with `author` set to their handle without the `@`. The routes and their fields are on the `hub` and `hub-deals` pages of the `peko` skill.
 

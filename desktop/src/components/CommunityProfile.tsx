@@ -3,6 +3,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { X } from "lucide-react";
 
+import { CardFrame } from "./peko/PekoAvatar";
 import AvatarCropper, { HUB_IMAGE_BASE64, type CroppedPicture } from "./peko/AvatarCropper";
 import { hubCommunity } from "../lib/api";
 import type { Community } from "../lib/communities";
@@ -13,27 +14,44 @@ const DESCRIPTION_MAX = 300;
 
 /**
  * A community's picture, or its initials on a tile until it has one. A
- * community is not a face, so it is a rounded square, never a circle.
+ * community is not a face, so it is a rounded square, and a circle only on
+ * a card with pictures and in a frame, which goes around one (hub ADR-025).
  */
 export function CommunityPicture({
   community,
   size = "sm",
   src,
+  frame,
 }: {
   community: Pick<Community, "name" | "picture">;
-  size?: "sm" | "lg";
+  size?: "sm" | "lg" | "card";
   /** Shown instead of the saved picture (one picked and not saved yet). */
   src?: string | null;
+  /** The frame around it, where its card is shown (`useCardFrame`). */
+  frame?: string | null;
 }) {
-  const box = size === "lg" ? "size-20 rounded-2xl text-2xl" : "size-10 rounded-lg text-sm";
+  const [box, corners] = {
+    sm: ["size-10 text-sm", "rounded-lg"],
+    lg: ["size-20 text-2xl", "rounded-2xl"],
+    card: ["size-20 text-2xl", "rounded-full"],
+  }[size];
   const shown = src === undefined ? community.picture : src;
-  if (shown) return <img src={shown} alt="" className={`${box} shrink-0 object-cover`} />;
-  return (
+  const className = `${box} ${frame ? "rounded-full" : corners} shrink-0`;
+  const tile = shown ? (
+    <img src={shown} alt="" className={`${className} object-cover`} />
+  ) : (
     <span
       aria-hidden
-      className={`${box} grid shrink-0 place-items-center bg-brand-soft font-semibold text-brand-text`}
+      className={`${className} grid place-items-center bg-brand-soft font-semibold text-brand-text`}
     >
       {groupMonogram(community.name)}
+    </span>
+  );
+  if (!frame) return tile;
+  return (
+    <span className="relative inline-flex shrink-0">
+      {tile}
+      <CardFrame src={frame} />
     </span>
   );
 }

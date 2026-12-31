@@ -176,9 +176,11 @@
   "card": {
     "titleOwner": "{{peko}}이(가) 내 프로필 카드를 바꾸려고 합니다",
     "titlePeko": "{{peko}}이(가) 자기 프로필 카드를 바꾸려고 합니다",
+    "titleCommunity": "{{peko}}이(가) {{community}}의 카드를 바꾸려고 합니다",
     "what": "다른 사람에게 이렇게 보입니다. 허용하기 전까지는 지금 그대로입니다.",
     "changes": "바뀌는 것: {{fields}}.",
     "inList": "채팅 목록에서",
+    "inCommunity": "채널 목록 위",
     "allow": "이 카드 사용",
     "fields": {
       "nameColor": "이름 색",
