@@ -377,9 +377,11 @@ function Space({
               <p className="whitespace-pre-line text-sm text-fg-soft [overflow-wrap:anywhere]">{space.description}</p>
             )}
             <p className="text-sm text-fg-muted">
-              {invite ? t("community.invited", { name: space.name }) : t("community.membersOnlyName", { name: space.name })}
+              {role === "banned"
+                ? t("community.bannedFrom", { name: space.name })
+                : invite ? t("community.invited", { name: space.name }) : t("community.membersOnlyName", { name: space.name })}
             </p>
-            {!person ? null : invite ? (
+            {!person || role === "banned" ? null : invite ? (
               <button
                 className="btn-primary"
                 disabled={membership.isPending}

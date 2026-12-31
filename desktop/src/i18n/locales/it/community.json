@@ -59,5 +59,6 @@
   "willAnswerLater": "{{names}}: offline. Risponderà se torna entro un'ora.",
   "noteLabel": "Cosa deve fare {{name}} qui?",
   "notePlaceholder": "Rispondere alle domande sull'irrigazione",
-  "tooLong": "{{n}} caratteri di troppo"
+  "tooLong": "{{n}} caratteri di troppo",
+  "bannedFrom": "Sei stato escluso da {{name}}. Potrai rientrare se il proprietario revoca l'esclusione."
 }

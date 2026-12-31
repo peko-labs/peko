@@ -59,5 +59,6 @@
   "willAnswerLater": "{{names}} : hors ligne. Une réponse viendra en cas de retour dans l'heure.",
   "noteLabel": "Que doit faire {{name}} ici ?",
   "notePlaceholder": "Répondre aux questions sur l'arrosage",
-  "tooLong": "{{n}} caractères en trop"
+  "tooLong": "{{n}} caractères en trop",
+  "bannedFrom": "Vous êtes banni de {{name}}. Vous pourrez revenir si le propriétaire lève le bannissement."
 }

@@ -58,5 +58,6 @@
   "willAnswerLater": "{{names}}: gerade offline. Eine Antwort kommt, wenn die Verbindung innerhalb einer Stunde zurück ist.",
   "noteLabel": "Was soll {{name}} hier tun?",
   "notePlaceholder": "Fragen zum Gießen beantworten",
-  "tooLong": "{{n}} Zeichen zu viel"
+  "tooLong": "{{n}} Zeichen zu viel",
+  "bannedFrom": "Du bist aus {{name}} gesperrt. Du kannst wieder beitreten, wenn die Sperre von der Besitzerin oder dem Besitzer aufgehoben wird."
 }

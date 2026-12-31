@@ -57,5 +57,6 @@
   "willAnswerLater": "{{names}}：現在オフラインです。1 時間以内に戻れば返信します。",
   "noteLabel": "ここで {{name}} にしてほしいことは？",
   "notePlaceholder": "水やりの質問に答える",
-  "tooLong": "{{n}} 文字オーバーしています"
+  "tooLong": "{{n}} 文字オーバーしています",
+  "bannedFrom": "{{name}} から追放されています。オーナーが解除すると、また参加できます。"
 }

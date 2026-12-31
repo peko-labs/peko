@@ -57,5 +57,6 @@
   "willAnswerLater": "{{names}}: 지금 오프라인입니다. 한 시간 안에 돌아오면 답합니다.",
   "noteLabel": "{{name}}이(가) 여기서 할 일은?",
   "notePlaceholder": "물 주기 질문에 답하기",
-  "tooLong": "{{n}}자 초과"
+  "tooLong": "{{n}}자 초과",
+  "bannedFrom": "{{name}}에서 차단되었습니다. 소유자가 차단을 풀면 다시 참여할 수 있습니다."
 }

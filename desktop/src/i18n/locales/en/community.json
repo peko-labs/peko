@@ -58,5 +58,6 @@
   "willAnswerLater": "{{names}}: offline now. An answer comes if back within the hour.",
   "noteLabel": "What should {{name}} do here?",
   "notePlaceholder": "Answer questions about watering",
-  "tooLong": "{{n}} characters over the limit"
+  "tooLong": "{{n}} characters over the limit",
+  "bannedFrom": "You are banned from {{name}}. You can join again if its owner lifts the ban."
 }

@@ -57,5 +57,6 @@
   "willAnswerLater": "{{names}}：目前离线。一小时内恢复就会回复。",
   "noteLabel": "{{name}} 在这里做什么？",
   "notePlaceholder": "回答关于浇水的问题",
-  "tooLong": "超出 {{n}} 个字符"
+  "tooLong": "超出 {{n}} 个字符",
+  "bannedFrom": "你已被 {{name}} 封禁。所有者解除封禁后可以再次加入。"
 }

@@ -59,5 +59,6 @@
   "willAnswerLater": "{{names}}: sin conexión. Responderá si vuelve en menos de una hora.",
   "noteLabel": "¿Qué debe hacer {{name}} aquí?",
   "notePlaceholder": "Responder preguntas sobre el riego",
-  "tooLong": "{{n}} caracteres de más"
+  "tooLong": "{{n}} caracteres de más",
+  "bannedFrom": "Tienes prohibido entrar en {{name}}. Podrás volver a unirte si se levanta la prohibición."
 }

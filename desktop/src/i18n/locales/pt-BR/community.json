@@ -59,5 +59,6 @@
   "willAnswerLater": "{{names}}: offline agora. A resposta vem se voltar em até uma hora.",
   "noteLabel": "O que {{name}} deve fazer aqui?",
   "notePlaceholder": "Responder perguntas sobre rega",
-  "tooLong": "{{n}} caracteres a mais"
+  "tooLong": "{{n}} caracteres a mais",
+  "bannedFrom": "Você foi banido de {{name}}. Poderá voltar se o dono retirar o banimento."
 }
