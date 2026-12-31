@@ -506,6 +506,28 @@ mod tests {
         assert!(made.still.unwrap().len() <= 300 * KIB);
     }
 
+    /// What Peko Chat's editor offers is made as any other file is.
+    #[test]
+    fn the_ready_made_pictures_can_be_used() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../desktop/src/components/cards/starter");
+        // The largest that move, and one of each that stand still.
+        for (part, name) in [
+            (Part::Frame, "frame-neon"),
+            (Part::Effect, "effect-fireflies"),
+            (Part::Banner, "banner-seaside"),
+            (Part::Background, "background-stars"),
+            (Part::Nameplate, "nameplate-sakura"),
+        ] {
+            let file = std::fs::read(dir.join(name).with_extension("webp")).unwrap();
+            let made = make(part, &[file], None).unwrap_or_else(|e| panic!("{name}: {e}"));
+            assert_eq!(made.still.is_some(), part != Part::Effect, "{name}");
+            if let Some(moving) = made.moving {
+                assert!(frames_of(&moving).len() >= 18, "{name}");
+            }
+        }
+    }
+
     #[test]
     fn an_svg_opens_no_file() {
         let dir = tempfile::tempdir().unwrap();

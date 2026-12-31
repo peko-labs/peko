@@ -9,6 +9,7 @@ import ProfileCard, { CardLinks, CardName, CardStatus, hasPictures } from "../ca
 import AnchoredCard from "../AnchoredCard";
 import { openSettings } from "../../lib/settingsModal";
 import { IdentityCodeRow } from "../IdentityCode";
+import { DecorateCard } from "../cards/CardEditor";
 import PrincipalProfileModal, {
   effectiveRegistration,
   ownerLabel,
@@ -404,8 +405,17 @@ function RemotePekoCard({
       // One of yours follows your account: nothing to remove by hand.
       foot={
         record &&
-        !mine &&
-        (confirmingRemove ? (
+        (mine ? (
+          record.hubId && (
+            <DecorateCard
+              of={{ peko: record.hubId }}
+              name={title ?? principalName}
+              handle={principalName}
+              bio={description}
+              face={(size, frame) => <PekoAvatar peko={identity} size={size} frame={frame} />}
+            />
+          )
+        ) : confirmingRemove ? (
           <div className="w-full space-y-2">
             <p className="text-xs text-fg-soft">{t("peko.remote.removeConfirm", { name: principalName })}</p>
             {removeError && <p className="text-xs text-danger">{removeError}</p>}

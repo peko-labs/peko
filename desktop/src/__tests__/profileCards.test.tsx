@@ -246,7 +246,7 @@ describe("a card a peko drew", () => {
     );
     expect(await screen.findByTestId("card-banner")).toBeInTheDocument();
     expect(screen.getByText(/New: frame, name color\./)).toBeInTheDocument();
-    expect(screen.getByTestId("card-approval-row")).toHaveTextContent("Mira");
+    expect(screen.getByTestId("card-preview-row")).toHaveTextContent("Mira");
     fireEvent.click(screen.getByRole("button", { name: "Use this card" }));
     expect(decide).toHaveBeenCalledWith(true);
   });

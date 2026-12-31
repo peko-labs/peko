@@ -3,6 +3,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { X } from "lucide-react";
 
+import { DecorateCard } from "./cards/CardEditor";
 import { CardFrame } from "./peko/PekoAvatar";
 import AvatarCropper, { HUB_IMAGE_BASE64, type CroppedPicture } from "./peko/AvatarCropper";
 import { hubCommunity } from "../lib/api";
@@ -190,6 +191,15 @@ export function CommunityProfileModal({
               </span>
             </p>
           </div>
+
+          <DecorateCard
+            of={{ community: community.slug }}
+            name={community.name}
+            bio={community.description}
+            face={(size, frame) => (
+              <CommunityPicture community={community} size={size === "card" ? "card" : "sm"} frame={frame} />
+            )}
+          />
 
           {save.error && (
             <p role="alert" className="note-danger">

@@ -44,6 +44,22 @@ export const mockCards = (args: { people?: string[]; pekos?: string[] }) => ({
   }),
 });
 
+let mine: CardLook = { ...RIN, status: null, links: [], page: null, widget: null, pictures: {}, bases: {} };
+
+/** Your own card in the demo; an effect that stands still is refused, as the engine does. */
+export function mockMyCard(change?: { fields?: Record<string, unknown>; files?: Record<string, string> }) {
+  const { files = {}, fields = {} } = change ?? {};
+  if (files.effect?.startsWith("iVBOR")) return { status: 400, body: JSON.stringify({ error: "`effect`: it has to move" }) };
+  const { nameColor, nameFont, status, links, page, widget, ...pictures } = { ...mine, ...fields } as Record<string, unknown>;
+  const kept = { ...mine.pictures };
+  for (const [part, image] of [...Object.entries(pictures), ...Object.entries(files)]) {
+    if (image === null) delete kept[part as keyof typeof kept];
+    else if (typeof image === "string") kept[part as keyof typeof kept] = `data:image/webp;base64,${image}`;
+  }
+  mine = { ...mine, nameColor, nameFont, status, links, page, widget, pictures: kept } as CardLook;
+  return { status: 200, body: JSON.stringify({ card: mine, held: false }) };
+}
+
 export async function mockCardPicture(address: string): Promise<string | null> {
   const file = FILES[address.split("/").pop() ?? ""];
   if (!file) return null;
