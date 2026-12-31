@@ -79,7 +79,7 @@ All notable changes to Peko.
   notes Peko adds for the model are dropped at the same moment, and the summary
   now has a line for every subject, not only the last one. Set
   `auto_threshold_tokens` in `config.toml` to change it.
-- **Every message costs about 7,000 tokens less.** Twelve tools a peko seldom
+- **Every message costs about 6,000 tokens less.** Twelve tools a peko seldom
   uses, such as `Channel`, `Page` and `Computer`, are sent in one line each. The
   first call to one returns how it works, and the next one runs.
 
