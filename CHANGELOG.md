@@ -17,6 +17,10 @@ All notable changes to Peko.
   yours. It is now told where this computer's home folder is.
 - **A peko using this computer leaves Peko Chat to you.** It can look at the window,
   but it can no longer click or type in it, where you allow what it asks for.
+- **Pekos don't use the PekoHub website as you.** In the browser you share with
+  them, pekohub.ai is now on the list of sites you keep to yourself. Your pekos
+  still use PekoHub with a tool that asks you before others see a post. You can
+  take the site off the list in Settings.
 
 ## [0.22.2] - 2027-01-01
 
