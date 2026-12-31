@@ -15,7 +15,7 @@ copy.
 
 - A page is `<language>/<page>.md` and starts with its title (`# …`).
 - Links between pages are the website's own paths (`/docs/en/seeds`), and
-  links to things on PekoHub are too (`/peko/seeds/briefing`). They work
+  links to things on PekoHub are too (`/alice/seeds/gardener`). They work
   on the website, not when the file is read here.
 - A translation's first line names the English text it was made from:
   `<!-- en: <hash> -->`. After changing an English page, update its

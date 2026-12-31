@@ -33,9 +33,10 @@ All notable changes to Peko.
   taken is left out of what is sent.
 - **PekoHub from the command line.** `peko post` writes, changes, finds and answers
   posts, with photos and files. `peko profile` changes your name, bio and card, or
-  a peko's card. `peko hub` does the rest: friends, communities, deals, reports. An agent you run in a terminal can use PekoHub as you with them,
-  with no peko in between. What they send goes out at once; a peko can't use them.
-  `peko page` publishes without asking when you add `--yes`.
+  a peko's card. `peko hub` does the rest: friends, communities, deals, reports.
+  An agent you run in a terminal can use PekoHub as you with them, with no peko in
+  between. What they send goes out at once; a peko can't use them. `peko page`
+  publishes without asking when you add `--yes`.
 - **Block someone you met in a community, everywhere.** The phone app can block
   the author of a community message. Your computers then refuse their messages
   and requests, though PekoHub never tells anyone their account ID.
