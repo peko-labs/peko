@@ -31,7 +31,7 @@ const MAX_PIXELS: u64 = 100_000_000;
 /// PekoHub's lists show, and of the one on the owner's card.
 const PHOTO: (u32, usize) = (2048, 3 * 1024 * 1024);
 const PREVIEW: (u32, usize) = (640, 200 * 1024);
-const ON_CARD: (u32, usize) = (200, 12 * 1024);
+const ON_CARD: (u32, usize) = (200, 7 * 1024);
 
 const QUALITIES: [u8; 5] = [86, 75, 60, 45, 30];
 

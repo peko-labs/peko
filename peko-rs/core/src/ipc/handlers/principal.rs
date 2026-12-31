@@ -479,6 +479,7 @@ impl RequestHandler for PrincipalHandler {
                         {
                             approvals.push(approval_info(manager, &record).await);
                         }
+                        leave_pictures_out(&mut approvals, sink.max_packet());
                         ResponsePacket::ApprovalList {
                             request_id,
                             name,
@@ -2843,6 +2844,24 @@ async fn channel_drafts(
 }
 
 /// An approval request as `approval_list` reports it.
+/// Leave out the last pictures of the posts with the most of them until the
+/// list fits in one packet of `max` bytes. `photos` in a post's details
+/// still says how many it has.
+fn leave_pictures_out(approvals: &mut [ApprovalInfo], max: usize) {
+    // For the packet around the list.
+    const AROUND: usize = 1024;
+    let mut size = serde_json::to_vec(&approvals).map_or(0, |bytes| bytes.len());
+    while size + AROUND > max {
+        let left_out = approvals
+            .iter_mut()
+            .filter_map(|one| one.publication.as_mut())
+            .max_by_key(|post| post.pictures.len())
+            .and_then(|post| post.pictures.pop());
+        let Some(picture) = left_out else { return };
+        size = size.saturating_sub(picture.len());
+    }
+}
+
 async fn approval_info(
     manager: &PrincipalManager,
     record: &crate::principal::policy_gate::ApprovalRecord,
