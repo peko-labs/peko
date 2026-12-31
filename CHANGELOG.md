@@ -10,6 +10,12 @@ All notable changes to Peko.
   Mika said about Aki to Jun" now takes one search over all your chats. Before,
   a peko searched them one by one, and sometimes gave up after the first.
 
+### Fixed
+
+- **A peko knows where your folders are.** Asked for "the picture in my
+  Pictures", it could look only in its own folder and say it had no access to
+  yours. It is now told where this computer's home folder is.
+
 ## [0.22.2] - 2027-01-01
 
 **Update while your pekos are idle.** A message that 0.22.1 is still answering when

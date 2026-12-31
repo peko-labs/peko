@@ -269,6 +269,12 @@ impl HubTool {
             return Ok(None);
         };
         let wanted = fields.get("visibility").and_then(Audience::named);
+        let of_a_post = path == "/v1/posts" || post_in(path).is_some();
+        anyhow::ensure!(
+            wanted.is_some() || !of_a_post || fields.get("visibility").is_none_or(Value::is_null),
+            "this version of Peko shows a post to `public`, `friends` or `private` only, so \
+             nothing was sent"
+        );
         let others = wanted.filter(|to| *to != Audience::Private);
         let (post, edit, to, answer) = match (method, post_in(path)) {
             // A new post: PekoHub takes it, and checks it, as a private one.
@@ -1319,6 +1325,24 @@ mod tests {
             assert!(out.get("request").is_none(), "{out}");
             assert_eq!(hub.post("p_1")["visibility"], visibility);
         }
+        assert!(pending_records(&dir).is_empty());
+    }
+
+    /// Whom a later PekoHub may show posts to, this version cannot ask the
+    /// owner about, so it does not send it.
+    #[tokio::test]
+    async fn readers_this_version_does_not_know_are_not_sent() {
+        let hub = Arc::new(Hub::default());
+        let (h, dir) = publisher(&hub).await;
+        let new = json!({"title": "Garden", "body": "In May"});
+        send(&h, "POST", "/v1/posts", new).await;
+        hub.writes();
+        for (method, path) in [("POST", "/v1/posts"), ("PATCH", "/v1/posts/p_1")] {
+            let body = json!({"title": "Garden", "body": "x", "visibility": "neighbours"});
+            let call = json!({"method": method, "path": path, "body": body});
+            h.call("Hub", call).await.err("this version of Peko");
+        }
+        assert!(hub.writes().is_empty());
         assert!(pending_records(&dir).is_empty());
     }
 
