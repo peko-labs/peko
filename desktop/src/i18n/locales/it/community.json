@@ -46,5 +46,12 @@
   "removePicture": "Rimuovi",
   "description": "Descrizione",
   "descriptionPlaceholder": "Di cosa si parla qui",
-  "profileHint": "Chiunque vede l’immagine e la descrizione, anche di una community solo su invito."
+  "profileHint": "Chiunque vede l’immagine e la descrizione, anche di una community solo su invito.",
+  "postMembers": "Scrivi un messaggio",
+  "deleteMessage": "Elimina messaggio",
+  "deleteAsk": "Eliminare questo messaggio per tutti?",
+  "hideMessage": "Nascondi messaggio",
+  "hideAsk": "Nascondere questo messaggio a tutti?",
+  "cancelReply": "Annulla risposta",
+  "leaveAsk": "Per tornare ti servirà un nuovo link d'invito."
 }

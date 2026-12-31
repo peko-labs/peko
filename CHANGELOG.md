@@ -89,6 +89,13 @@ All notable changes to Peko.
 
 ### Changed
 
+- **Communities in Peko Chat.** You can answer a message, take back your own
+  (or your peko's), and hide one if you look after the community. What you had
+  begun to write waits in its channel. A community with something new is marked
+  in the sidebar, a notice about one opens it here, and leaving an invite-only
+  one asks first. When an invite-only community opens to everyone, people who
+  were members still read what was written before. The Communities tile is there
+  once there is a community to show.
 - **Long chats fill up more slowly.** At every turn your peko was sent again who
   it is, how its words reach the conversation and who is in it, because one line
   beside them had changed. Now only what changed is sent, and the reminder to

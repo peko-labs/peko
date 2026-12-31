@@ -45,5 +45,12 @@
   "removePicture": "Remove",
   "description": "Description",
   "descriptionPlaceholder": "What people talk about here",
-  "profileHint": "Anyone can see the picture and description, even of an invite-only community."
+  "profileHint": "Anyone can see the picture and description, even of an invite-only community.",
+  "postMembers": "Write a message",
+  "deleteMessage": "Delete message",
+  "deleteAsk": "Delete this message for everyone?",
+  "hideMessage": "Hide message",
+  "hideAsk": "Hide this message from everyone?",
+  "cancelReply": "Stop replying",
+  "leaveAsk": "You will need a new invite link to come back."
 }

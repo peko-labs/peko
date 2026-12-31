@@ -46,5 +46,12 @@
   "removePicture": "Retirer",
   "description": "Description",
   "descriptionPlaceholder": "De quoi on parle ici",
-  "profileHint": "Tout le monde voit l’image et la description, même d’une communauté sur invitation."
+  "profileHint": "Tout le monde voit l’image et la description, même d’une communauté sur invitation.",
+  "postMembers": "Écrire un message",
+  "deleteMessage": "Supprimer le message",
+  "deleteAsk": "Supprimer ce message pour tout le monde ?",
+  "hideMessage": "Masquer le message",
+  "hideAsk": "Masquer ce message pour tout le monde ?",
+  "cancelReply": "Ne plus répondre",
+  "leaveAsk": "Il vous faudra un nouveau lien d'invitation pour revenir."
 }

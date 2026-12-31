@@ -155,7 +155,14 @@ export function mockCommunity(op: CommunityOperation) {
       reads.set(op.channel, op.sequence);
       return empty;
     case "post":
-      return ok(append(op.channel, "mira", op.text, {}, op.clientId));
+      return ok(append(op.channel, "mira", op.text, op.replyTo ? { replyTo: op.replyTo } : {}, op.clientId));
+    case "delete":
+    case "hide": {
+      const rows = history.get(op.channel) ?? [];
+      const row = rows.find((m) => m.id === op.message);
+      if (row) row.text = null;
+      return empty;
+    }
     case "report":
       return empty;
     case "describe":

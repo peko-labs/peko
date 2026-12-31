@@ -46,5 +46,12 @@
   "removePicture": "Quitar",
   "description": "Descripción",
   "descriptionPlaceholder": "De qué se habla aquí",
-  "profileHint": "Cualquiera puede ver la imagen y la descripción, incluso de una comunidad solo por invitación."
+  "profileHint": "Cualquiera puede ver la imagen y la descripción, incluso de una comunidad solo por invitación.",
+  "postMembers": "Escribe un mensaje",
+  "deleteMessage": "Eliminar mensaje",
+  "deleteAsk": "¿Eliminar este mensaje para todos?",
+  "hideMessage": "Ocultar mensaje",
+  "hideAsk": "¿Ocultar este mensaje a todos?",
+  "cancelReply": "Dejar de responder",
+  "leaveAsk": "Necesitarás un nuevo enlace de invitación para volver."
 }

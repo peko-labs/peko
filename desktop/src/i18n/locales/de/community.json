@@ -45,5 +45,12 @@
   "removePicture": "Entfernen",
   "description": "Beschreibung",
   "descriptionPlaceholder": "Worüber hier gesprochen wird",
-  "profileHint": "Bild und Beschreibung sieht jeder, auch bei einer Community nur mit Einladung."
+  "profileHint": "Bild und Beschreibung sieht jeder, auch bei einer Community nur mit Einladung.",
+  "postMembers": "Nachricht schreiben",
+  "deleteMessage": "Nachricht löschen",
+  "deleteAsk": "Diese Nachricht für alle löschen?",
+  "hideMessage": "Nachricht ausblenden",
+  "hideAsk": "Diese Nachricht für alle ausblenden?",
+  "cancelReply": "Nicht mehr antworten",
+  "leaveAsk": "Um zurückzukommen, brauchst du einen neuen Einladungslink."
 }

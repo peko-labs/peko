@@ -20,7 +20,8 @@ pub enum CommunityOp {
     Detail {
         slug: String,
         /// Read as the signed-in person: an invite-only community shows its
-        /// channels only to members (ADR-159 D2a). Public ones read anonymously.
+        /// channels only to members (ADR-159 D2a), and a public one shows what
+        /// was written before it opened only to those who were members then.
         #[serde(default)]
         signed: bool,
     },
@@ -57,6 +58,21 @@ pub enum CommunityOp {
         channel: String,
         client_id: String,
         text: String,
+        /// The message this one answers.
+        #[serde(default)]
+        reply_to: Option<String>,
+    },
+    /// Take back what you, or a peko of yours, wrote.
+    Delete {
+        community: String,
+        channel: String,
+        message: String,
+    },
+    /// The owner, an admin or a moderator takes a message away from everyone.
+    Hide {
+        community: String,
+        channel: String,
+        message: String,
     },
     Report {
         community: String,
@@ -93,6 +109,12 @@ impl CommunityOp {
             Self::Detail { signed, .. } | Self::Messages { signed, .. } => !signed,
             _ => false,
         }
+    }
+
+    /// Whether it can still be asked signed out: PekoHub then answers as it
+    /// would anyone.
+    fn reads(&self) -> bool {
+        matches!(self, Self::Detail { .. } | Self::Messages { .. })
     }
 
     fn build(&self, client: &Client, hub: &str) -> Result<RequestBuilder, String> {
@@ -152,9 +174,34 @@ impl CommunityOp {
                 channel,
                 client_id,
                 text,
+                reply_to,
+            } => {
+                let mut body = json!({"clientId": client_id, "text": text});
+                if let Some(parent) = reply_to {
+                    body["replyTo"] = json!(parent);
+                }
+                client.post(url(&feed(community, channel)?)?).json(&body)
+            }
+            Self::Delete {
+                community,
+                channel,
+                message,
+            } => client.delete(url(&format!(
+                "{}/{}",
+                feed(community, channel)?,
+                segment(message)?
+            ))?),
+            Self::Hide {
+                community,
+                channel,
+                message,
             } => client
-                .post(url(&feed(community, channel)?)?)
-                .json(&json!({"clientId": client_id, "text": text})),
+                .post(url(&format!(
+                    "{}/{}/actions",
+                    feed(community, channel)?,
+                    segment(message)?
+                ))?)
+                .json(&json!({"action":"hide","reason":"Hidden in Peko Chat"})),
             Self::Report {
                 community,
                 channel,
@@ -197,10 +244,11 @@ pub async fn hub_community(
     let mut request = operation.build(&state.http, &hub)?;
     if !operation.public() {
         let api = crate::clients::hub_origin::hub_api_base(&hub);
-        let token = crate::clients::hub_auth::access_token(&state.http, &api)
-            .await
-            .ok_or_else(|| "Sign in to PekoHub first.".to_string())?;
-        request = request.bearer_auth(token);
+        match crate::clients::hub_auth::access_token(&state.http, &api).await {
+            Some(token) => request = request.bearer_auth(token),
+            None if operation.reads() => {}
+            None => return Err("Sign in to PekoHub first.".into()),
+        }
     }
     if matches!(operation, CommunityOp::Messages { after: Some(_), .. }) {
         // A quiet channel holds the request for 20 seconds.
@@ -290,6 +338,30 @@ mod tests {
             json!({"clientId":"retry","text":"hello"})
         );
         assert!(!CommunityOp::Joined.public());
+        let reply = op(
+            json!({"kind":"post","community":"abc","channel":"def","clientId":"c","text":"yes","replyTo":"m1"}),
+        )
+        .build(&client, hub)
+        .unwrap()
+        .build()
+        .unwrap();
+        assert_eq!(
+            serde_json::from_slice::<Value>(reply.body().unwrap().as_bytes().unwrap()).unwrap(),
+            json!({"clientId":"c","text":"yes","replyTo":"m1"})
+        );
+        for (kind, method, path) in [
+            ("delete", "DELETE", "messages/m1"),
+            ("hide", "POST", "messages/m1/actions"),
+        ] {
+            let take = op(json!({"kind":kind,"community":"abc","channel":"def","message":"m1"}));
+            assert!(!take.public() && !take.reads());
+            let request = take.build(&client, hub).unwrap().build().unwrap();
+            assert_eq!(request.method(), method);
+            assert_eq!(
+                request.url().path(),
+                format!("/v1/communities/abc/channels/def/{path}")
+            );
+        }
     }
 
     #[test]

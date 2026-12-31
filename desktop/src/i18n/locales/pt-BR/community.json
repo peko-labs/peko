@@ -46,5 +46,12 @@
   "removePicture": "Remover",
   "description": "Descrição",
   "descriptionPlaceholder": "Sobre o que se conversa aqui",
-  "profileHint": "Qualquer pessoa vê a imagem e a descrição, mesmo de uma comunidade só para convidados."
+  "profileHint": "Qualquer pessoa vê a imagem e a descrição, mesmo de uma comunidade só para convidados.",
+  "postMembers": "Escreva uma mensagem",
+  "deleteMessage": "Excluir mensagem",
+  "deleteAsk": "Excluir esta mensagem para todos?",
+  "hideMessage": "Ocultar mensagem",
+  "hideAsk": "Ocultar esta mensagem de todos?",
+  "cancelReply": "Parar de responder",
+  "leaveAsk": "Você vai precisar de um novo link de convite para voltar."
 }

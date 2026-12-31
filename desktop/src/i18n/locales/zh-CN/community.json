@@ -44,5 +44,12 @@
   "removePicture": "移除",
   "description": "简介",
   "descriptionPlaceholder": "大家在这里聊什么",
-  "profileHint": "任何人都能看到图片和简介，仅限邀请的社区也一样。"
+  "profileHint": "任何人都能看到图片和简介，仅限邀请的社区也一样。",
+  "postMembers": "写消息",
+  "deleteMessage": "删除消息",
+  "deleteAsk": "为所有人删除这条消息？",
+  "hideMessage": "隐藏消息",
+  "hideAsk": "对所有人隐藏这条消息？",
+  "cancelReply": "取消回复",
+  "leaveAsk": "要回来需要新的邀请链接。"
 }

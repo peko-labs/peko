@@ -44,5 +44,12 @@
   "removePicture": "移除",
   "description": "簡介",
   "descriptionPlaceholder": "大家在這裡聊什麼",
-  "profileHint": "任何人都能看到圖片和簡介，僅限邀請的社群也一樣。"
+  "profileHint": "任何人都能看到圖片和簡介，僅限邀請的社群也一樣。",
+  "postMembers": "寫訊息",
+  "deleteMessage": "刪除訊息",
+  "deleteAsk": "要為所有人刪除這則訊息嗎？",
+  "hideMessage": "隱藏訊息",
+  "hideAsk": "要對所有人隱藏這則訊息嗎？",
+  "cancelReply": "取消回覆",
+  "leaveAsk": "要回來需要新的邀請連結。"
 }

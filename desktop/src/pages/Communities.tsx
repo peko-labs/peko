@@ -34,8 +34,8 @@ export default function Communities({
   });
   const detail = useQuery({
     queryKey: ["community", hub, slug, person],
-    // ADR-159 D2a: read a public community anonymously; ask again as the
-    // signed-in person only when it is invite-only, to see members' channels.
+    // ADR-159 D2a: ask as the signed-in person only when it is invite-only,
+    // to see members' channels.
     queryFn: async () => {
       const open = await hubCommunity(hub, { kind: "detail", slug: slug! });
       return open.access === "invite_only" && person
@@ -160,6 +160,7 @@ function Space({
   const inviteOnly = space.access === "invite_only";
   const [pasted, setPasted] = useState("");
   const [editing, setEditing] = useState(false);
+  const [leaving, setLeaving] = useState(false);
   const code = invite ?? inviteCode(pasted) ?? undefined;
   const refresh = () =>
     Promise.all([
@@ -295,13 +296,26 @@ function Space({
               {t("common.join")}
             </button>
           ) : role === "member" || role === "admin" || role === "moderator" || role === "timedOut" ? (
-            <button
-              className="btn-ghost btn-sm"
-              disabled={membership.isPending}
-              onClick={() => membership.mutate("leave")}
-            >
-              {t("community.leave")}
-            </button>
+            <>
+              {leaving && <p className="px-2 text-xs text-fg-muted">{t("community.leaveAsk")}</p>}
+              <button
+                className={leaving ? "btn-danger btn-sm" : "btn-ghost btn-sm"}
+                disabled={membership.isPending}
+                onClick={() => {
+                  // Leaving an invite-only community cannot be undone from here.
+                  if (inviteOnly && !leaving) return setLeaving(true);
+                  setLeaving(false);
+                  membership.mutate("leave");
+                }}
+              >
+                {t("community.leave")}
+              </button>
+              {leaving && (
+                <button className="btn-ghost btn-sm" onClick={() => setLeaving(false)}>
+                  {t("common.cancel")}
+                </button>
+              )}
+            </>
           ) : null}
           {membership.error && !locked && (
             <p role="alert" className="note-danger">
@@ -319,7 +333,7 @@ function Space({
           role={role}
           refresh={refresh}
           person={person}
-          signed={inviteOnly}
+          inviteOnly={inviteOnly}
           read={
             reads.isEnabled
               ? reads.data?.channels.find((r) => r.channelId === channel.id)?.sequence

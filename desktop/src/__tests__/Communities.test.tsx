@@ -37,7 +37,7 @@ const answer = (data: unknown, status = 200) => ({ status, body: JSON.stringify(
 function open(
   signedIn: boolean,
   offline = false,
-  opts: { inviteOnly?: boolean; timeoutOnPost?: boolean; pekoReply?: boolean; owner?: boolean } = {},
+  opts: { mine?: boolean; inviteOnly?: boolean; timeoutOnPost?: boolean; pekoReply?: boolean; owner?: boolean } = {},
 ) {
   const profile = { ...space };
   let joined = false;
@@ -93,7 +93,7 @@ function open(
           messages: operation.after
             ? []
             : [
-                { ...message, text: operation.channel === news.id ? "Release" : message.text },
+                { ...message, ...(opts.mine && { author: "mira" }), text: operation.channel === news.id ? "Release" : message.text },
                 ...(opts.pekoReply
                   ? [
                       {
@@ -122,6 +122,8 @@ function open(
       case "reads":
         return answer({ channels: [{ channelId: "one", latest: 1, sequence: 0 }] });
       case "markRead":
+      case "delete":
+      case "hide":
       case "report":
         return answer(null, 204);
       case "describe":
@@ -231,6 +233,12 @@ describe("Hosted community channels", () => {
     await waitFor(() =>
       expect(operations).toContainEqual(expect.objectContaining({ kind: "messages", signed: true })),
     );
+    // Coming back takes a new link, so leaving asks first.
+    fireEvent.click(screen.getByRole("button", { name: "Leave community" }));
+    expect(screen.getByText("You will need a new invite link to come back.")).toBeVisible();
+    expect(operations.some((op) => op.kind === "leave")).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "Leave community" }));
+    await waitFor(() => expect(operations).toContainEqual({ kind: "leave", community: "pilot" }));
   });
 
   it("keeps what was typed when a send is refused because the person was timed out", async () => {
@@ -253,6 +261,50 @@ describe("Hosted community channels", () => {
     expect(screen.getByText("@rin/bot", { selector: "span" })).toHaveClass("text-brand-text");
     expect(screen.getByText("Guide")).toHaveClass("badge-accent");
     expect(screen.getByText("#Docs")).toHaveClass("badge-neutral");
+  });
+
+  it("answers a message, and keeps what was begun when you look at another channel", async () => {
+    const { operations } = open(true, false, { owner: true });
+    fireEvent.click(await screen.findByRole("link", { name: /Peko Community/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "Reply" }));
+    expect(screen.getByText("Replying to @rin: Welcome")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Stop replying" }));
+    expect(screen.queryByText("Replying to @rin: Welcome")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Reply" }));
+    const box = () => screen.getByRole("textbox", { name: "Write a public message" });
+    fireEvent.change(box(), { target: { value: "Thanks" } });
+    fireEvent.click(screen.getByRole("link", { name: "News" }));
+    expect(await screen.findByText("Release")).toBeVisible();
+    expect(box()).toHaveValue("");
+    fireEvent.click(screen.getByRole("link", { name: "General" }));
+    expect(await screen.findByText("Welcome")).toBeVisible();
+    expect(box()).toHaveValue("Thanks");
+    fireEvent.click(await screen.findByRole("button", { name: "Reply" }));
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    await waitFor(() =>
+      expect(operations).toContainEqual(expect.objectContaining({ kind: "post", text: "Thanks", replyTo: "first" })),
+    );
+  });
+
+  it("deletes your own message after asking, and lets the owner hide another's", async () => {
+    const own = open(true, false, { owner: true, mine: true });
+    fireEvent.click(await screen.findByRole("link", { name: /Peko Community/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "Delete message" }));
+    expect(screen.queryByRole("button", { name: "Hide message" })).toBeNull();
+    expect(own.operations.some((op) => op.kind === "delete")).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+    await waitFor(() =>
+      expect(own.operations).toContainEqual({ kind: "delete", community: "pilot", channel: "one", message: "first" }),
+    );
+    cleanup();
+    const other = open(true, false, { owner: true });
+    fireEvent.click(await screen.findByRole("link", { name: /Peko Community/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "Hide message" }));
+    expect(screen.queryByRole("button", { name: "Delete message" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Hide message" }));
+    await waitFor(() =>
+      expect(other.operations).toContainEqual({ kind: "hide", community: "pilot", channel: "one", message: "first" }),
+    );
   });
 
   it("brings a local peko only on an explicit choice and can remove it again", async () => {

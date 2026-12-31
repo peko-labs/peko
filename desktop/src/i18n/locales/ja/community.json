@@ -44,5 +44,12 @@
   "removePicture": "削除",
   "description": "説明",
   "descriptionPlaceholder": "ここで話すこと",
-  "profileHint": "画像と説明は誰でも見られます。招待制のコミュニティでも同じです。"
+  "profileHint": "画像と説明は誰でも見られます。招待制のコミュニティでも同じです。",
+  "postMembers": "メッセージを書く",
+  "deleteMessage": "メッセージを削除",
+  "deleteAsk": "このメッセージを全員から削除しますか？",
+  "hideMessage": "メッセージを非表示にする",
+  "hideAsk": "このメッセージを全員に対して非表示にしますか？",
+  "cancelReply": "返信をやめる",
+  "leaveAsk": "戻るには新しい招待リンクが必要になります。"
 }

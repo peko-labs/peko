@@ -50,7 +50,8 @@ export type CommunityOperation =
   | { kind: "join"; community: string; invite?: string }
   | ({ kind: "markRead"; sequence: number } & Target)
   | ({ kind: "messages"; before?: number; after?: number; signed?: boolean } & Target)
-  | ({ kind: "post"; text: string; clientId: string } & Target)
+  | ({ kind: "post"; text: string; clientId: string; replyTo?: string } & Target)
+  | ({ kind: "delete" | "hide"; message: string } & Target)
   | ({ kind: "report"; message: string; reason: string } & Target)
   | { kind: "describe"; community: string; description: string }
   | { kind: "setPicture"; community: string; image: string; contentType: "image/png" | "image/jpeg" }
@@ -67,6 +68,8 @@ export interface CommunityResults {
   markRead: void;
   messages: FeedPage;
   post: { id: string; sequence: number; duplicate: boolean };
+  delete: void;
+  hide: void;
   report: void;
   describe: void;
   setPicture: { picture: string };
