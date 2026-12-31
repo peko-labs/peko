@@ -1114,6 +1114,48 @@ async fn an_invitation_holds_only_with_a_chain_that_names_the_invitee() {
     );
 }
 
+/// ADR-095 D6: an invitation to a blocked person's group is not shown,
+/// here or on a phone, and cannot be accepted; it shows once they are
+/// unblocked. A blocked person who is only a member hides nothing.
+#[tokio::test]
+async fn an_invitation_from_a_blocked_person_waits_unseen() {
+    let (mut runtimes, accounts) = people(3).await;
+    let c = runtimes.pop().unwrap();
+    let mut b = runtimes.pop().unwrap();
+    let mut a = runtimes.pop().unwrap();
+    let channel = create_as_person(&a, "book club").await;
+    join(&mut a, &mut b, &channel, &accounts[1]).await;
+    a.sent();
+    let port = c.app.tunnel_channel_port();
+    let block = |who: usize, blocked: bool| {
+        let (port, me, who) = (port.clone(), accounts[2].clone(), person_of(&accounts[who]));
+        async move { port.block_person(&me, &who, blocked).await.unwrap() }
+    };
+    block(0, true).await;
+    block(1, true).await;
+    invite_as_person(&a, &channel, &person_of(&accounts[2])).await;
+    let invitation = a
+        .sent()
+        .into_iter()
+        .find(|m| matches!(m, TunnelMessage::TunnelGroupInvitation { .. }))
+        .expect("an invitation");
+    c.receive(invitation).await;
+
+    assert!(port.group_invitations().await.unwrap().is_empty());
+    let phone = c
+        .app
+        .device_verb_for_test(
+            "group_invitation_answer",
+            serde_json::json!({ "channel": channel.as_str(), "accept": true }),
+        )
+        .await;
+    assert!(phone.is_err(), "{phone:?}");
+
+    // B is only one of its members.
+    block(0, false).await;
+    assert_eq!(port.group_invitations().await.unwrap().len(), 1);
+}
+
 /// Write what a runtime before ADR-150 §4.4 kept in `meta.json`: the
 /// computer it knew as the group's home.
 fn record_old_home(rt: &DmRuntime, channel: &ChannelId, home: &DmRuntime) {

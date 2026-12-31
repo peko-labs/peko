@@ -51,6 +51,11 @@ const ENDED_WAIT: Duration = Duration::from_secs(3);
 pub(crate) const CLOSED: &str =
     "This chat is closed, because you are no longer friends. Ask to be friends again to write here";
 
+/// Said to a person who writes to a blocked person's peko, whose answer
+/// would not reach them (ADR-095 D6).
+pub(crate) const BLOCKED: &str =
+    "You blocked the person this peko belongs to. Unblock them to write here";
+
 /// Someone in a person's list.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]

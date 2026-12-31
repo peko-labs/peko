@@ -3854,6 +3854,11 @@ Signed payloads: `peko-account-dms-request/1` (`request_id`,
 with people and whom they blocked (ADR-095 D6):
 `"people":[{"channelId":"dm_…","peer":"user:hub:<id>","peerName":"bob","routes":[{"runtimeId":"did:key:…","person":"user:hub:<id>"}]}],"blocks":[{"person":"user:hub:<id>","blocked":true,"at":"<RFC 3339>"}]`
 (every block and unblock with its time; the receiver keeps the latest per person).
+A block covers the person's pekos, by the owner the directory last named
+(`<runtime>/remote_owners.json`): what such a peko writes in a DM is not taken,
+live or by catching up. An invitation to a group whose owner, or whoever signed
+the link that adds the person, is blocked stays in
+`<runtime>/group_invitations/` and is listed nowhere until the block is lifted.
 
 People DM people (ADR-095 D6). A DM between two people is a `dm` at
 `dm_channel_id("user:hub:<a>", "user:hub:<b>")`, kept under each side's account
