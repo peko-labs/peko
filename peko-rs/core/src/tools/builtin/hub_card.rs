@@ -73,7 +73,7 @@ async fn open(path: &str, workspace: Option<&Path>) -> Result<Vec<u8>> {
 }
 
 /// `fields` as PekoHub takes them: each file made the picture it stands for.
-async fn with_pictures(
+pub(super) async fn with_pictures(
     fields: &Map<String, Value>,
     workspace: Option<&Path>,
 ) -> Result<Map<String, Value>> {

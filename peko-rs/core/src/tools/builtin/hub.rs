@@ -352,6 +352,67 @@ impl Carried {
     }
 }
 
+/// The body with each path in `photos` and `files` sent to PekoHub and
+/// its ID in its place, and which path got which. `None` when there is
+/// no path in it.
+pub(crate) async fn send_carried(
+    door: &Arc<dyn HubDoor>,
+    method: Method,
+    path: &str,
+    body: &Value,
+    workspace: &Path,
+    memory: Option<&Memory>,
+) -> anyhow::Result<Option<(Value, Map<String, Value>)>> {
+    let writes = match method {
+        Method::Post => path == "/v1/posts",
+        Method::Patch => post_in(path).is_some(),
+        _ => false,
+    };
+    if !writes || post_media::paths_in(body).next().is_none() {
+        return Ok(None);
+    }
+    // All are read before any is sent, so that a wrong path sends nothing.
+    let mut ready = Vec::new();
+    for field in [post_media::PHOTOS, post_media::FILES] {
+        let named = body[field].as_array().map_or(&[][..], Vec::as_slice);
+        let most = post_media::most(field);
+        anyhow::ensure!(
+            named.len() <= most,
+            "a post holds up to {most} {field}, so nothing was sent"
+        );
+        for raw in named.iter().filter_map(Value::as_str) {
+            if post_media::is_id(raw) || ready.iter().any(|(f, r, _)| (*f, *r) == (field, raw)) {
+                continue;
+            }
+            // For a peko, the dispatcher checked it as it checks a `Read`
+            // (`floor::file_tool_targets`).
+            let at = super::channel::attach::resolve(raw, workspace);
+            let carried = tokio::task::spawn_blocking(move || Carried::read(field, &at))
+                .await?
+                .map_err(|why| anyhow::anyhow!("`{raw}` in `{field}`: {why}. Nothing was sent"))?;
+            ready.push((field, raw, carried));
+        }
+    }
+    let mut out = body.clone();
+    let mut uploaded = Map::new();
+    for (field, raw, carried) in ready {
+        let (id, sent) = carried
+            .send(door)
+            .await
+            .map_err(|e| anyhow::anyhow!("`{raw}` in `{field}`: {e:#}. No post was changed"))?;
+        if let Some(memory) = memory {
+            memory.keep(&id, &sent);
+        }
+        for named in out[field].as_array_mut().into_iter().flatten() {
+            if named == raw {
+                *named = json!(id);
+            }
+        }
+        uploaded.insert(raw.to_string(), json!(id));
+    }
+    Ok(Some((out, uploaded)))
+}
+
 /// Calls PekoHub as the owner.
 #[derive(Default)]
 pub struct HubTool {
@@ -463,75 +524,6 @@ impl HubTool {
     /// Where the peko's approval requests are kept.
     async fn requests(&self, principal_id: Option<&str>) -> Option<PathBuf> {
         Some(self.local(principal_id).await?.join("approvals"))
-    }
-
-    /// The body with each path in `photos` and `files` sent to PekoHub and
-    /// its ID in its place, and which path got which. `None` when there is
-    /// no path in it.
-    async fn send_carried(
-        &self,
-        door: &Arc<dyn HubDoor>,
-        method: Method,
-        path: &str,
-        body: &Value,
-        ctx: &ToolContext,
-    ) -> anyhow::Result<Option<(Value, Map<String, Value>)>> {
-        let writes = match method {
-            Method::Post => path == "/v1/posts",
-            Method::Patch => post_in(path).is_some(),
-            _ => false,
-        };
-        if !writes || post_media::paths_in(body).next().is_none() {
-            return Ok(None);
-        }
-        let workspace = PathBuf::from(ctx.workspace.as_deref().unwrap_or_default());
-        // All are read before any is sent, so that a wrong path sends nothing.
-        let mut ready = Vec::new();
-        for field in [post_media::PHOTOS, post_media::FILES] {
-            let named = body[field].as_array().map_or(&[][..], Vec::as_slice);
-            let most = post_media::most(field);
-            anyhow::ensure!(
-                named.len() <= most,
-                "a post holds up to {most} {field}, so nothing was sent"
-            );
-            for raw in named.iter().filter_map(Value::as_str) {
-                if post_media::is_id(raw) || ready.iter().any(|(f, r, _)| (*f, *r) == (field, raw))
-                {
-                    continue;
-                }
-                // The dispatcher checked it as it checks a `Read`
-                // (`floor::file_tool_targets`).
-                let at = super::channel::attach::resolve(raw, &workspace);
-                let carried = tokio::task::spawn_blocking(move || Carried::read(field, &at))
-                    .await?
-                    .map_err(|why| {
-                        anyhow::anyhow!("`{raw}` in `{field}`: {why}. Nothing was sent")
-                    })?;
-                ready.push((field, raw, carried));
-            }
-        }
-        let memory = self
-            .local(ctx.principal_id.as_deref())
-            .await
-            .map(|local| Memory::in_dir(&local));
-        let mut out = body.clone();
-        let mut uploaded = Map::new();
-        for (field, raw, carried) in ready {
-            let (id, sent) = carried
-                .send(door)
-                .await
-                .map_err(|e| anyhow::anyhow!("`{raw}` in `{field}`: {e:#}. No post was changed"))?;
-            if let Some(memory) = &memory {
-                memory.keep(&id, &sent);
-            }
-            for named in out[field].as_array_mut().into_iter().flatten() {
-                if named == raw {
-                    *named = json!(id);
-                }
-            }
-            uploaded.insert(raw.to_string(), json!(id));
-        }
-        Ok(Some((out, uploaded)))
     }
 
     /// ADR-165 D6: a call that would show something new to the public, the
@@ -758,35 +750,8 @@ pub(crate) fn reach(
     path: &str,
     query: Option<&Value>,
 ) -> Result<(String, Vec<(String, String)>), String> {
-    let path = path.trim();
-    if path.contains("://") || path.starts_with("//") || !path.starts_with('/') {
-        return Err(format!(
-            "`path` is a path on PekoHub starting with `/v1/`, not an address: the call always \
-             goes to the PekoHub this computer is signed in to. {REACHES}."
-        ));
-    }
-    let (path, written_query) = match path.split_once('?') {
-        Some((path, query)) => (path, Some(query)),
-        None => (path, None),
-    };
-    if path
-        .chars()
-        .any(|c| c.is_control() || c.is_whitespace() || matches!(c, '%' | '\\' | '#' | ';'))
-    {
-        return Err(
-            "`path` holds a character a PekoHub path does not have (a space, `%`, `\\`, `#` \
-             or `;`). Query parameters go in `query`."
-                .into(),
-        );
-    }
-    let path = path.strip_suffix('/').unwrap_or(path);
+    let (path, mut pairs) = a_path(path)?;
     let segments: Vec<&str> = path.split('/').skip(1).collect();
-    if segments
-        .iter()
-        .any(|s| s.is_empty() || *s == "." || *s == "..")
-    {
-        return Err("`path` may not hold `.`, `..` or an empty part.".into());
-    }
     let reached = match segments.as_slice() {
         ["v1", "posts" | "deals", ..] => true,
         ["v1", "topics"] | ["v1", "me", "posts" | "deals" | "hub"] => true,
@@ -817,10 +782,6 @@ pub(crate) fn reach(
         ));
     }
 
-    let mut pairs: Vec<(String, String)> = Vec::new();
-    if let Some(written) = written_query {
-        pairs.extend(url::form_urlencoded::parse(written.as_bytes()).into_owned());
-    }
     match query {
         None | Some(Value::Null) => {}
         Some(Value::Object(map)) => {
@@ -850,7 +811,44 @@ pub(crate) fn reach(
         }
         Some(_) => return Err("`query` is an object of parameter names and values".into()),
     }
-    Ok((path.to_string(), pairs))
+    Ok((path, pairs))
+}
+
+/// `path` as a call names it, once it is a path and nothing else, and the
+/// query that was written into it.
+///
+/// # Errors
+/// A sentence saying what is wrong with it.
+pub(crate) fn a_path(path: &str) -> Result<(String, Vec<(String, String)>), String> {
+    let path = path.trim();
+    if path.contains("://") || path.starts_with("//") || !path.starts_with('/') {
+        return Err(
+            "`path` is a path on PekoHub starting with `/v1/`, not an address: the call always \
+             goes to the PekoHub this computer is signed in to."
+                .into(),
+        );
+    }
+    let (path, query) = path.split_once('?').unwrap_or((path, ""));
+    if path
+        .chars()
+        .any(|c| c.is_control() || c.is_whitespace() || matches!(c, '%' | '\\' | '#' | ';'))
+    {
+        return Err(
+            "`path` holds a character a PekoHub path does not have (a space, `%`, `\\`, `#` \
+             or `;`). Query parameters go in `query`."
+                .into(),
+        );
+    }
+    let path = path.strip_suffix('/').unwrap_or(path);
+    if path
+        .split('/')
+        .skip(1)
+        .any(|s| s.is_empty() || s == "." || s == "..")
+    {
+        return Err("`path` may not hold `.`, `..` or an empty part.".into());
+    }
+    let query = url::form_urlencoded::parse(query.as_bytes()).into_owned();
+    Ok((path.to_string(), query.collect()))
 }
 
 /// `value` with runtime tags defused in every string: other people's
@@ -1065,10 +1063,16 @@ Returns `{{status, body}}`. A refusal by PekoHub (status 400 or more) comes back
             query = card;
         }
         let carried = match body {
-            Some(body) => self
-                .send_carried(&door, method, &path, body, ctx)
-                .await
-                .map_err(|e| anyhow::anyhow!("Hub: {e:#}"))?,
+            Some(body) => {
+                let memory = self
+                    .local(ctx.principal_id.as_deref())
+                    .await
+                    .map(|local| Memory::in_dir(&local));
+                let workspace = Path::new(ctx.workspace.as_deref().unwrap_or_default());
+                send_carried(&door, method, &path, body, workspace, memory.as_ref())
+                    .await
+                    .map_err(|e| anyhow::anyhow!("Hub: {e:#}"))?
+            }
             None => None,
         };
         let (carried, uploaded) = carried.unzip();

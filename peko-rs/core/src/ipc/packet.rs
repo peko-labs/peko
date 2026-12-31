@@ -844,6 +844,25 @@ pub enum RequestPacket {
     },
     #[serde(rename = "page_list")]
     PageList { request_id: u64 },
+
+    /// One call to PekoHub as the owner, at once (`peko post`, `peko hub`):
+    /// for the owner's own programs, with no peko and no approval between.
+    /// The local terminal only, and never from what runs for a peko, which
+    /// has the `Hub` tool. Answered with `HubAnswered`.
+    #[serde(rename = "hub_call")]
+    HubCall {
+        request_id: u64,
+        /// `GET`, `POST`, `PUT`, `PATCH` or `DELETE`.
+        method: String,
+        /// Starts with `/v1/`; may hold a query.
+        path: String,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        query: Vec<(String, String)>,
+        /// Absolute paths in a post's `photos` and `files` are sent first,
+        /// and their IDs put in their place.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        body: Option<serde_json::Value>,
+    },
     #[serde(rename = "page_remove")]
     PageRemove {
         request_id: u64,
@@ -2390,6 +2409,7 @@ impl RequestPacket {
             | Self::PageRestore { request_id, .. }
             | Self::PagePublish { request_id, .. }
             | Self::PageList { request_id }
+            | Self::HubCall { request_id, .. }
             | Self::PageRemove { request_id, .. }
             | Self::SeedPublish { request_id, .. }
             | Self::Status { request_id }
@@ -4221,6 +4241,19 @@ pub enum ResponsePacket {
         result: serde_json::Value,
     },
 
+    /// What PekoHub answered a `HubCall`, in one or more packets.
+    #[serde(rename = "hub_answered")]
+    HubAnswered {
+        request_id: u64,
+        /// The HTTP status.
+        status: u16,
+        /// The next piece of the answer's text.
+        text: String,
+        /// Another packet with more of `text` follows.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        more: bool,
+    },
+
     /// `SeedPublish` succeeded: the seed is on PekoHub as
     /// `<owner>/<name>@<version>`.
     #[serde(rename = "seed_published")]
@@ -5601,9 +5634,17 @@ impl AuthenticatedRequest {
     /// owner's user, so without this it could answer for them.
     #[must_use]
     pub fn refused_for_a_peko(&self) -> Option<&'static str> {
+        if self.auth.for_a_peko && matches!(self.packet, RequestPacket::HubCall { .. }) {
+            return Some(
+                "[forbidden] this command acts as your owner at once, and it was run by a peko. \
+                 A peko uses the `Hub` tool, which asks your owner where that is needed",
+            );
+        }
         let yes = match &self.packet {
             RequestPacket::ApprovalDecide { approve, .. }
-            | RequestPacket::ChannelPekoApprovalDecide { approve, .. } => *approve,
+            | RequestPacket::ChannelPekoApprovalDecide { approve, .. }
+            | RequestPacket::SecurityDecide { approve, .. }
+            | RequestPacket::LendingDecide { allow: approve, .. } => *approve,
             RequestPacket::PagePublish { confirm, .. }
             | RequestPacket::PageRestore { confirm, .. }
             | RequestPacket::PageRemove { confirm, .. } => confirm.is_some(),
@@ -5727,6 +5768,7 @@ impl ResponsePacket {
             | Self::AccountSignInState { request_id, .. }
             | Self::ComputerRemoved { request_id, .. }
             | Self::PageResult { request_id, .. }
+            | Self::HubAnswered { request_id, .. }
             | Self::SeedPublished { request_id, .. }
             | Self::Status { request_id, .. }
             | Self::QuotaStatus { request_id, .. }
@@ -5876,6 +5918,7 @@ impl ResponsePacket {
             Self::AccountSignInState { .. } => "AccountSignInState",
             Self::ComputerRemoved { .. } => "ComputerRemoved",
             Self::PageResult { .. } => "PageResult",
+            Self::HubAnswered { .. } => "HubAnswered",
             Self::SeedPublished { .. } => "SeedPublished",
             Self::Status { .. } => "Status",
             Self::QuotaStatus { .. } => "QuotaStatus",
@@ -7714,7 +7757,33 @@ mod tests {
             (elsewhere, true),
             (page(Some("digest")), true),
             (page(None), false),
+            (
+                RequestPacket::SecurityDecide {
+                    request_id: 1,
+                    id: "apr_owner1".into(),
+                    approve: true,
+                },
+                true,
+            ),
+            (
+                RequestPacket::LendingDecide {
+                    request_id: 1,
+                    call_id: "c".into(),
+                    allow: true,
+                },
+                true,
+            ),
             (RequestPacket::Ping { request_id: 1 }, false),
+            (
+                RequestPacket::HubCall {
+                    request_id: 1,
+                    method: "POST".into(),
+                    path: "/v1/posts".into(),
+                    query: vec![],
+                    body: None,
+                },
+                true,
+            ),
         ] {
             for for_a_peko in [true, false] {
                 let auth = AuthHeader {

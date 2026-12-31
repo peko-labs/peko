@@ -186,6 +186,30 @@ impl DaemonClient {
         }
     }
 
+    /// Send a `HubCall`; PekoHub's status and the whole text of its answer.
+    ///
+    /// # Errors
+    /// The engine's reason when it sent nothing or could not reach PekoHub.
+    pub async fn hub_call(&self, packet: RequestPacket) -> anyhow::Result<(u16, String)> {
+        let mut stream = self.send_request(packet).await?;
+        let mut whole = String::new();
+        loop {
+            match stream.next().await {
+                Some(ResponsePacket::HubAnswered {
+                    status, text, more, ..
+                }) => {
+                    whole.push_str(&text);
+                    if !more {
+                        return Ok((status, whole));
+                    }
+                }
+                Some(ResponsePacket::Error { message, .. }) => anyhow::bail!(message),
+                Some(_) => {}
+                None => anyhow::bail!("Stream closed unexpectedly"),
+            }
+        }
+    }
+
     // ------------------------------------------------------------------
     // Model catalog management
     // ------------------------------------------------------------------
