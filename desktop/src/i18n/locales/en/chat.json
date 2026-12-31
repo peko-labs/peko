@@ -31,6 +31,7 @@
     "cantPlay": "Can't play this here; open it instead",
     "missingTitle": "{{name}} didn't arrive from the other computer yet",
     "missing": "not received yet",
+    "pageShow": "Show page",
     "pageFull": "Open {{name}} full size",
     "pageBrowser": "Open {{name}} in your browser",
     "pageSends": "Click sends:",

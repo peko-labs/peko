@@ -18,13 +18,20 @@ vi.mock("@tauri-apps/api/core", () => ({
   convertFileSrc: (path: string, protocol = "asset") => `${protocol}://localhost${path}`,
 }));
 
-import { MessageAttachments } from "../components/chat/Attachments";
+import { forgetShownPages, MessageAttachments } from "../components/chat/Attachments";
 import { PageAppContext, pageAppAction } from "../components/chat/pageApp";
 
 const VOTE = { id: "e1", by: "Ana", mine: false, value: "Thai" };
 const VIEW = { title: "Friday dinner", state: "running", rev: 3, owner: "Miz", yours: false, lists: { vote: [VOTE] } };
 
+/** The page's frame, once its reader has asked for it. */
+function shownFrame() {
+  fireEvent.click(screen.getByRole("button", { name: "Show page" }));
+  return screen.getByTestId("page-frame") as HTMLIFrameElement;
+}
+
 beforeEach(() => {
+  forgetShownPages();
   pageApp.mockReset();
 });
 afterEach(() => {
@@ -42,7 +49,7 @@ async function open(at: { channelId: string; msgId: string } | null = { channelI
       </PageAppContext.Provider>
     </QueryClientProvider>,
   );
-  const frame = screen.getByTestId("page-frame") as HTMLIFrameElement;
+  const frame = shownFrame();
   const handed: { message: unknown; port: MessagePort }[] = [];
   Object.defineProperty(frame, "contentWindow", {
     configurable: true,
@@ -74,6 +81,7 @@ describe("page apps", () => {
   it("gives a page no port where it can't save, and one that sends nothing where it can", async () => {
     expect((await open(null)).handed).toEqual([]);
     cleanup();
+    forgetShownPages();
     const { handed } = await open();
     expect(handed[0].message).toBe("peko-page-app-port");
     // Not asked for until the page says it is one.

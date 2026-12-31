@@ -31,6 +31,7 @@
     "cantPlay": "Lecture impossible ici ; ouvrez plutôt le fichier",
     "missingTitle": "{{name}} n'est pas encore arrivé depuis l'autre ordinateur",
     "missing": "pas encore reçu",
+    "pageShow": "Afficher la page",
     "pageFull": "Ouvrir {{name}} en grand",
     "pageBrowser": "Ouvrir {{name}} dans le navigateur",
     "pageSends": "Un clic envoie :",
