@@ -212,6 +212,11 @@
     "remoteHint": "Bitte den Besitzer von {{name}}, dir den Code vorzulesen, den er sieht. Stimmt er überein, erreichst du das {{name}}, das er kennt.",
     "unknown": "Dieser Computer kennt es noch nicht und hat daher keinen Code."
   },
+  "sandbox": {
+    "title": "Befehle in einer Sandbox ausführen",
+    "hint": "Befehle, die {{name}} auf diesem Mac ausführt, können dann nicht mehr die eigenen Regeln ändern, Pekos Schlüssel lesen, für dich antworten oder andere Apps öffnen und steuern. Docker und Werkzeuge mit eigener Sandbox funktionieren darin nicht mehr.",
+    "limits": "Das gilt für Befehle, Workflows und Hooks. Es gilt nicht für die Dateiwerkzeuge, den Browser, die Computersteuerung, die MCP-Server und die Einrichtungsschritte von {{name}}. Befehle erreichen weiterhin deine Dateien und das Internet."
+  },
   "sharing": {
     "title": "Teilen",
     "loading": "Freigaben werden geladen…",

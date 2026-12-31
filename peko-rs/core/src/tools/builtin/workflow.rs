@@ -318,7 +318,7 @@ impl Tool for WorkflowTool {
 
         // ── 7. Spawn with bounded capture ────────────────────────────
         let started = Instant::now();
-        let mut command = tokio::process::Command::new(python);
+        let mut command = crate::security::shell_sandbox::command(python, Some(&principal.id.0))?;
         command
             .args(python_args)
             .arg(&script)
@@ -695,7 +695,7 @@ pub(crate) fn build_workflow_env(
     }
     env.insert(
         crate::ipc::DAEMON_SOCK_ENV.to_string(),
-        crate::ipc::default_socket_path()
+        crate::security::shell_sandbox::socket_for(&principal.id.0)
             .to_string_lossy()
             .to_string(),
     );

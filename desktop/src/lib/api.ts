@@ -802,6 +802,18 @@ export async function principalSetLimits(name: string, config: UsageLimits): Pro
   return invoke<PekoUsage>("principal_set_limits", { name, config });
 }
 
+/** Whether a local peko's commands run in the sandbox. */
+export interface PekoSandbox {
+  /** Whether this computer has one: a Mac does. */
+  available: boolean;
+  on: boolean;
+}
+
+/** Reads it, or sets it to `on` and resolves to what is now in force. */
+export async function pekoSandbox(name: string, on?: boolean): Promise<PekoSandbox> {
+  return invoke<PekoSandbox>("peko_sandbox", { name, on: on ?? null });
+}
+
 /** What a local peko's visitors reach (ADR-113). Owner only. */
 export async function principalAccess(name: string): Promise<PekoAccess> {
   return invoke<PekoAccess>("principal_access", { name });

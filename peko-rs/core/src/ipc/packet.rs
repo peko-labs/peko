@@ -1252,6 +1252,16 @@ pub enum RequestPacket {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         revision: Option<String>,
     },
+    /// Whether the commands a peko runs are in the sandbox
+    /// (`security::shell_sandbox`), and with `on` turn it on or off. Owner
+    /// only. Answered with `PekoSandbox` as it now is.
+    #[serde(rename = "peko_sandbox")]
+    PekoSandbox {
+        request_id: u64,
+        name: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        on: Option<bool>,
+    },
     /// Follow everything a peko posts in its one-to-one conversations
     /// (owner only): one `PrincipalSentAppended` per post, naming whom it
     /// went to, with `Heartbeat` ticks between. For a script that
@@ -2421,6 +2431,7 @@ impl RequestPacket {
             | Self::PrincipalLogWatch { request_id, .. }
             | Self::PrincipalAccessGet { request_id, .. }
             | Self::PrincipalAccessSet { request_id, .. }
+            | Self::PekoSandbox { request_id, .. }
             | Self::PrincipalSentWatch { request_id, .. }
             | Self::PrincipalExport { request_id, .. }
             | Self::PrincipalImport { request_id, .. }
@@ -4666,6 +4677,16 @@ pub enum ResponsePacket {
         message: PrincipalLogMessage,
     },
 
+    /// Whether a peko's commands run in the sandbox. `available` is false
+    /// where this computer has none.
+    #[serde(rename = "peko_sandbox")]
+    PekoSandbox {
+        request_id: u64,
+        name: String,
+        available: bool,
+        on: bool,
+    },
+
     /// A peko's visitor rules (`principal_access_get` / `_set`).
     /// `problem` says why its `ACCESS.toml` is refused; the lists are
     /// then empty and the file must be fixed by hand.
@@ -5648,6 +5669,8 @@ impl AuthenticatedRequest {
             RequestPacket::PagePublish { confirm, .. }
             | RequestPacket::PageRestore { confirm, .. }
             | RequestPacket::PageRemove { confirm, .. } => confirm.is_some(),
+            // Either way: a peko does not say how its own commands run.
+            RequestPacket::PekoSandbox { on, .. } => on.is_some(),
             _ => false,
         };
         (yes && self.auth.for_a_peko).then_some(
@@ -5741,6 +5764,7 @@ impl ResponsePacket {
             | Self::PrincipalLog { request_id, .. }
             | Self::PrincipalLogAppended { request_id, .. }
             | Self::PrincipalAccess { request_id, .. }
+            | Self::PekoSandbox { request_id, .. }
             | Self::PrincipalSentAppended { request_id, .. }
             | Self::ApprovalList { request_id, .. }
             | Self::PrincipalSetupStatus { request_id, .. }
@@ -5891,6 +5915,7 @@ impl ResponsePacket {
             Self::PrincipalLog { .. } => "PrincipalLog",
             Self::PrincipalLogAppended { .. } => "PrincipalLogAppended",
             Self::PrincipalAccess { .. } => "PrincipalAccess",
+            Self::PekoSandbox { .. } => "PekoSandbox",
             Self::PrincipalSentAppended { .. } => "PrincipalSentAppended",
             Self::ApprovalList { .. } => "ApprovalList",
             Self::PrincipalSetupStatus { .. } => "PrincipalSetupStatus",
@@ -7774,6 +7799,22 @@ mod tests {
                 true,
             ),
             (RequestPacket::Ping { request_id: 1 }, false),
+            (
+                RequestPacket::PekoSandbox {
+                    request_id: 1,
+                    name: "scribe".into(),
+                    on: Some(false),
+                },
+                true,
+            ),
+            (
+                RequestPacket::PekoSandbox {
+                    request_id: 1,
+                    name: "scribe".into(),
+                    on: None,
+                },
+                false,
+            ),
             (
                 RequestPacket::HubCall {
                     request_id: 1,

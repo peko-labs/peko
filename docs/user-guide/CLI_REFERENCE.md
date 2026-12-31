@@ -31,6 +31,7 @@ Commands:
   unblock        Let someone a peko stopped reach it again
   blocks         List whom a peko stopped, and until when
   access         Who may do what with a peko: its access matrix (ADR-134)
+  sandbox        Run a peko's commands in a sandbox, on a Mac (off at first)
   revoke         Revoke a permission from a peko
   permissions    List permissions on a peko
   invite         Mint a signed invite link for a peko (share with one friend)
@@ -493,6 +494,26 @@ Usage: peko access <NAME> undo [OPTIONS] [ID]
 
 Arguments:
   [ID]  The change's id, as `peko access <peko>` lists it
+
+```
+
+## `peko sandbox`
+
+```text
+Run a peko's commands in a sandbox, on a Mac (off at first)
+
+Without `on` or `off`, says whether it is on. In the sandbox, what a peko runs keeps your files and the network, and cannot change the peko's rules, read the engine's keys, answer for you, or open and control other apps. Docker, and tools with a sandbox of their own, do not work in it. It does not cover the peko's file tools, its browser, computer use, its MCP servers or its setup steps.
+
+Usage: peko sandbox [OPTIONS] <NAME> [STATE]
+
+Arguments:
+  <NAME>
+          Peko name
+
+  [STATE]
+          `on` or `off`
+          
+          [possible values: on, off]
 
 ```
 

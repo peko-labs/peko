@@ -213,6 +213,11 @@
     "remoteHint": "Chiedi al proprietario di {{name}} di leggerti il codice che vede. Se corrisponde, raggiungi il {{name}} che conosce.",
     "unknown": "Questo computer non l'ha ancora incontrato, quindi non ha un codice."
   },
+  "sandbox": {
+    "title": "Esegui i suoi comandi in una sandbox",
+    "hint": "I comandi che {{name}} esegue su questo Mac non possono più cambiare le sue regole, leggere le chiavi di Peko, rispondere al posto tuo o aprire e controllare altre app. Docker e gli strumenti con una propria sandbox non vi funzionano più.",
+    "limits": "Riguarda comandi, workflow e hook. Non riguarda gli strumenti per i file, il browser, l'uso del computer, i server MCP e i passaggi di configurazione di {{name}}. I comandi raggiungono comunque i tuoi file e internet."
+  },
   "sharing": {
     "title": "Condivisione",
     "loading": "Caricamento della condivisione…",

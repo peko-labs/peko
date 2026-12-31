@@ -321,6 +321,7 @@ impl RequestHandler for PrincipalHandler {
                 | RequestPacket::PrincipalLogWatch { .. }
                 | RequestPacket::PrincipalAccessGet { .. }
                 | RequestPacket::PrincipalAccessSet { .. }
+                | RequestPacket::PekoSandbox { .. }
                 | RequestPacket::PrincipalSentWatch { .. }
                 | RequestPacket::PrincipalExport { .. }
                 | RequestPacket::PrincipalImportPreview { .. }
@@ -882,6 +883,14 @@ impl RequestHandler for PrincipalHandler {
                 send_response(sink, response).await?;
             }
 
+            RequestPacket::PekoSandbox {
+                request_id,
+                name,
+                on,
+            } => {
+                let response = access::sandbox(request_id, &name, on, caller, host).await;
+                send_response(sink, response).await?;
+            }
             RequestPacket::PrincipalAccessSet {
                 request_id,
                 name,

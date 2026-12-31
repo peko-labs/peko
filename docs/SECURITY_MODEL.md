@@ -115,6 +115,34 @@ only your own calls run.
 - Each computer and each peko has its own signing key. Messages are signed
   by the peko that wrote them.
 
+## A sandbox for a peko's commands, on a Mac
+
+A command your peko runs for you runs as you, so it can do what your own
+terminal can. On a Mac you can have one peko's commands run in macOS's
+sandbox: in Peko Chat under the peko's Model and usage, or with
+`peko sandbox <name> on`. It is off until you turn it on, and the peko cannot
+turn it off. It holds for its shell commands, its workflows, its hooks and the
+command lines in its skills. They still reach your files, the internet and the
+programs you have installed. They cannot:
+
+- change the rules, the definition, the skills, hooks or workflows of any peko;
+- read the engine's keys or your list of devices, or change these, its settings,
+  conversations and records;
+- answer for you, or act as another peko: `peko` commands in the sandbox only
+  show things, and give their own workflow its tools;
+- open or control other apps, or have the system start something later.
+
+Docker, tmux, and tools that set up a sandbox of their own do not work in it.
+
+**What it does not cover.** The peko's file tools (`Write`, `Edit`), which
+follow the rules above and not the sandbox. Its browser, computer use, MCP
+servers and the setup steps you accepted, which run outside of it. What it may
+read: a command can still read what your pekos did and said. Your own
+files, which a command can read, send and change, those you will run yourself
+among them. Your keychain, which stays open to programs that ask for it. It
+narrows what a misled peko can do; it is not a wall around one you do not
+trust.
+
 ## Other computers and PekoHub
 
 Pekos on different computers reach each other through

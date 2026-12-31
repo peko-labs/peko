@@ -363,6 +363,10 @@ fn pipe_bind_os_error(e: &anyhow::Error) -> Option<i32> {
 /// IPC server that handles CLI requests
 pub struct IpcServer {
     socket: ServerSocket,
+    /// The door for what runs in a peko's sandbox (`security::shell_sandbox`),
+    /// on a Mac.
+    #[cfg(unix)]
+    pekos_socket: Option<ServerSocket>,
     app_state: AppState,
 }
 
@@ -379,8 +383,10 @@ impl Drop for IpcServer {
     fn drop(&mut self) {
         #[cfg(unix)]
         {
-            let ServerSocket::Unix { path, .. } = &self.socket;
-            let _ = std::fs::remove_file(path.as_path());
+            for socket in std::iter::once(&self.socket).chain(&self.pekos_socket) {
+                let ServerSocket::Unix { path, .. } = socket;
+                let _ = std::fs::remove_file(path.as_path());
+            }
         }
     }
 }
@@ -465,6 +471,7 @@ impl IpcServer {
                             socket: Arc::new(socket),
                             path: Arc::new(sock_path),
                         },
+                        pekos_socket: Self::bind_pekos_socket(&run_dir),
                         app_state,
                     });
                 }
@@ -517,6 +524,44 @@ impl IpcServer {
         {
             let _ = app_state;
             anyhow::bail!("the engine has no local transport on this platform")
+        }
+    }
+
+    /// Bind the door for what runs in a peko's sandbox. Called once the
+    /// engine's own is bound, so a file that is there belongs to nobody.
+    /// Without this door the sandbox still holds: `peko` commands in it
+    /// find no engine.
+    #[cfg(unix)]
+    fn bind_pekos_socket(run_dir: &std::path::Path) -> Option<ServerSocket> {
+        use std::os::unix::fs::PermissionsExt as _;
+        if !crate::security::shell_sandbox::AVAILABLE {
+            return None;
+        }
+        let path = crate::security::shell_sandbox::pekos_socket(run_dir);
+        let bind = || -> std::io::Result<UnixDatagram> {
+            if let Some(dir) = path.parent() {
+                std::fs::create_dir_all(dir)?;
+                std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700))?;
+            }
+            let _ = std::fs::remove_file(&path);
+            let socket = UnixDatagram::bind(&path)?;
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600))?;
+            bump_send_buffer(&socket)?;
+            bump_recv_buffer(&socket)?;
+            Ok(socket)
+        };
+        match bind() {
+            Ok(socket) => Some(ServerSocket::Unix {
+                socket: Arc::new(socket),
+                path: Arc::new(path),
+            }),
+            Err(e) => {
+                warn!(
+                    "`peko` commands will not work in a peko's sandbox: {}: {e}",
+                    path.display()
+                );
+                None
+            }
         }
     }
 
@@ -738,7 +783,17 @@ impl IpcServer {
     ) -> anyhow::Result<()> {
         match &self.socket {
             #[cfg(unix)]
-            ServerSocket::Unix { .. } => self.run_datagram(shutdown_rx).await,
+            ServerSocket::Unix { .. } => match &self.pekos_socket {
+                Some(pekos) => {
+                    let also = shutdown_rx.resubscribe();
+                    tokio::try_join!(
+                        self.run_datagram(&self.socket, false, shutdown_rx),
+                        self.run_datagram(pekos, true, also),
+                    )
+                    .map(|_| ())
+                }
+                None => self.run_datagram(&self.socket, false, shutdown_rx).await,
+            },
             #[cfg(windows)]
             ServerSocket::NamedPipe {
                 listener,
@@ -758,10 +813,13 @@ impl IpcServer {
     }
 
     /// The Unix datagram loop: one bound socket, many peers, `recv_from`
-    /// per request, `send_to` per response.
+    /// per request, `send_to` per response. What comes in `for_a_peko` counts
+    /// as run for one, whatever it says of itself.
     #[cfg(unix)]
     async fn run_datagram(
         &self,
+        door: &ServerSocket,
+        for_a_peko: bool,
         mut shutdown_rx: tokio::sync::broadcast::Receiver<()>,
     ) -> anyhow::Result<()> {
         let mut buf = vec![0u8; 65536];
@@ -770,7 +828,7 @@ impl IpcServer {
 
         loop {
             tokio::select! {
-                result = self.socket.recv_from(&mut buf) => {
+                result = door.recv_from(&mut buf) => {
                     match result {
                         Ok((len, addr)) => {
                             if len == 0 {
@@ -778,7 +836,8 @@ impl IpcServer {
                             }
 
                             match AuthenticatedRequest::from_bytes(&buf[..len]) {
-                                Ok(envelope) => {
+                                Ok(mut envelope) => {
+                                    envelope.auth.for_a_peko |= for_a_peko;
                                     trace!("Received request: {:?}", envelope.packet);
                                     let request_id = envelope.request_id();
 
@@ -792,7 +851,7 @@ impl IpcServer {
                                                 message: format!("Authentication failed: {}", auth_err),
                                             };
                                             if let Ok(bytes) = response.to_bytes() {
-                                                let sink = sink_for_unix(&self.socket, &addr);
+                                                let sink = sink_for_unix(door, &addr);
                                                 if let Ok(sink) = sink {
                                                     let _ = sink.send_bytes(&bytes).await;
                                                 }
@@ -801,14 +860,19 @@ impl IpcServer {
                                         }
                                     };
 
-                                    if let Some(why) = envelope.refused_for_a_peko() {
+                                    let refused = envelope.refused_for_a_peko().or_else(|| {
+                                        for_a_peko
+                                            .then(|| crate::security::shell_sandbox::refused(&envelope.packet))
+                                            .flatten()
+                                    });
+                                    if let Some(why) = refused {
                                         warn!("Request {request_id} refused: it came from a program run for a peko");
                                         let response = ResponsePacket::Error {
                                             request_id,
                                             message: why.into(),
                                         };
                                         if let Ok(bytes) = response.to_bytes() {
-                                            if let Ok(sink) = sink_for_unix(&self.socket, &addr) {
+                                            if let Ok(sink) = sink_for_unix(door, &addr) {
                                                 let _ = sink.send_bytes(&bytes).await;
                                             }
                                         }
@@ -827,7 +891,7 @@ impl IpcServer {
                                                 message: "Rate limit exceeded. Try again later.".to_string(),
                                             };
                                             if let Ok(bytes) = response.to_bytes() {
-                                                let sink = sink_for_unix(&self.socket, &addr);
+                                                let sink = sink_for_unix(door, &addr);
                                                 if let Ok(sink) = sink {
                                                     let _ = sink.send_bytes(&bytes).await;
                                                 }
@@ -838,7 +902,7 @@ impl IpcServer {
 
                                     // Spawn a task to handle the request
                                     let state = self.app_state.clone();
-                                    let socket = self.socket.clone();
+                                    let socket = door.clone();
                                     let peer = addr.clone();
                                     tokio::spawn(async move {
                                         let sink = match sink_for_unix(&socket, &peer) {

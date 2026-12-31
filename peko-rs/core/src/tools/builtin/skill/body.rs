@@ -48,8 +48,9 @@ async fn run_shell_blocking(
     working_dir: &Path,
     timeout_ms: u64,
     max_output_bytes: usize,
+    peko: Option<&str>,
 ) -> Result<ShellOutput> {
-    let mut cmd = shell_command(command)?;
+    let mut cmd = shell_command(command, peko)?;
     cmd.current_dir(working_dir)
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped());
@@ -115,12 +116,12 @@ async fn read_capped_stream(
 }
 
 /// Build a platform-appropriate shell invocation for `command`.
-fn shell_command(command: &str) -> Result<Command> {
+fn shell_command(command: &str, peko: Option<&str>) -> Result<Command> {
     #[cfg(windows)]
     let executable = windows_bash_path()?;
     #[cfg(not(windows))]
     let executable = std::path::PathBuf::from("bash");
-    let mut cmd = Command::new(executable);
+    let mut cmd = crate::security::shell_sandbox::command(executable, peko)?;
     cmd.arg("-c").arg(command);
     Ok(cmd)
 }
@@ -254,7 +255,8 @@ fn is_command_allowed(frontmatter: &SkillFrontmatter, command: &str) -> bool {
 }
 
 /// Resolve inline `` !`cmd` `` and fenced `` ```! `` blocks in
-/// `body` by running the named commands in `workspace_dir` and
+/// `body` by running the named commands in `workspace_dir`, as the peko
+/// with the ID `peko` (`security::shell_sandbox`), and
 /// inlining their output. Single pass — substituted output is not
 /// re-scanned for further placeholders.
 ///
@@ -279,15 +281,16 @@ pub async fn preprocess_dynamic_context(
     body: &str,
     frontmatter: &SkillFrontmatter,
     workspace_dir: &Path,
+    peko: Option<&str>,
 ) -> Result<String> {
-    resolve_fenced(body, frontmatter, Some(workspace_dir)).await
+    resolve_fenced(body, frontmatter, Some(workspace_dir), peko).await
 }
 
 /// `body` with every command line left out and marked
 /// [`COMMANDS_NOT_RUN`]: what a run gets that may read the skill but not
 /// run commands on the owner's computer. The command itself is not shown.
 pub async fn without_commands(body: &str, frontmatter: &SkillFrontmatter) -> Result<String> {
-    resolve_fenced(body, frontmatter, None).await
+    resolve_fenced(body, frontmatter, None, None).await
 }
 
 /// Stands where a skill's command line would have put its output.
@@ -312,6 +315,7 @@ async fn resolve_fenced(
     body: &str,
     frontmatter: &SkillFrontmatter,
     workspace_dir: Option<&Path>,
+    peko: Option<&str>,
 ) -> Result<String> {
     let lines: Vec<&str> = body.split('\n').collect();
     let mut output = String::with_capacity(body.len().min(MAX_SKILL_BODY_BYTES));
@@ -343,6 +347,7 @@ async fn resolve_fenced(
                     workspace_dir,
                     &fence_buffer,
                     &closer_line,
+                    peko,
                 )
                 .await?;
                 append_line(&mut output, &mut first_line, &result)?;
@@ -358,7 +363,7 @@ async fn resolve_fenced(
         append_line(
             &mut output,
             &mut first_line,
-            &resolve_inline(line, frontmatter, workspace_dir).await?,
+            &resolve_inline(line, frontmatter, workspace_dir, peko).await?,
         )?;
     }
 
@@ -391,6 +396,7 @@ async fn run_or_blocked_fenced(
     workspace_dir: Option<&Path>,
     fence_buffer: &[String],
     closer_line: &str,
+    peko: Option<&str>,
 ) -> Result<String> {
     let Some(workspace_dir) = workspace_dir else {
         return Ok(COMMANDS_NOT_RUN.to_string());
@@ -407,8 +413,14 @@ async fn run_or_blocked_fenced(
         let original = fence_buffer.join("\n") + "\n" + closer_line;
         return Ok(format!("{marker}{original}"));
     }
-    let out =
-        run_shell_blocking(command, workspace_dir, SHELL_TIMEOUT_MS, MAX_OUTPUT_BYTES).await?;
+    let out = run_shell_blocking(
+        command,
+        workspace_dir,
+        SHELL_TIMEOUT_MS,
+        MAX_OUTPUT_BYTES,
+        peko,
+    )
+    .await?;
     Ok(format_output(&out, SHELL_TIMEOUT_MS))
 }
 
@@ -419,6 +431,7 @@ async fn resolve_inline(
     body: &str,
     frontmatter: &SkillFrontmatter,
     workspace_dir: Option<&Path>,
+    peko: Option<&str>,
 ) -> Result<String> {
     let bytes = body.as_bytes();
     let mut out = String::with_capacity(body.len().min(MAX_SKILL_BODY_BYTES));
@@ -466,9 +479,14 @@ async fn resolve_inline(
                     continue;
                 }
 
-                let out_run =
-                    run_shell_blocking(&cmd, workspace_dir, SHELL_TIMEOUT_MS, MAX_OUTPUT_BYTES)
-                        .await?;
+                let out_run = run_shell_blocking(
+                    &cmd,
+                    workspace_dir,
+                    SHELL_TIMEOUT_MS,
+                    MAX_OUTPUT_BYTES,
+                    peko,
+                )
+                .await?;
                 let formatted = format_output(&out_run, SHELL_TIMEOUT_MS);
                 append_skill_text(&mut out, &formatted)?;
                 i += placeholder_len;
@@ -608,7 +626,7 @@ mod tests {
             "```!\nfalse !`touch unintended`\n```",
             "```!\n!`touch unintended`",
         ] {
-            preprocess_dynamic_context(body, &fm, ws.path())
+            preprocess_dynamic_context(body, &fm, ws.path(), None)
                 .await
                 .unwrap();
             assert!(!ws.path().join("unintended").exists());
@@ -620,7 +638,7 @@ mod tests {
     async fn large_stdout_and_stderr_are_drained_with_bounded_prefixes() {
         let ws = tmp_workspace();
         let command = "for ((i=0; i<5000; i++)); do printf 1234567890; printf abcdefghij >&2; done; touch completed";
-        let out = run_shell_blocking(command, ws.path(), 5000, 1024)
+        let out = run_shell_blocking(command, ws.path(), 5000, 1024, None)
             .await
             .unwrap();
         assert_eq!(out.exit_code, 0);
@@ -639,6 +657,7 @@ mod tests {
             "!`[[ -d . ]] && printf bash-ok`",
             &empty_frontmatter(),
             ws.path(),
+            None,
         )
         .await
         .unwrap();
@@ -649,7 +668,7 @@ mod tests {
     async fn combined_dynamic_output_cannot_exceed_the_body_budget() {
         let ws = tmp_workspace();
         let body = "x".repeat(MAX_SKILL_BODY_BYTES - 100) + " !`printf '%01000d' 0`";
-        let error = preprocess_dynamic_context(&body, &empty_frontmatter(), ws.path())
+        let error = preprocess_dynamic_context(&body, &empty_frontmatter(), ws.path(), None)
             .await
             .unwrap_err();
         assert!(error.to_string().contains("rendered skill body exceeds"));
@@ -678,7 +697,7 @@ mod tests {
         use crate::tools::builtin::process::tests::{long_lived_child, still_running_after_grace};
         let ws = tmp_workspace();
         let pid_file = ws.path().join("child.pid");
-        let out = run_shell_blocking(&long_lived_child(&pid_file), ws.path(), 500, 1024)
+        let out = run_shell_blocking(&long_lived_child(&pid_file), ws.path(), 500, 1024, None)
             .await
             .unwrap();
         assert!(out.timed_out);
@@ -697,7 +716,7 @@ mod tests {
             shell: Some("zsh".to_string()),
             ..empty_frontmatter()
         };
-        let out = preprocess_dynamic_context("A !`echo hi` B", &zsh, ws.path())
+        let out = preprocess_dynamic_context("A !`echo hi` B", &zsh, ws.path(), None)
             .await
             .unwrap();
         assert_eq!(
@@ -708,7 +727,7 @@ mod tests {
             allowed_tools: vec!["git *".to_string()],
             ..empty_frontmatter()
         };
-        let out = preprocess_dynamic_context("A !`echo hi` B", &git_only, ws.path())
+        let out = preprocess_dynamic_context("A !`echo hi` B", &git_only, ws.path(), None)
             .await
             .unwrap();
         assert_eq!(
@@ -722,9 +741,10 @@ mod tests {
     #[tokio::test]
     async fn signal_killed_inline_command_reports_exit_minus_one() {
         let ws = tmp_workspace();
-        let out = preprocess_dynamic_context("!`kill -9 $$`", &empty_frontmatter(), ws.path())
-            .await
-            .unwrap();
+        let out =
+            preprocess_dynamic_context("!`kill -9 $$`", &empty_frontmatter(), ws.path(), None)
+                .await
+                .unwrap();
         assert_eq!(out, "stderr: exit code -1");
     }
 
@@ -737,7 +757,7 @@ mod tests {
             ..empty_frontmatter()
         };
         let body = format!("```!\ntouch '{}'\n```", marker.display());
-        let out = preprocess_dynamic_context(&body, &frontmatter, ws.path())
+        let out = preprocess_dynamic_context(&body, &frontmatter, ws.path(), None)
             .await
             .unwrap();
         assert!(
@@ -897,7 +917,7 @@ mod tests {
         let fm = empty_frontmatter();
         let ws = tmp_workspace();
         let body = "CWD: !`pwd`";
-        let out = preprocess_dynamic_context(body, &fm, ws.path())
+        let out = preprocess_dynamic_context(body, &fm, ws.path(), None)
             .await
             .unwrap();
         assert!(!out.contains("!`pwd`"));
@@ -909,7 +929,7 @@ mod tests {
         let fm = empty_frontmatter();
         let ws = tmp_workspace();
         let body = "before\n!`echo middle`\nafter";
-        let out = preprocess_dynamic_context(body, &fm, ws.path())
+        let out = preprocess_dynamic_context(body, &fm, ws.path(), None)
             .await
             .unwrap();
         assert_eq!(out, "before\nmiddle\n\nafter");
@@ -922,7 +942,7 @@ mod tests {
         let fm = empty_frontmatter();
         let ws = tmp_workspace();
         let body = "KEY=!`echo hi`";
-        let out = preprocess_dynamic_context(body, &fm, ws.path())
+        let out = preprocess_dynamic_context(body, &fm, ws.path(), None)
             .await
             .unwrap();
         assert_eq!(out, "KEY=!`echo hi`");
@@ -933,7 +953,7 @@ mod tests {
         let fm = empty_frontmatter();
         let ws = tmp_workspace();
         let body = "!`echo start` rest";
-        let out = preprocess_dynamic_context(body, &fm, ws.path())
+        let out = preprocess_dynamic_context(body, &fm, ws.path(), None)
             .await
             .unwrap();
         assert!(out.contains("start"), "got: {out}");
@@ -945,7 +965,7 @@ mod tests {
         let fm = empty_frontmatter();
         let ws = tmp_workspace();
         let body = "word !`echo afterspace` end";
-        let out = preprocess_dynamic_context(body, &fm, ws.path())
+        let out = preprocess_dynamic_context(body, &fm, ws.path(), None)
             .await
             .unwrap();
         assert!(out.contains("afterspace"), "got: {out}");
@@ -956,7 +976,7 @@ mod tests {
         let fm = empty_frontmatter();
         let ws = tmp_workspace();
         let body = "word\t!`echo aftertab` end";
-        let out = preprocess_dynamic_context(body, &fm, ws.path())
+        let out = preprocess_dynamic_context(body, &fm, ws.path(), None)
             .await
             .unwrap();
         assert!(out.contains("aftertab"), "got: {out}");
@@ -969,7 +989,7 @@ mod tests {
         let ws = tmp_workspace();
         // Body has an opening backtick after `!` but no closing one.
         let body = "no close: !`echo hi";
-        let out = preprocess_dynamic_context(body, &fm, ws.path())
+        let out = preprocess_dynamic_context(body, &fm, ws.path(), None)
             .await
             .unwrap();
         // The unclosed `!` is left as a literal; the rest of the body
@@ -983,7 +1003,7 @@ mod tests {
         let fm = empty_frontmatter();
         let ws = tmp_workspace();
         let body = "result: !`sh -c 'echo out; echo bad 1>&2; exit 7'`";
-        let out = preprocess_dynamic_context(body, &fm, ws.path())
+        let out = preprocess_dynamic_context(body, &fm, ws.path(), None)
             .await
             .unwrap();
         // stdout inlined verbatim, then stderr line.
@@ -996,7 +1016,7 @@ mod tests {
         fm.allowed_tools = vec!["echo *".to_string()];
         let ws = tmp_workspace();
         let body = "Got: !`ls /`";
-        let out = preprocess_dynamic_context(body, &fm, ws.path())
+        let out = preprocess_dynamic_context(body, &fm, ws.path(), None)
             .await
             .unwrap();
         assert!(out.contains("[shell blocked: command not in allowed-tools]"));
@@ -1009,7 +1029,7 @@ mod tests {
         fm.allowed_tools = vec!["echo *".to_string()];
         let ws = tmp_workspace();
         let body = "Got: !`echo hello`";
-        let out = preprocess_dynamic_context(body, &fm, ws.path())
+        let out = preprocess_dynamic_context(body, &fm, ws.path(), None)
             .await
             .unwrap();
         assert_eq!(out, "Got: hello\n");
@@ -1021,7 +1041,7 @@ mod tests {
         fm.shell = Some("powershell".to_string());
         let ws = tmp_workspace();
         let body = "Got: !`echo hi`";
-        let out = preprocess_dynamic_context(body, &fm, ws.path())
+        let out = preprocess_dynamic_context(body, &fm, ws.path(), None)
             .await
             .unwrap();
         assert!(out.contains("[shell blocked: shell \"powershell\" not supported"));
@@ -1034,7 +1054,7 @@ mod tests {
         fm.shell = Some("bash".to_string());
         let ws = tmp_workspace();
         let body = "Got: !`echo hi`";
-        let out = preprocess_dynamic_context(body, &fm, ws.path())
+        let out = preprocess_dynamic_context(body, &fm, ws.path(), None)
             .await
             .unwrap();
         assert!(out.contains("hi"), "got: {out}");
@@ -1050,7 +1070,7 @@ mod tests {
         let fm = empty_frontmatter();
         let ws = tmp_workspace();
         let body = "!`echo '!\\`printf INNER\\`'`";
-        let out = preprocess_dynamic_context(body, &fm, ws.path())
+        let out = preprocess_dynamic_context(body, &fm, ws.path(), None)
             .await
             .unwrap();
         // The inner placeholder syntax survives in the output —
@@ -1071,7 +1091,7 @@ mod tests {
         let ws = tmp_workspace();
         // The opener is on its own line per the plan's exact-match rule.
         let body = "Intro\n```!\necho alpha\n```\nOutro";
-        let out = preprocess_dynamic_context(body, &fm, ws.path())
+        let out = preprocess_dynamic_context(body, &fm, ws.path(), None)
             .await
             .unwrap();
         assert!(out.contains("alpha"), "got: {out}");
@@ -1087,7 +1107,7 @@ mod tests {
         let fm = empty_frontmatter();
         let ws = tmp_workspace();
         let body = "```!\nprintf 'one\\ntwo'\n```";
-        let out = preprocess_dynamic_context(body, &fm, ws.path())
+        let out = preprocess_dynamic_context(body, &fm, ws.path(), None)
             .await
             .unwrap();
         assert!(out.contains("one"), "got: {out}");
@@ -1099,7 +1119,7 @@ mod tests {
         let fm = empty_frontmatter();
         let ws = tmp_workspace();
         let body = "before\n```!\necho hi\nstill no closer";
-        let out = preprocess_dynamic_context(body, &fm, ws.path())
+        let out = preprocess_dynamic_context(body, &fm, ws.path(), None)
             .await
             .unwrap();
         // Unclosed fence: opener and command lines are preserved
@@ -1114,7 +1134,7 @@ mod tests {
         fm.allowed_tools = vec!["echo *".to_string()];
         let ws = tmp_workspace();
         let body = "Intro\n```!\nls /\n```\nOutro";
-        let out = preprocess_dynamic_context(body, &fm, ws.path())
+        let out = preprocess_dynamic_context(body, &fm, ws.path(), None)
             .await
             .unwrap();
         assert!(
@@ -1134,7 +1154,7 @@ mod tests {
         let fm = empty_frontmatter();
         let ws = tmp_workspace();
         let body = "```!\nsh -c 'echo out; echo bad 1>&2; exit 3'\n```";
-        let out = preprocess_dynamic_context(body, &fm, ws.path())
+        let out = preprocess_dynamic_context(body, &fm, ws.path(), None)
             .await
             .unwrap();
         assert!(out.contains("out"));
@@ -1148,7 +1168,7 @@ mod tests {
         let fm = empty_frontmatter();
         let ws = tmp_workspace();
         let body = "Intro\n```bash\necho should-not-run\n```\nOutro";
-        let out = preprocess_dynamic_context(body, &fm, ws.path())
+        let out = preprocess_dynamic_context(body, &fm, ws.path(), None)
             .await
             .unwrap();
         assert!(out.contains("echo should-not-run"));
@@ -1161,7 +1181,7 @@ mod tests {
         let fm = empty_frontmatter();
         let ws = tmp_workspace();
         let body = "Header\n\n!`echo middle`\n\nFooter";
-        let out = preprocess_dynamic_context(body, &fm, ws.path())
+        let out = preprocess_dynamic_context(body, &fm, ws.path(), None)
             .await
             .unwrap();
         assert!(out.starts_with("Header\n\nmiddle"), "got: {out}");
@@ -1173,7 +1193,7 @@ mod tests {
     #[tokio::test]
     async fn run_shell_blocking_echo() {
         let ws = tmp_workspace();
-        let out = run_shell_blocking("echo hi", ws.path(), 5_000, 100)
+        let out = run_shell_blocking("echo hi", ws.path(), 5_000, 100, None)
             .await
             .unwrap();
         assert_eq!(out.stdout, "hi\n");
@@ -1185,7 +1205,7 @@ mod tests {
     #[cfg(unix)] // uses POSIX `sh -c` syntax
     async fn run_shell_blocking_nonzero_captures_stderr() {
         let ws = tmp_workspace();
-        let out = run_shell_blocking("sh -c 'echo err 1>&2; exit 9'", ws.path(), 5_000, 100)
+        let out = run_shell_blocking("sh -c 'echo err 1>&2; exit 9'", ws.path(), 5_000, 100, None)
             .await
             .unwrap();
         assert_eq!(out.exit_code, 9);
@@ -1197,7 +1217,7 @@ mod tests {
     async fn run_shell_blocking_runs_in_workspace() {
         let ws = tmp_workspace();
         // `pwd` should resolve to the workspace path.
-        let out = run_shell_blocking("pwd", ws.path(), 5_000, 100)
+        let out = run_shell_blocking("pwd", ws.path(), 5_000, 100, None)
             .await
             .unwrap();
         let pwd = out.stdout.trim();
@@ -1218,7 +1238,7 @@ mod tests {
     async fn run_shell_blocking_runs_in_workspace() {
         let ws = tmp_workspace();
         // Git Bash exposes the native Windows spelling with -W.
-        let out = run_shell_blocking("pwd -W", ws.path(), 5_000, 100)
+        let out = run_shell_blocking("pwd -W", ws.path(), 5_000, 100, None)
             .await
             .unwrap();
         let pwd = out.stdout.trim();
@@ -1236,7 +1256,7 @@ mod tests {
     async fn fenced_output_is_not_executed_by_inline_parser() {
         let ws = tmp_workspace();
         let source = "```!\nprintf '%s' '!`touch unintended`'\n```";
-        let rendered = preprocess_dynamic_context(source, &empty_frontmatter(), ws.path())
+        let rendered = preprocess_dynamic_context(source, &empty_frontmatter(), ws.path(), None)
             .await
             .unwrap();
         assert!(

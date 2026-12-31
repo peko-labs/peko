@@ -213,6 +213,11 @@
     "remoteHint": "Pide al dueño de {{name}} que te lea el código que ve. Si coincide, llegas al {{name}} que conoce.",
     "unknown": "Este ordenador aún no lo conoce, así que no tiene código."
   },
+  "sandbox": {
+    "title": "Ejecutar sus comandos en un entorno aislado",
+    "hint": "Los comandos que {{name}} ejecuta en este Mac ya no podrán cambiar sus reglas, leer las claves de Peko, responder por ti ni abrir y controlar otras apps. Docker y las herramientas con su propio entorno aislado dejan de funcionar en ellos.",
+    "limits": "Esto abarca comandos, workflows y hooks. No abarca las herramientas de archivos, el navegador, el uso del ordenador, los servidores MCP ni los pasos de configuración de {{name}}. Los comandos siguen teniendo acceso a tus archivos y a internet."
+  },
   "sharing": {
     "title": "Compartir",
     "loading": "Cargando lo compartido…",

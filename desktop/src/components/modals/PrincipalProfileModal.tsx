@@ -48,6 +48,7 @@ import SettingsShell, { type ShellGroup } from "../SettingsShell";
 import { openSettings } from "../../lib/settingsModal";
 import PekoAvatar from "../peko/PekoAvatar";
 import { IdentityCodeRow } from "../IdentityCode";
+import SandboxSetting from "../peko/SandboxSetting";
 import SharingPanel from "../peko/SharingPanel";
 import UsagePanel from "../peko/UsagePanel";
 import { pekoIdentity, pekoTitle } from "../../lib/pekoIdentity";
@@ -818,6 +819,7 @@ export default function PrincipalProfileModal({
                   }}
                 />
               )}
+              {!isRemote && <SandboxSetting name={principal.name} title={pekoTitle(principal)} />}
             </>
           )}
 

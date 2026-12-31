@@ -92,6 +92,9 @@ vi.mock("../components/peko/UsagePanel", () => ({
 // So has the sharing panel (SharingPanel.test.tsx).
 vi.mock("../components/peko/SharingPanel", () => ({ default: () => null }));
 
+// Has tests of its own (SandboxSetting.test.tsx).
+vi.mock("../components/peko/SandboxSetting", () => ({ default: () => null }));
+
 import PrincipalProfileModal from "../components/modals/PrincipalProfileModal";
 
 /** A page of the peko's settings, by its id in the list on the left. */
