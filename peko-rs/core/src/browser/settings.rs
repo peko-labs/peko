@@ -9,6 +9,10 @@ use std::sync::Mutex;
 use anyhow::{anyhow, Context, Result};
 use serde::{Deserialize, Serialize};
 
+/// Kept back until the owner says otherwise. Signed in there, a peko could
+/// post and publish as its owner; its `Hub` tool asks them first.
+const KEPT_AT_FIRST: &str = "pekohub.ai";
+
 /// Which browser a peko uses.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -23,9 +27,18 @@ pub enum Uses {
 struct Saved {
     #[serde(default)]
     kept_sites: BTreeSet<String>,
+    /// The owner let pekos use [`KEPT_AT_FIRST`].
+    #[serde(default)]
+    pekohub_allowed: bool,
     /// Pekos the owner chose for, by id.
     #[serde(default)]
     pekos: BTreeMap<String, Uses>,
+}
+
+impl Saved {
+    fn keeps(&self, site: &str) -> bool {
+        self.kept_sites.contains(site) || (site == KEPT_AT_FIRST && !self.pekohub_allowed)
+    }
 }
 
 /// The owner's choices, read once and written on each change.
@@ -85,7 +98,11 @@ impl Settings {
     /// The sites the owner keeps to themselves.
     pub fn kept_sites(&self) -> Vec<String> {
         let saved = self.saved.lock().unwrap_or_else(|e| e.into_inner());
-        saved.kept_sites.iter().cloned().collect()
+        let mut sites = saved.kept_sites.clone();
+        if saved.keeps(KEPT_AT_FIRST) {
+            sites.insert(KEPT_AT_FIRST.into());
+        }
+        sites.into_iter().collect()
     }
 
     /// Keep `site` (an address or a name) back, or let pekos use it again.
@@ -99,6 +116,9 @@ impl Settings {
         }
         .ok_or_else(|| anyhow!("`{typed}` is not a site; give its address, such as example.com"))?;
         self.change(|saved| {
+            if site == KEPT_AT_FIRST {
+                saved.pekohub_allowed = !keep;
+            }
             if keep {
                 saved.kept_sites.insert(site.clone());
             } else {
@@ -115,7 +135,7 @@ impl Settings {
             return Some(site);
         }
         let saved = self.saved.lock().unwrap_or_else(|e| e.into_inner());
-        saved.kept_sites.contains(&site).then_some(site)
+        saved.keeps(&site).then_some(site)
     }
 
     /// Which browser the owner chose for a peko, if they did.
@@ -170,6 +190,20 @@ mod tests {
         ] {
             assert_eq!(site_of(url).as_deref(), site, "{url}");
         }
+    }
+
+    #[test]
+    fn pekohub_is_kept_until_the_owner_allows_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let settings = Settings::load(dir.path());
+        assert_eq!(settings.kept_sites(), [KEPT_AT_FIRST]);
+        assert!(settings.kept("https://www.pekohub.ai/post/p_1").is_some());
+        settings.keep("pekohub.ai", false).unwrap();
+        let settings = Settings::load(dir.path());
+        assert!(settings.kept_sites().is_empty());
+        assert_eq!(settings.kept("https://pekohub.ai/"), None);
+        settings.keep("pekohub.ai", true).unwrap();
+        assert!(settings.kept("https://pekohub.ai/").is_some());
     }
 
     #[test]
