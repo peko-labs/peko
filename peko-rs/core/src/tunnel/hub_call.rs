@@ -24,7 +24,7 @@ use crate::tunnel::registration::linked_account;
 const TIMEOUT: Duration = Duration::from_secs(30);
 
 /// How long a photo or a file of a post may take on a slow line.
-const UPLOAD_TIMEOUT: Duration = Duration::from_secs(300);
+const UPLOAD_TIMEOUT: Duration = Duration::from_mins(5);
 
 /// Where a post's photos and files are sent (Hub ADR-022, ADR-023).
 pub(crate) const PHOTOS_PATH: &str = "/v1/me/photos";

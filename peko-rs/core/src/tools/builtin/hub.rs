@@ -1397,7 +1397,8 @@ mod tests {
             for (list, count) in [("photos", "photoCount"), ("files", "fileCount")] {
                 if let Some(ids) = fields[list].as_array() {
                     let kept = self.carried.lock().unwrap();
-                    let named = |id| kept.iter().find(|one| one["id"] == *id).unwrap().clone();
+                    let named =
+                        |id: &Value| kept.iter().find(|one| one["id"] == *id).unwrap().clone();
                     post[list] = ids.iter().map(named).collect();
                     post[count] = json!(ids.len());
                 }
@@ -1671,14 +1672,12 @@ mod tests {
             h.write("notes.txt", "hello");
             let mut body = json!({"title": "Garden", "body": "In May"});
             body[field] = names;
-            let refused = h
-                .call(
-                    "Hub",
-                    json!({"method": "POST", "path": "/v1/posts", "body": body}),
-                )
-                .await
-                .err();
-            assert!(refused.contains(why), "{refused}");
+            h.call(
+                "Hub",
+                json!({"method": "POST", "path": "/v1/posts", "body": body}),
+            )
+            .await
+            .err(why);
         }
         assert!(hub.writes().is_empty() && hub.carried.lock().unwrap().is_empty());
     }
