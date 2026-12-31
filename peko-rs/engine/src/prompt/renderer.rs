@@ -1188,14 +1188,28 @@ fn format_runtime_section(ctx: &TurnPromptContext) -> String {
          Principal workspace: {}\nPrincipal knowledge base: {}\n\
          Shared memory, including MEMORY.md and index.md, is under the principal knowledge \
          base and is named by absolute path. Relative paths in the file tools \
-         and Bash's working directory are the principal workspace.",
+         and Bash's working directory are the principal workspace.{}",
         ctx.role_name,
         std::env::consts::OS,
         ctx.resolved_model,
         ctx.channel,
         ctx.workspace.display(),
         ctx.workspace.join(crate::prompt::memory::KB_DIR).display(),
+        home_folder_line(std::env::home_dir().as_deref()),
     )
+}
+
+/// Where the files of this computer's person are. Without it a peko asked for
+/// something "in my Pictures" knows only its own folder and searches there.
+fn home_folder_line(home: Option<&std::path::Path>) -> String {
+    home.filter(|h| h.is_absolute())
+        .map(|h| {
+            format!(
+                "\nThis computer's home folder (Desktop, Documents, Downloads, Pictures): {}",
+                h.display()
+            )
+        })
+        .unwrap_or_default()
 }
 
 fn format_sandbox_section(ctx: &TurnPromptContext) -> String {
@@ -1833,6 +1847,16 @@ mod tests {
         // aliases in `empty_ctx()`.
         assert!(!prefix.contains("## Sandbox"), "prefix was: {prefix}");
         assert!(!prefix.contains("## Model Aliases"), "prefix was: {prefix}");
+    }
+
+    #[test]
+    fn the_home_folder_is_named_when_there_is_one() {
+        let home = std::env::temp_dir();
+        let line = home_folder_line(Some(&home));
+        assert!(line.contains(&home.display().to_string()), "{line}");
+        assert!(line.contains("Pictures"), "{line}");
+        assert_eq!(home_folder_line(None), "");
+        assert_eq!(home_folder_line(Some(std::path::Path::new(""))), "");
     }
 
     /// A template that places a generated section via its placeholder
