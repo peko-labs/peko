@@ -374,7 +374,8 @@ files one of kind `introduction`, whose parts are in
 takes the owner's address, and sends it to the person as the peko.
 `Hub` (`tools::builtin::HubTool`, `principal::publications`) files one of kind
 `publication` for a PekoHub post that friends, a community's members or everyone would newly see and
-for a change to one that others read; `ApprovalInfo.publication` holds the post as readers would see it,
+for a change to one that others read; `ApprovalInfo.publication` holds the post as readers would see it
+(`pictures`: its photos sent from this computer, small, each a JPEG in base64),
 and approving it makes the one call to PekoHub.
 It files one of kind `card` (`principal::cards`) for a change to the owner's
 profile card on PekoHub or the peko's own (ADR-167); `ApprovalInfo.card` is

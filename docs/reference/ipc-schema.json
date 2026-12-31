@@ -9438,6 +9438,13 @@
           },
           "type": "array"
         },
+        "pictures": {
+          "description": "Its photos that were sent from this computer, small, each a JPEG in\nbase64. `photos` in `details` says how many there are in all;\na list of requests leaves out those that do not fit in it.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
         "post": {
           "description": "The post's id on PekoHub.",
           "type": "string"

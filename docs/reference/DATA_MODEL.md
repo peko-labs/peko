@@ -1249,7 +1249,7 @@ registered to, while the computer is on their device list; the answer is
   `kind: "publication"` (ADR-165 D6, Hub ADR-021 D4) shows a PekoHub post to
   more people, or changes one that others read (`Hub`, tool name `Publish`, id `apr_post<12 hex>`): its `params` are
   `{post, change: publish|edit, audience, before, base, author, title, body, details: [{name,
-  value}], changed, url, sends}`, which the row carries as `publication`.
+  value}], pictures?, changed, url, sends}`, which the row carries as `publication`.
   `kind: "card"` (ADR-167, Hub ADR-025 D7) changes a profile card (`Hub`, tool
   name `ChangeCard`, id `apr_card<12 hex>`): its `params` are `{draft, whose:
   owner|peko, changed, before, after}`, which the row carries as `card`, and

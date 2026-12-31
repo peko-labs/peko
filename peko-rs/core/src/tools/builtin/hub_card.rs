@@ -214,6 +214,10 @@ mod tests {
 
     #[async_trait]
     impl HubDoor for Hub {
+        async fn upload(&self, name: &str, _bytes: Vec<u8>) -> Result<HubAnswer> {
+            panic!("a card sends no file: {name}")
+        }
+
         async fn call(
             &self,
             method: Method,
