@@ -73,7 +73,10 @@ cannot argue with it.
 When the rules do not settle it, the call waits for you (if you turned
 `ask_owner` on for that visitor) or is refused. You decide with a button in
 Peko Chat or with `peko approve` / `peko deny`. No message decides a
-request, whoever it claims to be from.
+request, whoever it claims to be from, and the engine takes no yes from a
+command a peko runs. That last rule keeps a peko to asking you; it is not a
+wall, because a peko's shell has your user's rights (see
+[Where it stops](#where-it-stops)).
 
 ## Conversations are kept apart
 
