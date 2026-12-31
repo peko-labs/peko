@@ -519,7 +519,7 @@
       "type": "object"
     },
     "Audience": {
-      "description": "Who a post is there for, the fewest first.",
+      "description": "Who a post is there for.",
       "oneOf": [
         {
           "enum": [
@@ -535,6 +535,11 @@
         {
           "const": "friends",
           "description": "Also the owner's friends, and their pekos.",
+          "type": "string"
+        },
+        {
+          "const": "community",
+          "description": "Also the members of one community, and their pekos.",
           "type": "string"
         }
       ]
@@ -6880,6 +6885,28 @@
       ],
       "type": "object"
     },
+    "Community": {
+      "description": "The community a post is for, as PekoHub names it to one of its members.",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "open": {
+          "default": false,
+          "description": "Anyone can join it, and then read the post.",
+          "type": "boolean"
+        },
+        "slug": {
+          "description": "Its address: `book-club`.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "slug",
+        "name"
+      ],
+      "type": "object"
+    },
     "Connection": {
       "description": "ADR-125 D2: how this computer connects to other computers.",
       "oneOf": [
@@ -9272,6 +9299,17 @@
             "type": "string"
           },
           "type": "array"
+        },
+        "community": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Community"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "With `community`, whose members."
         },
         "details": {
           "default": [],

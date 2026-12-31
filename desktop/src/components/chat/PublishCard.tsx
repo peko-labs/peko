@@ -24,9 +24,34 @@ const FIELDS = [
 ] as const;
 type Field = (typeof FIELDS)[number];
 
+/** By who may read the post after the yes; `from`, when others read it already. */
+const WORDS = {
+  public: {
+    title: "chat.publish.title",
+    titleEdit: "chat.publish.titleEdit",
+    what: "chat.publish.what",
+    from: { friends: "chat.publish.whatFromFriends", community: "chat.publish.whatFromCommunity" },
+    allow: "chat.publish.allow",
+  },
+  friends: {
+    title: "chat.publish.titleFriends",
+    titleEdit: "chat.publish.titleEditFriends",
+    what: "chat.publish.whatFriends",
+    from: { friends: "chat.publish.whatFriends", community: "chat.publish.whatFriendsFromCommunity" },
+    allow: "chat.publish.allowFriends",
+  },
+  community: {
+    title: "chat.publish.titleCommunity",
+    titleEdit: "chat.publish.titleEditCommunity",
+    what: "chat.publish.whatCommunity",
+    from: { friends: "chat.publish.whatCommunity", community: "chat.publish.whatCommunity" },
+    allow: "chat.publish.allowCommunity",
+  },
+} as const;
+
 /**
- * A post a peko wants to make public on PekoHub or show your friends, or a
- * change to one that is (runtime ADR-165 D6): all of it, as readers would
+ * A post a peko wants to make public on PekoHub or show your friends or the
+ * members of a community, or a change to one that is (runtime ADR-165 D6): all of it, as readers would
  * see it. Nobody else sees anything new until you allow it.
  */
 export default function PublishCard({
@@ -43,17 +68,11 @@ export default function PublishCard({
   const { t } = useTranslation();
   const directory = usePekoDirectory();
   const edit = publication.change === "edit";
-  const friends = publication.audience === "friends";
-  const wasFriends = publication.before === "friends";
-  const heading = edit
-    ? friends
-      ? "chat.publish.titleEditFriends"
-      : "chat.publish.titleEdit"
-    : friends
-      ? "chat.publish.titleFriends"
-      : "chat.publish.title";
-  const reach = friends ? "chat.publish.whatFriends" : wasFriends ? "chat.publish.whatFromFriends" : "chat.publish.what";
-  const title = t(heading, { peko: directory.resolve(peko).label });
+  const { audience, before } = publication;
+  const words = WORDS[audience] ?? WORDS.public;
+  const reach = before === "friends" || before === "community" ? words.from[before] : words.what;
+  const community = publication.community?.name ?? "";
+  const title = t(edit ? words.titleEdit : words.title, { peko: directory.resolve(peko).label, community });
   // A field this version does not know is shown by PekoHub's own name.
   const label = (name: string) =>
     (FIELDS as readonly string[]).includes(name) ? t(`chat.publish.fields.${name as Field}`) : name;
@@ -73,8 +92,13 @@ export default function PublishCard({
       <p className="mt-1 text-xs text-fg-muted" data-testid="publish-what">
         {edit
           ? t("chat.publish.whatEdit", { fields: (publication.changed ?? []).map(label).join(", ") })
-          : t(reach, { author: publication.author })}
+          : t(reach, { author: publication.author, community })}
       </p>
+      {!edit && publication.community?.open && (
+        <p className="mt-1 text-xs text-fg-muted" data-testid="publish-open">
+          {t("chat.publish.communityOpen", { community })}
+        </p>
+      )}
       <div
         className="mt-2 max-h-72 overflow-y-auto rounded-lg border border-line bg-surface p-2.5 text-fg"
         data-testid="publish-post"
@@ -95,10 +119,10 @@ export default function PublishCard({
       </div>
       <div className="mt-3 flex flex-wrap gap-2">
         <button type="button" disabled={busy} onClick={() => onDecide(true)} className="btn-primary btn-sm">
-          {t(edit ? "chat.publish.allowEdit" : friends ? "chat.publish.allowFriends" : "chat.publish.allow")}
+          {t(edit ? "chat.publish.allowEdit" : words.allow)}
         </button>
         <button type="button" disabled={busy} onClick={() => onDecide(false)} className="btn-secondary btn-sm">
-          {t(edit || wasFriends ? "chat.publish.refuseEdit" : "chat.publish.refuse")}
+          {t(edit || before !== "private" ? "chat.publish.refuseEdit" : "chat.publish.refuse")}
         </button>
       </div>
     </section>

@@ -2,8 +2,8 @@
 //! (ADR-165 D6).
 //!
 //! The `Hub` tool files a request here for a post that would become
-//! public or for the owner's friends (Hub ADR-021 D4), and for a change to
-//! one that is. The owner sees all of it and
+//! public, for the owner's friends (Hub ADR-021 D4) or for the members of a
+//! community (Hub ADR-024), and for a change to one that is. The owner sees all of it and
 //! decides; on their yes the engine makes the one call, and no model runs.
 //!
 //! - **A new post waits on PekoHub, private.** The tool sends it as
@@ -43,8 +43,8 @@ const REQUEST_ID_PREFIX: &str = "apr_post";
 /// [`summary`], have all of it.
 const NOTE_CHARS: usize = 400;
 
-/// Who a post is there for, the fewest first.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+/// Who a post is there for.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum Audience {
@@ -52,6 +52,8 @@ pub enum Audience {
     Private,
     /// Also the owner's friends, and their pekos.
     Friends,
+    /// Also the members of one community, and their pekos.
+    Community,
     #[default]
     Public,
 }
@@ -70,6 +72,64 @@ impl Audience {
 
     const fn private() -> Self {
         Self::Private
+    }
+}
+
+/// The community a post is for, as PekoHub names it to one of its members.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct Community {
+    /// Its address: `book-club`.
+    pub slug: String,
+    pub name: String,
+    /// Anyone can join it, and then read the post.
+    #[serde(default)]
+    pub open: bool,
+}
+
+impl Community {
+    /// The one in `answer.community` of PekoHub's, for a post or a list.
+    pub(crate) fn of(answer: &Value) -> Option<Self> {
+        let one = &answer["community"];
+        Some(Self {
+            slug: one["slug"].as_str()?.to_string(),
+            name: one["name"].as_str()?.to_string(),
+            open: one["access"] == "public",
+        })
+    }
+}
+
+/// Whom a post is for.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Readers {
+    pub audience: Audience,
+    /// With [`Audience::Community`], which one.
+    pub community: Option<Community>,
+}
+
+impl Readers {
+    pub(crate) fn of(post: &Value) -> Self {
+        let audience = Audience::of(post);
+        Self {
+            audience,
+            community: (audience == Audience::Community)
+                .then(|| Community::of(post))
+                .flatten(),
+        }
+    }
+
+    /// Whether these are the readers of `other`.
+    pub(crate) fn same(&self, other: &Self) -> bool {
+        let slug = |of: &Self| of.community.as_ref().map(|one| one.slug.clone());
+        self.audience == other.audience && slug(self) == slug(other)
+    }
+
+    /// Whether someone may read a post for these who could not read it for
+    /// `before`. Friends and members are different people.
+    pub(crate) fn adds_to(&self, before: &Self) -> bool {
+        self.audience != Audience::Private
+            && before.audience != Audience::Public
+            && !self.same(before)
     }
 }
 
@@ -103,6 +163,9 @@ pub struct Publication {
     /// Who may read it after the yes.
     #[serde(default)]
     pub audience: Audience,
+    /// With `community`, whose members.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub community: Option<Community>,
     /// Who may read it now.
     #[serde(default = "Audience::private")]
     pub before: Audience,
@@ -146,6 +209,12 @@ pub trait PostBoard: Send + Sync {
     /// # Errors
     /// When it is not known whether PekoHub got the call.
     async fn post(&self, id: &str, change: Option<&Value>) -> Result<(u16, Value)>;
+
+    /// The community at address `slug`, or why PekoHub names none.
+    ///
+    /// # Errors
+    /// When PekoHub cannot be asked.
+    async fn community(&self, slug: &str) -> Result<Result<Community, String>>;
 }
 
 static BOARD: OnceLock<Arc<dyn PostBoard>> = OnceLock::new();
@@ -210,12 +279,12 @@ fn shown(value: &Value) -> String {
     }
 }
 
-/// `post` as `audience` would see it, with `edit` applied. `post` is
+/// `post` as `to` would see it, with `edit` applied. `post` is
 /// PekoHub's own view of it.
 pub(crate) fn of_post(
     post: &Value,
     edit: Option<&Map<String, Value>>,
-    audience: Audience,
+    to: Readers,
 ) -> Result<Publication> {
     let text = |key: &str| post[key].as_str().unwrap_or_default().to_string();
     let id = text("id");
@@ -259,10 +328,13 @@ pub(crate) fn of_post(
             add(name, value);
         }
     }
-    let before = Audience::of(post);
+    let before = Readers::of(post);
     let mut sends = edit.cloned().unwrap_or_default();
-    if audience != before {
-        sends.insert("visibility".into(), json!(audience));
+    if !to.same(&before) {
+        sends.insert("visibility".into(), json!(to.audience));
+        if let Some(community) = &to.community {
+            sends.insert("community".into(), json!(community.slug));
+        }
     }
     let author = &post["author"];
     let author = author["alias"].as_str().map_or_else(
@@ -271,13 +343,14 @@ pub(crate) fn of_post(
     );
     Ok(Publication {
         post: id,
-        change: if audience > before {
+        change: if to.adds_to(&before) {
             Change::Publish
         } else {
             Change::Edit
         },
-        audience,
-        before,
+        audience: to.audience,
+        community: to.community,
+        before: before.audience,
         base,
         author,
         title: now("title").as_str().unwrap_or_default().to_string(),
@@ -291,6 +364,17 @@ pub(crate) fn of_post(
     })
 }
 
+/// The members a post is for, in words: `the members of “Book club”`.
+fn members(publication: &Publication) -> String {
+    publication.community.as_ref().map_or_else(
+        || "the members of a community".to_string(),
+        |one| {
+            let name = peko_tools_core::neutralize_runtime_tags(&one.name);
+            format!("the members of “{name}”")
+        },
+    )
+}
+
 /// The request in words, with the whole post.
 pub(crate) fn summary(publication: &Publication) -> String {
     let Publication {
@@ -302,6 +386,16 @@ pub(crate) fn summary(publication: &Publication) -> String {
             "Make this post public on PekoHub, as {}. Anyone can read it",
             publication.author
         ),
+        (Change::Publish, Audience::Community) => format!(
+            "Show this post to {} on PekoHub, as {}. They and their pekos can read it{}",
+            members(publication),
+            publication.author,
+            if publication.community.as_ref().is_some_and(|one| one.open) {
+                ", and so can anyone who joins: the community is public"
+            } else {
+                ""
+            }
+        ),
         (Change::Publish, _) => format!(
             "Show this post to your friends on PekoHub, as {}. They and their pekos can read it",
             publication.author
@@ -309,6 +403,10 @@ pub(crate) fn summary(publication: &Publication) -> String {
         (Change::Edit, Audience::Public) => {
             format!("Change your public post on PekoHub ({changed}). It would read")
         }
+        (Change::Edit, Audience::Community) => format!(
+            "Change the post {} read on PekoHub ({changed}). It would read",
+            members(publication)
+        ),
         (Change::Edit, _) => {
             format!("Change the post your friends read on PekoHub ({changed}). It would read")
         }
@@ -384,14 +482,38 @@ pub(crate) fn notice(record: &ApprovalRecord, publication: &Publication) -> Stri
     }
     let what = match (publication.change, publication.audience, publication.before) {
         (Change::Publish, Audience::Public, Audience::Friends) => {
-            "a post to make public on PekoHub, for your friends only until then"
+            "a post to make public on PekoHub, for your friends only until then".to_string()
+        }
+        (Change::Publish, Audience::Public, Audience::Community) => {
+            "a post to make public on PekoHub, for one community's members only until then"
+                .to_string()
         }
         (Change::Publish, Audience::Public, _) => {
-            "a post to make public on PekoHub, private until then"
+            "a post to make public on PekoHub, private until then".to_string()
         }
-        (Change::Publish, ..) => "a post to show your friends on PekoHub, private until then",
-        (Change::Edit, Audience::Public, _) => "a change to a public post on PekoHub, not made yet",
-        (Change::Edit, ..) => "a change to a post your friends read on PekoHub, not made yet",
+        (Change::Publish, to, before) => format!(
+            "a post to show {} on PekoHub, {} until then",
+            if to == Audience::Community {
+                members(publication)
+            } else {
+                "your friends".to_string()
+            },
+            if before == Audience::Private {
+                "private"
+            } else {
+                "read by others"
+            }
+        ),
+        (Change::Edit, Audience::Public, _) => {
+            "a change to a public post on PekoHub, not made yet".to_string()
+        }
+        (Change::Edit, Audience::Community, _) => format!(
+            "a change to a post {} read on PekoHub, not made yet",
+            members(publication)
+        ),
+        (Change::Edit, ..) => {
+            "a change to a post your friends read on PekoHub, not made yet".to_string()
+        }
     };
     format!(
         "{APPROVAL_NOTICE_PREFIX} ({id}): {what}.\n\n{shown}\n\nAllow or refuse it in the Peko \
@@ -448,7 +570,9 @@ pub(crate) async fn carry_out(
         Ok(post) if post["updatedAt"] != publication.base.as_str() => {
             Some("the post was changed after you were shown it".to_string())
         }
-        Ok(_) => None,
+        Ok(_) => opened(board, &publication)
+            .await
+            .context("Nothing was published, and the request still waits")?,
     };
     // Before the call: a second yes, or an engine that stops in between,
     // must not send it again.
@@ -469,6 +593,24 @@ pub(crate) async fn carry_out(
         Some(came) => keep(dir, record, &came),
         None => Ok(record),
     }
+}
+
+/// Why a yes to showing a post to an invite-only community does not hold any
+/// more: anyone can join it now, or the owner is not in it.
+async fn opened(board: &dyn PostBoard, publication: &Publication) -> Result<Option<String>> {
+    let shown = match &publication.community {
+        Some(one) if publication.change == Change::Publish && !one.open => one,
+        _ => return Ok(None),
+    };
+    Ok(match board.community(&shown.slug).await? {
+        Ok(now) if now.open => Some(
+            "the community became public after you were shown the post, so anyone can join it \
+             and read what is new there"
+                .to_string(),
+        ),
+        Ok(_) => None,
+        Err(why) => Some(why),
+    })
 }
 
 fn keep(dir: &Path, mut record: ApprovalRecord, came: &Came) -> Result<ApprovalRecord> {
@@ -492,7 +634,11 @@ async fn look(board: &dyn PostBoard, publication: &Publication) -> Option<Came> 
         let kept = post[key].as_str().unwrap_or_default();
         kept.split_whitespace().eq(text.split_whitespace())
     };
-    (Audience::of(&post) == publication.audience
+    let wanted = Readers {
+        audience: publication.audience,
+        community: publication.community.clone(),
+    };
+    (Readers::of(&post).same(&wanted)
         && same("title", &publication.title)
         && same("body", &publication.body))
     .then_some(Came::Done)
@@ -528,8 +674,9 @@ pub(crate) fn outcome(record: &ApprovalRecord) -> Option<String> {
     let title = peko_tools_core::neutralize_runtime_tags(&publication.title);
     let edit = publication.change == Change::Edit;
     let shown = match publication.audience {
-        Audience::Public => "public",
-        _ => "there for your friends",
+        Audience::Public => "public".to_string(),
+        Audience::Community => format!("there for {}", members(&publication)),
+        _ => "there for your friends".to_string(),
     };
     match record.status {
         ApprovalStatus::Pending => return None,
@@ -543,7 +690,8 @@ pub(crate) fn outcome(record: &ApprovalRecord) -> Option<String> {
                 "🚫 “{title}” is not {shown}. It stays on PekoHub {}.",
                 match publication.before {
                     Audience::Private => "as a private post",
-                    _ => "for your friends only",
+                    Audience::Friends => "for your friends only",
+                    _ => "as it was",
                 }
             ))
         }
@@ -560,7 +708,7 @@ pub(crate) fn outcome(record: &ApprovalRecord) -> Option<String> {
         Some(Came::Done) => format!("✅ “{title}” is {shown} on PekoHub: {url}"),
         Some(Came::Failed(why)) => format!(
             "⚠️ You allowed “{title}”, but it is not {}: {}",
-            if edit { "changed" } else { shown },
+            if edit { "changed" } else { &shown },
             peko_tools_core::neutralize_runtime_tags(&why)
         ),
         Some(Came::Unknown) => format!(
@@ -569,7 +717,7 @@ pub(crate) fn outcome(record: &ApprovalRecord) -> Option<String> {
         None => format!(
             "⏳ You allowed “{title}”, but PekoHub did not answer. Peko looks again and says \
              here whether it is {}.",
-            if edit { "changed" } else { shown }
+            if edit { "changed" } else { &shown }
         ),
     })
 }
