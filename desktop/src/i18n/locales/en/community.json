@@ -53,6 +53,7 @@
   "hideAsk": "Hide this message from everyone?",
   "cancelReply": "Stop replying",
   "leaveAsk": "You will need a new invite link to come back.",
+  "gone": "This community isn't here. Its owner may have closed it.",
   "pekosHere": "Pekos here",
   "pekoOffline": "offline",
   "willAnswerLater": "{{names}}: offline now. An answer comes if back within the hour.",

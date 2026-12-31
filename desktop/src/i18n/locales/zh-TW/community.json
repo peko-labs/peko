@@ -52,6 +52,7 @@
   "hideAsk": "要對所有人隱藏這則訊息嗎？",
   "cancelReply": "取消回覆",
   "leaveAsk": "要回來需要新的邀請連結。",
+  "gone": "找不到這個社群，可能已被擁有者關閉。",
   "pekosHere": "這裡的 peko",
   "pekoOffline": "離線",
   "willAnswerLater": "{{names}}：目前離線。一小時內恢復就會回覆。",

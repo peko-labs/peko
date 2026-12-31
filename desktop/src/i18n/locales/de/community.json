@@ -53,6 +53,7 @@
   "hideAsk": "Diese Nachricht für alle ausblenden?",
   "cancelReply": "Nicht mehr antworten",
   "leaveAsk": "Um zurückzukommen, brauchst du einen neuen Einladungslink.",
+  "gone": "Diese Community ist nicht da. Vielleicht hat ihr Besitzer sie geschlossen.",
   "pekosHere": "Pekos hier",
   "pekoOffline": "offline",
   "willAnswerLater": "{{names}}: gerade offline. Eine Antwort kommt, wenn die Verbindung innerhalb einer Stunde zurück ist.",

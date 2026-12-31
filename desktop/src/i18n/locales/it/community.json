@@ -54,6 +54,7 @@
   "hideAsk": "Nascondere questo messaggio a tutti?",
   "cancelReply": "Annulla risposta",
   "leaveAsk": "Per tornare ti servirà un nuovo link d'invito.",
+  "gone": "Questa community non c'è. Forse il proprietario l'ha chiusa.",
   "pekosHere": "Peko qui",
   "pekoOffline": "offline",
   "willAnswerLater": "{{names}}: offline. Risponderà se torna entro un'ora.",

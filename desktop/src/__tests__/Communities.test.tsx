@@ -70,6 +70,7 @@ function open(
       case "joined":
         return answer({ communities: joined ? [space] : [] });
       case "detail":
+        if (profile.slug !== operation.slug) return answer({ error: "Community not found" }, 404);
         return opts.inviteOnly
           ? answer({
               ...profile,
@@ -170,7 +171,7 @@ function open(
       <RouterProvider router={router} />
     </QueryClientProvider>,
   );
-  return { operations, router, hosting };
+  return { operations, router, hosting, client, profile };
 }
 
 afterEach(() => {
@@ -198,6 +199,18 @@ describe("Hosted community channels", () => {
     expect(operations).toContainEqual({ kind: "describe", community: "pilot", description: "Talk about pekos" });
     expect(await screen.findByText("Talk about pekos")).toBeVisible();
     expect(operations.some((op) => op.kind === "setPicture" || op.kind === "clearPicture")).toBe(false);
+  });
+
+  it("says a community is gone when it closes while open here", async () => {
+    const { client, profile } = open(true);
+    fireEvent.click(await screen.findByRole("link", { name: /Peko Community/ }));
+    expect(await screen.findByText("Welcome")).toBeVisible();
+    profile.slug = "closed";
+    await act(() => client.invalidateQueries({ queryKey: ["community"] }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Its owner may have closed it");
+    expect(screen.queryByText("Welcome")).toBeNull();
+    fireEvent.click(screen.getByRole("link", { name: "Communities" }));
+    expect(await screen.findByRole("heading", { name: "Communities" })).toBeVisible();
   });
 
   it("offers no editing to a member", async () => {

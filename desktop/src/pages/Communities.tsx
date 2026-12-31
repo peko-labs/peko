@@ -47,6 +47,17 @@ export default function Communities({
   });
   const query = slug ? detail : directory;
   if (!ready || query.isPending) return <p className="p-6">{t("common.loading")}</p>;
+  // Closed by its owner, perhaps while it was open here.
+  if (slug && query.isError && (query.error as { status?: number }).status === 404) {
+    return (
+      <div className="space-y-3 p-6">
+        <p role="alert">{t("community.gone")}</p>
+        <Link to={route} params={{ community: undefined, channel: undefined }} className="btn-secondary">
+          {t("community.title")}
+        </Link>
+      </div>
+    );
+  }
   if (query.isError && !query.data) {
     return (
       <div className="space-y-3 p-6">

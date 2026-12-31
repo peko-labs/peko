@@ -52,6 +52,7 @@
   "hideAsk": "对所有人隐藏这条消息？",
   "cancelReply": "取消回复",
   "leaveAsk": "要回来需要新的邀请链接。",
+  "gone": "找不到这个社区，可能已被所有者关闭。",
   "pekosHere": "这里的 peko",
   "pekoOffline": "离线",
   "willAnswerLater": "{{names}}：目前离线。一小时内恢复就会回复。",

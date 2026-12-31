@@ -134,7 +134,7 @@ async fn hosted_pilot() -> Result<()> {
     ensure!(counts().await == 2);
     println!("PILOT ready");
     std::io::stdout().flush()?;
-    for line in std::io::stdin().lines().take(64) {
+    for line in std::io::stdin().lines().take(128) {
         let line = line?;
         if line == "stop" {
             break;
@@ -175,6 +175,29 @@ async fn hosted_pilot() -> Result<()> {
                     continue;
                 }
                 "!fail" => (0..8).for_each(|_| adapter.queue_error("The model is down")),
+                // The answer hangs until PekoHub or a person stops the turn.
+                "!hold" => {
+                    adapter.queue_text("Too late.");
+                    let _held = adapter.hold_last();
+                    let before = adapter.recorded_requests().len();
+                    let started = async {
+                        while adapter.recorded_requests().len() == before {
+                            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+                        }
+                        println!("PILOT holding");
+                        std::io::stdout().flush()
+                    };
+                    let turn = poll(&manager, &runs, &peko, root, None);
+                    let (turn, told) = tokio::join!(turn, started);
+                    told?;
+                    adapter.clear();
+                    println!(
+                        "PILOT {}",
+                        if turn.is_err() { "stopped" } else { "finished" }
+                    );
+                    std::io::stdout().flush()?;
+                    continue;
+                }
                 "!long" => adapter.queue_text("One sentence here. ".repeat(400)),
                 text => adapter.queue_text(text),
             }

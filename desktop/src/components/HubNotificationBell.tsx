@@ -106,9 +106,10 @@ export default function HubNotificationBell({
 
   function openItem(item: HubNotification) {
     setOpen(false);
-    // Communities are talked in here; everything else is on the website.
+    // Communities are talked in here; everything else is on the website,
+    // where also a community's owner hands it over.
     const [, section, community, channel] = item.path?.split("/") ?? [];
-    if (section === "c" && community) {
+    if (section === "c" && community && item.kind !== "community.offered") {
       void navigate({ to: "/c/{-$community}/{-$channel}", params: { community, channel } });
     } else if (item.url) void openUrl(item.url);
   }
