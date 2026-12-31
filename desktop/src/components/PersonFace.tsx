@@ -6,14 +6,18 @@ import { useTranslation } from "react-i18next";
 
 import PekoAvatar from "./peko/PekoAvatar";
 import AnchoredCard from "./AnchoredCard";
+import CardTools from "./cards/CardTools";
+import ProfileCard, { CardLinks, CardName, CardStatus, hasPictures } from "./cards/ProfileCard";
 import { YourFace, YourProfileCard, YourProfileModal } from "./YourProfile";
 import { useYourProfile } from "../hooks/useYourProfile";
+import { useCard } from "../hooks/useCards";
 import { useSettings } from "../hooks/useSettings";
 import { usePekohubBundle } from "../hooks/useRuntimes";
 import { configuredHubUrl, hubPeople, hubPerson, personDmOpen, type HubPersonFace } from "../lib/api";
+import { isDecorated } from "../lib/cards";
 import { pekoIdentity } from "../lib/pekoIdentity";
 
-type FaceSize = "fill" | "xs" | "sm" | "md" | "lg";
+type FaceSize = "fill" | "xs" | "sm" | "md" | "lg" | "card";
 
 /** A person's PekoHub account ID from their address (`user:hub:<account>`), or the ID itself. */
 export function accountOf(address: string | null | undefined): string | null {
@@ -57,12 +61,23 @@ function usePersonProfile(handle: string | null | undefined) {
 }
 
 /** A face from what PekoHub has: the preset, else the picture, else initials. */
-function HubFace({ name, face, size }: { name: string; face: HubPersonFace | null; size: FaceSize }) {
+function HubFace({
+  name,
+  face,
+  size,
+  frame,
+}: {
+  name: string;
+  face: HubPersonFace | null;
+  size: FaceSize;
+  frame?: string | null;
+}) {
   return (
     <PekoAvatar
       peko={pekoIdentity({ name: name || "?", avatar: face?.preset ?? null, source: {} })}
       picture={face?.preset ? null : (face?.picture ?? null)}
       size={size}
+      frame={frame}
     />
   );
 }
@@ -76,15 +91,18 @@ export function PersonFace({
   name,
   isYou,
   size = "md",
+  frame,
 }: {
   /** Their address (`user:hub:<account>`) or PekoHub account ID. */
   address?: string | null;
   name: string;
   isYou?: boolean;
   size?: FaceSize;
+  /** Their card's frame, where it is shown (`useCardFrame`). */
+  frame?: string | null;
 }) {
   if (isYou) return <OwnFace name={name} size={size} />;
-  return <OtherFace address={address} name={name} size={size} />;
+  return <OtherFace address={address} name={name} size={size} frame={frame} />;
 }
 
 function OwnFace({ name, size }: { name: string; size: FaceSize }) {
@@ -93,9 +111,19 @@ function OwnFace({ name, size }: { name: string; size: FaceSize }) {
   return <HubFace name={name} face={null} size={size} />;
 }
 
-function OtherFace({ address, name, size }: { address?: string | null; name: string; size: FaceSize }) {
+function OtherFace({
+  address,
+  name,
+  size,
+  frame,
+}: {
+  address?: string | null;
+  name: string;
+  size: FaceSize;
+  frame?: string | null;
+}) {
   const face = usePersonFace(accountOf(address));
-  return <HubFace name={name} face={face} size={size} />;
+  return <HubFace name={name} face={face} size={size} frame={frame} />;
 }
 
 /**
@@ -180,47 +208,86 @@ export function PersonProfileModal({
   const { profile } = useYourProfile();
   const account = accountOf(address);
   const [editing, setEditing] = useState(false);
+  const [reported, setReported] = useState(false);
   const face = usePersonFace(isYou ? null : accountOf(address));
   const shownHandle = isYou ? (profile?.handle ?? handle) : (face?.handle ?? handle);
   const full = usePersonProfile(isYou ? null : shownHandle);
   const shown = full ?? face;
   const shownName = shown?.displayName ?? name;
+  const { data: settings } = useSettings();
+  const { full: card, look, basic, plain } = useCard("people", isYou ? null : account);
 
   if (isYou && profile && editing) {
     return <YourProfileModal profile={profile} onClose={onClose} />;
   }
 
+  const theirs = (
+    <>
+      {account && !inChat && <MessageButton account={account} name={shownName} onOpened={onClose} />}
+      {account && shownHandle && (
+        <CardTools
+          kind="people"
+          id={account}
+          target={`@${shownHandle}`}
+          hub={configuredHubUrl(settings)}
+          plain={plain}
+          canBePlain={!basic && !plain && !!card && isDecorated(card)}
+          sent={reported}
+          onSent={() => setReported(true)}
+        />
+      )}
+    </>
+  );
+  const close = !anchor && (
+    <button onClick={onClose} className="btn-icon" aria-label={t("common.close")} title={t("common.close")}>
+      <X className="h-4 w-4" />
+    </button>
+  );
   const body =
-        isYou && profile ? (
-          <div className={anchor ? "px-3 py-4" : "px-3 pb-4"}>
-            <YourProfileCard profile={profile} />
-            <div className="mt-2 flex justify-end px-2.5">
-              <button onClick={() => setEditing(true)} className="btn-secondary btn-sm">
-                <Pencil className="h-3.5 w-3.5" />
-                {t("hub.menu.editProfile")}
-              </button>
-            </div>
-          </div>
-        ) : (
-          <div
-            className={["flex items-start gap-3 px-5 pb-5", anchor ? "pt-5" : ""].join(" ")}
-            data-testid="person-profile-card"
-          >
-            <HubFace name={shownName} face={shown} size="lg" />
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-sm font-semibold text-fg">{shownName}</p>
-              {shownHandle && <p className="truncate text-xs text-fg-muted">@{shownHandle}</p>}
-              {shown?.bio ? (
-                <p className="mt-1.5 whitespace-pre-line break-words text-xs text-fg-soft">{shown.bio}</p>
-              ) : !shownHandle ? (
-                <p className="mt-1.5 text-xs text-fg-subtle">{t("hub.profile.notOnHub")}</p>
-              ) : null}
-              {account && !inChat && (
-                <MessageButton account={account} name={shownName} onOpened={onClose} />
-              )}
-            </div>
-          </div>
-        );
+    isYou && profile ? (
+      <YourProfileCard profile={profile} corner={close} className="px-5 py-5">
+        <div className="mt-3 flex justify-end">
+          <button onClick={() => setEditing(true)} className="btn-secondary btn-sm">
+            <Pencil className="h-3.5 w-3.5" />
+            {t("hub.menu.editProfile")}
+          </button>
+        </div>
+      </YourProfileCard>
+    ) : hasPictures(look) ? (
+      <ProfileCard
+        look={look}
+        face={(frame) => <HubFace name={shownName} face={shown} size="card" frame={frame} />}
+        name={shownName}
+        handle={shownHandle}
+        bio={shown?.bio}
+        corner={close}
+        testId="person-profile-card"
+      >
+        {theirs}
+      </ProfileCard>
+    ) : (
+      <div
+        className="relative flex items-start gap-3 p-5"
+        data-testid="person-profile-card"
+      >
+        {close && <div className="absolute right-2 top-2">{close}</div>}
+        <HubFace name={shownName} face={shown} size="lg" />
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-sm font-semibold text-fg">
+            <CardName look={look} name={shownName} size={14} />
+          </p>
+          {shownHandle && <p className="truncate text-xs text-fg-muted">@{shownHandle}</p>}
+          <CardStatus look={look} />
+          {shown?.bio ? (
+            <p className="mt-1.5 whitespace-pre-line break-words text-xs text-fg-soft">{shown.bio}</p>
+          ) : !shownHandle ? (
+            <p className="mt-1.5 text-xs text-fg-subtle">{t("hub.profile.notOnHub")}</p>
+          ) : null}
+          <CardLinks look={look} />
+          {theirs}
+        </div>
+      </div>
+    );
 
   if (anchor) {
     return (
@@ -237,11 +304,6 @@ export function PersonProfileModal({
   return (
     <div className="modal-backdrop" onClick={onClose} data-testid="person-profile-modal">
       <div className="modal-panel w-full max-w-sm" onClick={(e) => e.stopPropagation()}>
-        <div className="flex justify-end p-2 pb-0">
-          <button onClick={onClose} className="btn-icon" aria-label={t("common.close")} title={t("common.close")}>
-            <X className="h-4 w-4" />
-          </button>
-        </div>
         {body}
       </div>
     </div>

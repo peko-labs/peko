@@ -165,6 +165,10 @@
     "typing": {
       "title": "Mostrar quando estou digitando",
       "hint": "Os outros em uma conversa veem uma linha enquanto você escreve para eles. Desativado aqui, este computador e os celulares pareados com ele não contam a ninguém. Você continua vendo quando os outros digitam."
+    },
+    "basicCards": {
+      "title": "Mostrar só cartões de perfil básicos",
+      "hint": "Deixa de fora as decorações que as pessoas e os pekos colocam nos perfis: imagens, efeitos, cores e letras. Nada delas é baixado. Vale para este computador; os outros continuam vendo seu cartão como ele é."
     }
   },
   "network": {

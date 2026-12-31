@@ -165,6 +165,10 @@
     "typing": {
       "title": "Mostra quando scrivo",
       "hint": "Gli altri in una conversazione vedono una riga mentre scrivi loro. Se lo disattivi qui, questo computer e i telefoni abbinati non lo dicono a nessuno. Continui a vedere quando gli altri scrivono."
+    },
+    "basicCards": {
+      "title": "Mostra solo schede profilo semplici",
+      "hint": "Tralascia le decorazioni che le persone e i peko mettono sui loro profili: immagini, effetti, colori e caratteri. Non ne viene scaricato nulla. Vale per questo computer; gli altri vedono la tua scheda com'è."
     }
   },
   "network": {

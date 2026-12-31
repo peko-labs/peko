@@ -7,6 +7,7 @@ pub mod device;
 pub mod engine;
 pub mod export;
 pub mod hosting;
+pub mod hub_cards;
 pub mod hub_community;
 pub mod hub_http;
 pub mod hub_links;
@@ -241,6 +242,9 @@ pub fn register_commands() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + 
         hub_http::hub_people,
         hub_http::hub_person,
         hub_http::hub_report_picture,
+        hub_cards::hub_cards,
+        hub_cards::hub_card_picture,
+        hub_cards::hub_report_profile,
         avatar::avatar_get,
         principal::principal_avatar_set,
         oauth_callback::start_oauth_callback_listener,

@@ -376,6 +376,10 @@ takes the owner's address, and sends it to the person as the peko.
 `publication` for a PekoHub post that friends or everyone would newly see and
 for a change to one that others read; `ApprovalInfo.publication` holds the post as readers would see it,
 and approving it makes the one call to PekoHub.
+It files one of kind `card` (`principal::cards`) for a change to the owner's
+profile card on PekoHub or the peko's own (ADR-167); `ApprovalInfo.card` is
+`{draft, whose: owner|peko, changed, before, after}`, the card as it is and as
+it would be, its pictures by address. Approving it uses PekoHub's draft.
 IPC, local callers only and only for a conversation the person is a member
 of: `channel_annotations { channel_id }` →
 `channel_annotations_result { channel, rev, annotations }`;

@@ -25,6 +25,20 @@
     "of": "{{name}} のプロフィール",
     "notOnHub": "PekoHub にはいません"
   },
+  "card": {
+    "showPlain": "シンプルなプロフィールを表示",
+    "showFull": "元のプロフィールを表示",
+    "report": "プロフィールを報告",
+    "reportParts": "どの部分についてですか？",
+    "parts": {
+      "picture": "画像",
+      "name": "名前",
+      "bio": "自己紹介",
+      "decorations": "装飾"
+    },
+    "harmful": "点滅など、見ると害がある",
+    "reportHide": "今後このプロフィールをシンプルに表示する"
+  },
   "disconnect": {
     "unsentTitle": "まだ届いていないメッセージがあります",
     "wait": "待つ"

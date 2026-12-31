@@ -1,20 +1,16 @@
 // A peko's own picture (runtime ADR-137): drawn through the engine, the
-// cropper's output fits one IPC packet, and a picture can be reported.
+// cropper's output fits one IPC packet.
 
 import { describe, expect, it, vi, beforeEach } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 const avatarGetMock = vi.fn(async (_hash: string, _source?: unknown): Promise<string | null> => null);
-const reportMock = vi.fn(async (..._args: unknown[]) => undefined);
 vi.mock("../lib/api", () => ({
   avatarGet: (hash: string, source?: unknown) => avatarGetMock(hash, source),
-  hubReportPicture: (...args: unknown[]) => reportMock(...args),
-  PICTURE_REPORT_REASONS: ["harassment", "illegal", "impersonation", "spam", "other"],
 }));
 
 import PekoAvatar from "../components/peko/PekoAvatar";
-import ReportPicture from "../components/peko/ReportPicture";
 import { encodeCanvas, MAX_IMAGE_BASE64 } from "../components/peko/AvatarCropper";
 import { pictureHash } from "../lib/avatarPresets";
 import { pekoIdentity } from "../lib/pekoIdentity";
@@ -28,7 +24,6 @@ function withQueries(ui: React.ReactElement) {
 
 beforeEach(() => {
   avatarGetMock.mockReset();
-  reportMock.mockReset();
 });
 
 describe("pictureHash", () => {
@@ -95,25 +90,5 @@ describe("encodeCanvas", () => {
     // jsdom has no 2D context, so there is no JPEG to fall back to.
     const png = `data:image/png;base64,${"A".repeat(MAX_IMAGE_BASE64 + 1)}`;
     expect(encodeCanvas(canvasWith(png))).toBeNull();
-  });
-});
-
-describe("ReportPicture", () => {
-  it("sends the report with its reason, then says so", async () => {
-    reportMock.mockResolvedValue(undefined);
-    render(<ReportPicture hub="https://hub.example" hash={HASH} />);
-    fireEvent.click(screen.getByTestId("report-picture"));
-    fireEvent.change(screen.getByRole("combobox"), { target: { value: "impersonation" } });
-    fireEvent.click(screen.getByRole("button", { name: "Send report" }));
-    await screen.findByTestId("report-picture-sent");
-    expect(reportMock).toHaveBeenCalledWith("https://hub.example", HASH, "impersonation");
-  });
-
-  it("shows why a report failed", async () => {
-    reportMock.mockRejectedValue(new Error("Sign in to report"));
-    render(<ReportPicture hub="https://hub.example" hash={HASH} />);
-    fireEvent.click(screen.getByTestId("report-picture"));
-    fireEvent.click(screen.getByRole("button", { name: "Send report" }));
-    expect(await screen.findByText("Sign in to report")).toBeInTheDocument();
   });
 });

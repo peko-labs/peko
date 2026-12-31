@@ -250,7 +250,6 @@
     "tooLarge": "파일이 너무 큽니다. 20MB 미만의 파일을 고르세요.",
     "unreadable": "사용할 수 있는 사진 파일이 아닙니다. PNG, JPEG 또는 WebP를 고르세요.",
     "tooDetailed": "사진이 너무 세밀해서 담을 수 없습니다. 다른 사진을 쓰거나 확대해 보세요.",
-    "report": "사진 신고",
     "reportReason": "이유",
     "reportSend": "신고 보내기",
     "reportSent": "감사합니다. PekoHub 운영진이 확인합니다.",

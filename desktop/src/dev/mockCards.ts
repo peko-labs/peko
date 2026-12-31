@@ -1,0 +1,49 @@
+/** Profile cards for the browser demo (hub ADR-025): Rin's, and one a peko drew for you. */
+import type { CardLook } from "../types";
+import background from "./cards/background.webp";
+import banner from "./cards/banner.webp";
+import frame from "./cards/frame.webp";
+import nameplate from "./cards/nameplate.webp";
+
+const FILES: Record<string, string> = { background, banner, frame, nameplate };
+const at = (part: string) => `https://api.pekohub.ai/v1/cards/pictures/${part}`;
+
+const RIN: CardLook = {
+  nameColor: "#e8743b",
+  nameFont: "baloo",
+  status: "At the seaside until Sunday 🌊",
+  links: ["https://example.com/rin/pots"],
+  pictures: { banner: at("banner"), frame: at("frame"), nameplate: at("nameplate") },
+  bases: { nameplate: "#ffe9dd" },
+};
+const YOURS = {
+  name_color: "#ffd27a",
+  name_font: "orbitron",
+  status: "Looking up",
+  links: [],
+  pictures: { banner: at("banner"), background: at("background"), frame: at("frame"), nameplate: at("nameplate") },
+  bases: { background: "#1f1d52", nameplate: "#ffe9dd" },
+};
+
+export const mockCards = (args: { people?: string[]; pekos?: string[] }) => ({
+  status: 200,
+  body: JSON.stringify({
+    people: args.people?.includes("rin-account") ? { "rin-account": RIN } : {},
+    pekos: Object.fromEntries((args.pekos ?? []).filter((id) => id.startsWith("1111")).map((id) => [id, { ...RIN, status: null, links: [], pictures: { nameplate: at("nameplate") } }])),
+  }),
+});
+
+export async function mockCardPicture(address: string): Promise<string | null> {
+  const file = FILES[address.split("/").pop() ?? ""];
+  if (!file) return null;
+  const bytes = new Uint8Array(await (await fetch(file)).arrayBuffer());
+  return `data:image/webp;base64,${btoa(String.fromCharCode(...bytes))}`;
+}
+
+export const mockCardChange = {
+  draft: "0b6c7a4e-0000-4000-8000-000000000000",
+  whose: "owner",
+  changed: ["nameColor", "nameFont", "status", "banner", "background", "frame", "nameplate"],
+  before: null,
+  after: YOURS,
+};

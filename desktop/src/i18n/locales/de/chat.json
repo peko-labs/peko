@@ -173,6 +173,25 @@
       "seed": "Seed"
     }
   },
+  "card": {
+    "titleOwner": "{{peko}} möchte deine Profilkarte ändern",
+    "titlePeko": "{{peko}} möchte die eigene Profilkarte ändern",
+    "what": "So würden andere sie sehen. Sie bleibt, wie sie ist, bis du es erlaubst.",
+    "changes": "Neu: {{fields}}.",
+    "inList": "In einer Chatliste",
+    "allow": "Diese Karte verwenden",
+    "fields": {
+      "nameColor": "Namensfarbe",
+      "nameFont": "Namensschrift",
+      "status": "Status",
+      "links": "Links",
+      "banner": "Banner",
+      "background": "Hintergrund",
+      "frame": "Rahmen",
+      "effect": "Effekt",
+      "nameplate": "Namensschild"
+    }
+  },
   "secret": {
     "request": "{{peko}} bittet um <name/>",
     "mcpRequest": "{{peko}} bittet um <name/> für seinen MCP-Server <server/>",

@@ -165,6 +165,10 @@
     "typing": {
       "title": "Anzeigen, wenn ich schreibe",
       "hint": "Andere in einer Unterhaltung sehen eine Zeile, während du ihnen schreibst. Hier aus, sagen es dieser Computer und die damit gekoppelten Telefone niemandem. Du siehst weiterhin, wenn andere schreiben."
+    },
+    "basicCards": {
+      "title": "Nur einfache Profilkarten zeigen",
+      "hint": "Lässt weg, womit Leute und Pekos ihre Profile verzieren: Bilder, Effekte, Farben und Schriften. Nichts davon wird heruntergeladen. Das gilt für diesen Computer; andere sehen deine Karte weiter wie bisher."
     }
   },
   "network": {

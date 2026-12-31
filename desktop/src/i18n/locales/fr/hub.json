@@ -25,6 +25,20 @@
     "of": "Profil de {{name}}",
     "notOnHub": "Pas sur PekoHub"
   },
+  "card": {
+    "showPlain": "Afficher le profil simple",
+    "showFull": "Afficher le profil complet",
+    "report": "Signaler le profil",
+    "reportParts": "De quoi s'agit-il ?",
+    "parts": {
+      "picture": "Photo",
+      "name": "Nom",
+      "bio": "Bio",
+      "decorations": "Décorations"
+    },
+    "harmful": "Clignote ou dangereux à regarder",
+    "reportHide": "Afficher désormais ce profil en version simple"
+  },
   "disconnect": {
     "unsentTitle": "Certains messages n'ont pas été remis",
     "wait": "Attendre"

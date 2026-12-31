@@ -93,6 +93,8 @@ export default defineConfig(async () => ({
   // Two pages: the app, and the strip shown while a peko uses this
   // computer (runtime ADR-123).
   build: {
+    // The app's policy (`tauri.conf.json`) loads fonts as files only.
+    assetsInlineLimit: (file) => (/\.woff2?$/.test(file) ? false : undefined),
     rollupOptions: {
       input: {
         main: "index.html",

@@ -165,6 +165,10 @@
     "typing": {
       "title": "Montrer quand j'écris",
       "hint": "Les autres membres d'une conversation voient une ligne pendant que vous leur écrivez. Désactivé ici, cet ordinateur et les téléphones associés ne le disent à personne. Vous voyez toujours quand les autres écrivent."
+    },
+    "basicCards": {
+      "title": "Afficher seulement des cartes de profil simples",
+      "hint": "Laisse de côté les décorations que les personnes et les pekos mettent sur leur profil : images, effets, couleurs et polices. Rien n'en est téléchargé. Cela vaut pour cet ordinateur ; les autres voient toujours votre carte telle qu'elle est."
     }
   },
   "network": {

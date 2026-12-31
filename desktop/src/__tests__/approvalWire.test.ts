@@ -45,4 +45,17 @@ describe("principalApprovals", () => {
     const [request] = await principalApprovals("alice");
     expect(request.publication).toEqual(publication);
   });
+
+  it("keeps a profile card as it is and as it would be (runtime ADR-167)", async () => {
+    const after = { name_color: "#ffd27a", name_font: null, status: "Hi", links: [], pictures: { banner: "https://x/1" } };
+    const card = { draft: "d", whose: "owner", changed: ["banner"], before: null, after };
+    invokeMock.mockResolvedValue([{ id: "apr_card0123456789ab", kind: "card", card }]);
+    const [request] = await principalApprovals("alice");
+    expect(request.card).toEqual({
+      whose: "owner",
+      changed: ["banner"],
+      before: null,
+      after: { nameColor: "#ffd27a", nameFont: null, status: "Hi", links: [], pictures: { banner: "https://x/1" }, bases: {} },
+    });
+  });
 });

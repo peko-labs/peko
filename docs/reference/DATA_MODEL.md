@@ -1250,7 +1250,12 @@ registered to, while the computer is on their device list; the answer is
   more people, or changes one that others read (`Hub`, tool name `Publish`, id `apr_post<12 hex>`): its `params` are
   `{post, change: publish|edit, audience, before, base, author, title, body, details: [{name,
   value}], changed, url, sends}`, which the row carries as `publication`.
-  Approving an introduction or a publication with an HTTP API key is refused, as
+  `kind: "card"` (ADR-167, Hub ADR-025 D7) changes a profile card (`Hub`, tool
+  name `ChangeCard`, id `apr_card<12 hex>`): its `params` are `{draft, whose:
+  owner|peko, changed, before, after}`, which the row carries as `card`, and
+  `failed` when PekoHub refused it after a yes. A yes PekoHub did not answer
+  leaves the request pending.
+  Approving an introduction, a publication or a card with an HTTP API key is refused, as
   for a draft; so it is through `channel_peko_approval_decide`.
   `audience` is who reads it after a yes and `before` who reads it now (each
   `private`, `friends` or `public`; without them, a request from before friends). `base`

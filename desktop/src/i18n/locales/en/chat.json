@@ -173,6 +173,25 @@
       "seed": "Seed"
     }
   },
+  "card": {
+    "titleOwner": "{{peko}} wants to change your profile card",
+    "titlePeko": "{{peko}} wants to change its own profile card",
+    "what": "This is how others would see it. It stays as it is until you allow this.",
+    "changes": "New: {{fields}}.",
+    "inList": "In a list of chats",
+    "allow": "Use this card",
+    "fields": {
+      "nameColor": "name color",
+      "nameFont": "name lettering",
+      "status": "status",
+      "links": "links",
+      "banner": "banner",
+      "background": "background",
+      "frame": "frame",
+      "effect": "effect",
+      "nameplate": "nameplate"
+    }
+  },
   "secret": {
     "request": "{{peko}} asks for <name/>",
     "mcpRequest": "{{peko}} asks for <name/> for its MCP server <server/>",

@@ -50,6 +50,9 @@ import ConfirmModal from "./modals/ConfirmModal";
 import { copyText } from "./chat/copy";
 import { GroupInvitations, GroupRow, JoinGroup, useGroupDirectory } from "./GroupChats";
 import ChatLabel from "./ChatLabel";
+import { useNameplate } from "./cards/Nameplate";
+import { useCardFrame } from "./cards/ProfileCard";
+import { useCard } from "../hooks/useCards";
 import PekoAvatar from "./peko/PekoAvatar";
 import { pekoIdentity, pekoTitle, type PekoIdentity } from "../lib/pekoIdentity";
 import { byRecency, channelOf, markSeen, unreadKey, useLastActivity, useGroupUnread, useUnreadCounts } from "../lib/unread";
@@ -280,6 +283,7 @@ const rowTone = (active: boolean) =>
  */
 function PekoRow({
   peko,
+  hubId,
   title,
   name,
   chat,
@@ -293,6 +297,8 @@ function PekoRow({
   children,
 }: {
   peko: PekoIdentity;
+  /** Its Hub ID: where its profile card is, for its frame and nameplate. */
+  hubId?: string | null;
   title: string;
   name: string;
   /** The row's unread key. */
@@ -306,6 +312,9 @@ function PekoRow({
   onContextMenu: (e: React.MouseEvent) => void;
   children?: React.ReactNode;
 }) {
+  const { look } = useCard("pekos", hubId);
+  const frame = useCardFrame(look, false);
+  const plate = useNameplate(look, active);
   return (
     <button
       type="button"
@@ -314,9 +323,10 @@ function PekoRow({
       onContextMenu={onContextMenu}
       data-testid={`peko-row-${name}`}
       data-presence={status}
-      className={`${ROW_CLASS} ${rowTone(active)}`}
+      className={`${ROW_CLASS} ${plate?.className ?? rowTone(active)}`}
+      style={plate?.style}
     >
-      <PekoAvatar peko={peko} size="md" presence={status} />
+      <PekoAvatar peko={peko} size="md" presence={status} frame={frame} />
       <ChatLabel name={title} at={at} unread={unread} dim={status === "offline"}
         detail={<RowDetail chat={chat} name={name} whose={whose} />} />
       {unread > 0 && <UnreadBadge count={unread} testId={`unread-${name}`} />}
@@ -332,11 +342,11 @@ function LocalPekoRow({
   peko,
   children,
   ...row
-}: RowProps & { peko: Parameters<typeof pekoIdentity>[0] & { name: string }; children?: React.ReactNode }) {
+}: RowProps & { peko: Parameters<typeof pekoIdentity>[0] & { name: string; hubId?: string | null }; children?: React.ReactNode }) {
   const { t } = useTranslation();
   const { data } = usePrincipalStatus("local", peko.name);
   return (
-    <PekoRow {...row} peko={pekoIdentity(peko)} title={pekoTitle(peko)} name={peko.name} chat={peko.name}
+    <PekoRow {...row} peko={pekoIdentity(peko)} hubId={peko.hubId} title={pekoTitle(peko)} name={peko.name} chat={peko.name}
       whose={t("chat.yourPeko")} status={data?.status ?? "unknown"}>
       {children}
     </PekoRow>
@@ -351,7 +361,7 @@ function RemotePekoRow({ remote, ...row }: RowProps & { remote: RemotePrincipalS
   const { t } = useTranslation();
   const { identity, status, title } = useRemotePeko(remote.runtimeId, remote.principalName);
   return (
-    <PekoRow {...row} peko={identity} name={remote.principalName}
+    <PekoRow {...row} peko={identity} hubId={remote.hubId} name={remote.principalName}
       title={title ?? (remote.displayName?.trim() || remote.principalName)}
       chat={unreadKey(remote.principalName, remote.runtimeId)}
       whose={remote.fromAccount ? t("chat.yourPeko") : t("chat.ownersPeko", { owner: remote.owner })}

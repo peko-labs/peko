@@ -2186,6 +2186,7 @@ impl ChannelHandler {
                             draft: None,
                             introduction: None,
                             publication: None,
+                            card: None,
                         })
                         .collect(),
                 }

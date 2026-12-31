@@ -173,6 +173,25 @@
       "seed": "種子"
     }
   },
+  "card": {
+    "titleOwner": "{{peko}} 想更改你的個人檔案卡",
+    "titlePeko": "{{peko}} 想更改它自己的個人檔案卡",
+    "what": "別人看到的會是這樣。在你允許之前維持原樣。",
+    "changes": "新的：{{fields}}。",
+    "inList": "在聊天列表中",
+    "allow": "使用這張卡",
+    "fields": {
+      "nameColor": "名字顏色",
+      "nameFont": "名字字型",
+      "status": "狀態",
+      "links": "連結",
+      "banner": "橫幅",
+      "background": "背景",
+      "frame": "頭像框",
+      "effect": "特效",
+      "nameplate": "名牌"
+    }
+  },
   "secret": {
     "request": "{{peko}} 請求 <name/>",
     "mcpRequest": "{{peko}} 為其 MCP 伺服器 <server/> 請求 <name/>",

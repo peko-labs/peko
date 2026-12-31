@@ -25,6 +25,20 @@
     "of": "{{name}}'s profile",
     "notOnHub": "Not on PekoHub"
   },
+  "card": {
+    "showPlain": "Show plain profile",
+    "showFull": "Show full profile",
+    "report": "Report profile",
+    "reportParts": "What is it about?",
+    "parts": {
+      "picture": "Picture",
+      "name": "Name",
+      "bio": "Bio",
+      "decorations": "Decorations"
+    },
+    "harmful": "Flashing or harmful to look at",
+    "reportHide": "Show this profile plain from now on"
+  },
   "disconnect": {
     "unsentTitle": "Some messages haven't been delivered",
     "wait": "Wait"

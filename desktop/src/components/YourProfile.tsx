@@ -1,11 +1,14 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Loader2, Undo2, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
+import ProfileCard, { CardLinks, CardName, CardStatus, hasPictures } from "./cards/ProfileCard";
 import AvatarPicker from "./peko/AvatarPicker";
 import type { CroppedPicture } from "./peko/AvatarCropper";
 import BioField from "./peko/BioField";
 import PekoAvatar from "./peko/PekoAvatar";
+import { useCard } from "../hooks/useCards";
+import { useLocalUserAccount } from "../hooks/usePrincipals";
 import { useAvatarPicture } from "../hooks/useAvatarPicture";
 import { useSaveYourProfile, type ProfileChange, type YourProfile } from "../hooks/useYourProfile";
 import { pekoIdentity } from "../lib/pekoIdentity";
@@ -17,35 +20,73 @@ const NAME_MAX = 64;
 export function YourFace({
   profile,
   size = "md",
+  frame,
 }: {
   profile: YourProfile;
-  size?: "fill" | "xs" | "sm" | "md" | "lg" | "xl";
+  size?: "fill" | "xs" | "sm" | "md" | "lg" | "xl" | "card";
+  frame?: string | null;
 }) {
   return (
     <PekoAvatar
       peko={pekoIdentity({ name: profile.name || "?", avatar: profile.avatar, source: {} })}
       picture={profile.picture}
       size={size}
+      frame={frame}
     />
   );
 }
 
 /**
  * Your profile card, as a peko has one: your face, name, handle and bio.
- * Signed in it is your PekoHub profile.
+ * Signed in it is your PekoHub profile, with the decorations others see.
  */
-export function YourProfileCard({ profile }: { profile: YourProfile }) {
+export function YourProfileCard({
+  profile,
+  corner,
+  className = "px-2.5 py-2",
+  children,
+}: {
+  profile: YourProfile;
+  /** At its top right (a Close button). */
+  corner?: ReactNode;
+  /** The room around it while it has no pictures. */
+  className?: string;
+  children?: ReactNode;
+}) {
+  const { data: account } = useLocalUserAccount();
+  const { look } = useCard("people", profile.onHub ? account?.id : null);
+  if (hasPictures(look)) {
+    return (
+      <ProfileCard
+        look={look}
+        face={(frame) => <YourFace profile={profile} size="card" frame={frame} />}
+        name={profile.name}
+        handle={profile.handle}
+        bio={profile.bio}
+        corner={corner}
+        testId="your-profile-card"
+      >
+        {children}
+      </ProfileCard>
+    );
+  }
   return (
-    <div className="flex items-start gap-3 px-2.5 py-2" data-testid="your-profile-card">
+    <div className={`relative flex items-start gap-3 ${className}`} data-testid="your-profile-card">
+      {corner && <div className="absolute right-2 top-2">{corner}</div>}
       <YourFace profile={profile} size="lg" />
       <div className="min-w-0 flex-1">
-        <p className="truncate text-sm font-semibold text-fg">{profile.name}</p>
+        <p className="truncate text-sm font-semibold text-fg">
+          <CardName look={look} name={profile.name} size={14} />
+        </p>
         {profile.handle && <p className="truncate text-xs text-fg-muted">@{profile.handle}</p>}
+        <CardStatus look={look} />
         {profile.bio && (
           <p className="mt-1 line-clamp-4 whitespace-pre-line break-words text-xs text-fg-soft">
             {profile.bio}
           </p>
         )}
+        <CardLinks look={look} />
+        {children}
       </div>
     </div>
   );

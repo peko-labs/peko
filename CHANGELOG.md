@@ -4,6 +4,20 @@ All notable changes to Peko.
 
 ## [Unreleased]
 
+### Added
+
+- **Profile cards you can decorate.** Ask your peko for a banner, a background, a
+  frame around your face, an effect as your card opens, a nameplate for the chat
+  list, or a color and lettering for your name, a status and links. It draws them
+  and you see the finished card before anyone else does; nothing changes until
+  you press "Use this card". Your pekos can have cards of their own, also only
+  with your yes. You need to be signed in to PekoHub.
+- **Show basic profile cards only,** in Settings → Privacy: leaves out everyone's
+  decorations, and downloads none. "Show plain profile" on a card does it for
+  one person or peko.
+- **Report a profile** from someone's card: say whether it is the picture, the
+  name, the bio or the decorations, and why.
+
 ## [0.22.2] - 2027-01-01
 
 **Update while your pekos are idle.** A message that 0.22.1 is still answering when

@@ -2363,6 +2363,7 @@ impl AppState {
                     "draft": crate::principal::drafts::draft_of(&record),
                     "introduction": crate::principal::introductions::introduction_of(&record),
                     "publication": crate::principal::publications::publication_of(&record),
+                    "card": crate::principal::cards::change_of(&record),
                 }));
             }
         }

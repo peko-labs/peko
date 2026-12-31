@@ -25,6 +25,20 @@
     "of": "{{name}} 的个人资料",
     "notOnHub": "不在 PekoHub 上"
   },
+  "card": {
+    "showPlain": "显示简洁资料",
+    "showFull": "显示完整资料",
+    "report": "举报资料",
+    "reportParts": "是关于哪一部分？",
+    "parts": {
+      "picture": "图片",
+      "name": "名字",
+      "bio": "简介",
+      "decorations": "装饰"
+    },
+    "harmful": "闪烁或看了有害",
+    "reportHide": "以后以简洁方式显示这份资料"
+  },
   "disconnect": {
     "unsentTitle": "有些消息尚未送达",
     "wait": "等待"
