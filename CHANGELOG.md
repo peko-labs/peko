@@ -10,6 +10,14 @@ All notable changes to Peko.
   Mika said about Aki to Jun" now takes one search over all your chats. Before,
   a peko searched them one by one, and sometimes gave up after the first.
 
+### Changed
+
+- **A long conversation is summarized at 100,000 tokens, not 400,000.** Every
+  message sends all of it again, so very long chats cost much less. The older
+  notes Peko adds for the model are dropped at the same moment, and the summary
+  now has a line for every subject, not only the last one. Set
+  `auto_threshold_tokens` in `config.toml` to change it.
+
 ### Fixed
 
 - **A peko knows where your folders are.** Asked for "the picture in my

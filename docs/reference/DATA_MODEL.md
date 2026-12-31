@@ -2623,7 +2623,7 @@ Compaction triggers when **any** condition is met:
 2. **Reserved headroom**: `estimated_tokens >= (context_window - reserve_tokens)`, where the reserve counts as at most half the window
 3. **Size**: `estimated_tokens >= auto_threshold_tokens`
 
-So by default a conversation is summarized at 400,000 tokens on a model with a window of about 471,000 or more, and at 85% of the window on a smaller one.
+So by default a conversation is summarized at 100,000 tokens on a model with a window of about 118,000 or more, and at 85% of the window on a smaller one. The recent messages kept beside a summary lose their `<runtime-context>` blocks, in memory and when the session is loaded again: the next turn carries all of the context anyway.
 
 Settings, with their defaults, in the `[compaction]` table of `config.toml` in the config folder (`~/.peko/config.toml`):
 
@@ -2631,7 +2631,7 @@ Settings, with their defaults, in the `[compaction]` table of `config.toml` in t
 [compaction]
 enabled = true
 auto_threshold_percent = 85
-auto_threshold_tokens = 400000
+auto_threshold_tokens = 100000
 reserve_tokens = 16384
 keep_recent_tokens = 20000
 cooldown_seconds = 60

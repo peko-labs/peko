@@ -115,6 +115,10 @@ Use this EXACT format:
 
 The other AI will not see these messages again, so never refer to them. Under Critical Context, write out the names, numbers, codes and other facts it will need, and every one the user wants kept, however many there are.
 
+A conversation holds many subjects, and the last one is not the most important. Under Critical Context, also write one line for each earlier subject: what was asked, what the AI found, made, sent or promised, and how it ended. The user's own latest words are kept beside the summary; what the AI answered, and what it saw in pictures and files, is not, so write that down.
+
+The conversation goes on after these messages, and the other AI sees that part itself. Call work open only as of these messages: it may be finished by now.
+
 Keep the other sections concise. Preserve exact file paths, function names, and error messages.";
 
 /// Prompt for updating an existing summary
@@ -156,6 +160,10 @@ Use this EXACT format:
 - [Preserve important context, add new if needed]
 
 The other AI will not see these messages again, so never refer to them. Under Critical Context, write out the names, numbers, codes and other facts it will need, and every one the user wants kept, however many there are.
+
+A conversation holds many subjects, and the last one is not the most important. Under Critical Context, also write one line for each earlier subject: what was asked, what the AI found, made, sent or promised, and how it ended. The user's own latest words are kept beside the summary; what the AI answered, and what it saw in pictures and files, is not, so write that down.
+
+The conversation goes on after these messages, and the other AI sees that part itself. Call work open only as of these messages: it may be finished by now.
 
 Keep the other sections concise. Preserve exact file paths, function names, and error messages.";
 
@@ -767,7 +775,9 @@ impl Compactor {
         // Note: Old compaction summaries in to_compact get summarized into the new summary
         let mut compacted = initial_system_msg.clone();
         compacted.push(summary_message);
-        compacted.extend(to_keep_conversation.clone());
+        let mut kept = to_keep_conversation.clone();
+        crate::compaction::summary_format::drop_runtime_context(&mut kept);
+        compacted.extend(kept);
 
         let tokens_after = sent_tokens(&compacted);
         let tokens_saved = tokens_before.saturating_sub(tokens_after);
