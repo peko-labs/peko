@@ -2008,6 +2008,17 @@ mod tests {
         summarize_all_but(&mut session, 2, 3).await;
         let history = session.load_history().await.unwrap();
         assert_eq!(outline(&history), ["summary 3", "a2", "q3"]);
+
+        // The runtime's context goes from what was kept, not from what
+        // follows the summary.
+        let context = "<runtime-context>\n## Memory\n</runtime-context>";
+        session.add_user(context).await.unwrap();
+        session.add_assistant("a3", None, usage()).await.unwrap();
+        summarize_all_but(&mut session, 3, 4).await;
+        session.add_user("q4").await.unwrap();
+        session.add_user(context).await.unwrap();
+        let history = session.load_history().await.unwrap();
+        assert_eq!(outline(&history), ["summary 4", "q3", "a3", "q4", context]);
     }
 
     /// A boundary written before `summarized_through` existed closes off

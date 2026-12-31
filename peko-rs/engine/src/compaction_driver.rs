@@ -17,8 +17,8 @@ use crate::SessionView;
 use anyhow::Result;
 use peko_message::LlmMessage;
 use peko_session::compaction::{
-    room_for_messages, CompactionConfig, CompactionPhase, CompactionRequest, CompactionResponse,
-    CompactionResult, Compactor, CompactorBackend,
+    drop_runtime_context, room_for_messages, CompactionConfig, CompactionPhase, CompactionRequest,
+    CompactionResponse, CompactionResult, Compactor, CompactorBackend,
 };
 use std::time::Duration;
 use tracing::{debug, info, warn};
@@ -661,7 +661,10 @@ impl CompactionDriver {
                     }
                 }
                 let sent = self.messages_sent.min(messages.len());
-                installed.extend(messages.drain(sent..));
+                let mut since: Vec<LlmMessage> = messages.drain(sent..).collect();
+                // The next request carries all of the context again.
+                drop_runtime_context(&mut since);
+                installed.extend(since);
                 // What the replies so far used measures the conversation
                 // before the summary.
                 for message in &mut installed {
