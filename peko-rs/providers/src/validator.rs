@@ -2,31 +2,35 @@
 //!
 //! `LlmResolver::test_key` only checks the shape of a stored key — it
 //! doesn't talk to the network. This module closes that gap.
-//! `Validator::test` makes the cheapest possible authenticated call
-//! against the model's actual API and returns a [`CredentialTestOutcome`]
-//! with the HTTP status, latency, human-readable reason, and (for
-//! Anthropic-format models) the model id that was used. It's the live
+//! `Validator::test` asks the model itself for a short answer and returns
+//! a [`CredentialTestOutcome`] with the HTTP status, latency,
+//! human-readable reason and the model id that was asked. It's the live
 //! counterpart to the shape check and is what `peko model test` and the
 //! desktop's Test button call.
+//!
+//! Listing the endpoint's models is not enough: a ChatGPT plan accepts the
+//! sign-in and then refuses some models, and an endpoint may list its
+//! models to anyone, whatever the key.
 //!
 //! Per-format dispatch mirrors [`crate::factory::create_provider_for_model`]:
 //!
 //! | `config.api_format` | Method | Path | Body |
 //! |---|---|---|---|
-//! | `OpenaiCompletions`   | `GET`  | `/models` (relative to `config.base_url`) | — |
+//! | `OpenaiCompletions`   | `POST` | `/chat/completions` (relative to `config.base_url`) | what a turn sends for "ping", streamed |
+//! | `OpenAiResponses`     | `POST` | `/responses` (relative to `config.base_url`) | the same |
 //! | `AnthropicMessages`   | `POST` | `/v1/messages` | `{"model": "<config.model_id>", "messages": [{"role":"user","content":"ping"}], "max_tokens": 1}` |
 //!
 //! The validator deliberately does NOT go through the metered provider
-//! wrappers: a user-initiated model ping must not charge quota, and the
-//! cheap list-models call doesn't consume tokens anyway. For
-//! Anthropic-format, the `max_tokens: 1` body makes the messages call
-//! billable but small — the outcome's `model_used` field surfaces which
-//! model was used so the UI can warn the user.
+//! wrappers: a user-initiated model ping must not charge a peko's quota.
+//! The provider bills the few tokens it takes; a streamed answer is
+//! dropped at its first piece.
 
 use std::time::Instant;
 
+use futures::StreamExt;
+use peko_message::LlmMessage;
+use peko_provider_api::{ChatOptions, StopReason, StreamEvent};
 use secrecy::{ExposeSecret, SecretString};
-use serde::Deserialize;
 
 use crate::discovery::{self, DiscoveredModel};
 
@@ -50,13 +54,13 @@ const _: () = assert!(VALIDATOR_TIMEOUT_SECS >= 30);
 ///
 /// All fields are populated by the validator itself; callers should
 /// not assume any are non-None — `http_status` is `None` for
-/// connection-level failures (DNS, TCP refused, timeout) and
-/// `model_used` is `None` for `OpenaiCompletions` (the ping doesn't
-/// pick a model).
+/// connection-level failures (DNS, TCP refused, timeout) and for an
+/// error that arrives inside an accepted stream, and `model_used` is
+/// `None` unless the model answered.
 #[derive(Debug, Clone)]
 pub struct CredentialTestOutcome {
-    /// True iff the provider returned a 2xx response. False for any
-    /// HTTP error or transport-level failure.
+    /// True iff the model answered. False for any HTTP error,
+    /// transport-level failure, or stream without an answer.
     pub ok: bool,
     /// One-line human-readable verdict. Always populated; safe to
     /// surface directly in the UI or CLI without further mapping.
@@ -68,9 +72,7 @@ pub struct CredentialTestOutcome {
     /// HTTP status code from the provider, when one was returned.
     /// `None` for connection-level failures (DNS / TCP / timeout).
     pub http_status: Option<u16>,
-    /// For `AnthropicMessages` pings, the model id we sent in the
-    /// `POST /v1/messages` body. `None` for `OpenaiCompletions`
-    /// (no model is implied by `GET /models`).
+    /// The wire id of the model that answered.
     pub model_used: Option<String>,
 }
 
@@ -129,7 +131,7 @@ impl Validator {
 
         let outcome = match config.api_format {
             ApiFormat::OpenaiCompletions | ApiFormat::OpenAiResponses => {
-                ping_openai_compat(&client, timeout_secs).await
+                ping_openai_compat(&client, config, timeout_secs).await
             }
             ApiFormat::AnthropicMessages => {
                 ping_anthropic_messages(&client, &config.model_id, timeout_secs).await
@@ -318,8 +320,6 @@ fn build_adapter(config: &ModelConfig) -> AnyAdapter {
             AnyAdapter::Anthropic(adapter)
         }
         ApiFormat::OpenAiResponses => {
-            // Same as Chat Completions: `GET /models` is the canonical
-            // readiness ping for any OpenAI-compatible surface.
             let adapter = if config.base_url.is_empty() {
                 crate::adapters::OpenAiResponsesAdapter::new()
             } else {
@@ -330,45 +330,86 @@ fn build_adapter(config: &ModelConfig) -> AnyAdapter {
     }
 }
 
-/// `GET /models` ping for OpenAI-compatible providers.
-///
-/// We deserialize the body as a generic `{"data": [...]}` envelope
-/// because every OpenAI-compatible provider agrees on this shape (the
-/// actual model objects differ slightly between vendors but we only
-/// need the count for the success message). If the body shape is
-/// unexpected we still report success — the important signal is that
-/// the server returned 2xx and accepted the key.
-async fn ping_openai_compat(client: &HttpClient, timeout_secs: u64) -> CredentialTestOutcome {
-    #[derive(Deserialize)]
-    struct ListModels {
-        data: Option<Vec<serde_json::Value>>,
-    }
+/// The most a streamed ping may cost where the endpoint keeps generating
+/// after the stream is dropped. Some models that think refuse a request
+/// whose limit leaves no room for an answer.
+const PING_MAX_TOKENS: u32 = 1024;
 
-    match client.get::<ListModels>("/models").await {
-        Ok(resp) => {
-            let count = resp.data.as_ref().map(|d| d.len()).unwrap_or(0);
-            CredentialTestOutcome {
-                ok: true,
-                message: if count > 0 {
-                    format!("Connection successful ({count} models)")
-                } else {
-                    "Connection successful".to_string()
-                },
-                latency_ms: 0,
-                http_status: Some(200),
-                model_used: None,
+/// Ask an OpenAI-format model for a short answer, with the request its
+/// adapter builds for a turn, until the first piece of it arrives.
+async fn ping_openai_compat(
+    client: &HttpClient,
+    config: &ModelConfig,
+    timeout_secs: u64,
+) -> CredentialTestOutcome {
+    let timeout = std::time::Duration::from_secs(timeout_secs);
+    match tokio::time::timeout(timeout, first_piece(client, config)).await {
+        Ok(Ok(())) => answered(&config.model_id),
+        Ok(Err(e)) => map_error(e, timeout_secs),
+        Err(_) => CredentialTestOutcome {
+            ok: false,
+            message: timeout_message(timeout_secs),
+            latency_ms: 0,
+            http_status: None,
+            model_used: None,
+        },
+    }
+}
+
+/// `Ok` once the model says or thinks something.
+async fn first_piece(client: &HttpClient, config: &ModelConfig) -> anyhow::Result<()> {
+    let adapter = build_adapter(config);
+    let model = config.model_id.as_str();
+    let options = ChatOptions {
+        max_tokens: Some(PING_MAX_TOKENS),
+        thinking_effort: config.effort.unwrap_or_default(),
+        ..Default::default()
+    };
+    // With instructions, as every turn has them: some endpoints want them.
+    let messages = [
+        LlmMessage::system("Answer in one word."),
+        LlmMessage::user("ping"),
+    ];
+    let (path, body) = adapter.build_request(model, &messages, None, &options, true)?;
+    let headers = adapter.extra_request_headers(model, &options);
+    let bytes = client.post_stream(&path, &body, &headers).await?;
+    let mut stream = crate::transport::sse::SseParser::parse_stream(bytes);
+    while let Some(chunk) = stream.next().await {
+        let mut events: Vec<StreamEvent> = adapter
+            .parse_sse_event(model, &chunk?.data)?
+            .into_iter()
+            .collect();
+        events.extend(adapter.take_pending_events());
+        for event in events {
+            match event {
+                StreamEvent::Error { message } => anyhow::bail!(message),
+                StreamEvent::Start { .. } | StreamEvent::Usage { .. } => {}
+                // Ended with nothing said. (Out of room is an answer: some
+                // models think that long, and not every endpoint shows it.)
+                StreamEvent::Done {
+                    stop_reason: StopReason::Stop | StopReason::Error,
+                } => anyhow::bail!("{model} ended its answer without saying anything"),
+                _ => return Ok(()),
             }
         }
-        Err(e) => map_error(e, timeout_secs),
+    }
+    anyhow::bail!("the endpoint accepted the request, but no answer came from {model}")
+}
+
+fn answered(model: &str) -> CredentialTestOutcome {
+    CredentialTestOutcome {
+        ok: true,
+        message: format!("{model} answered"),
+        latency_ms: 0,
+        http_status: Some(200),
+        model_used: Some(model.to_string()),
     }
 }
 
 /// 1-token `POST /v1/messages` ping for Anthropic-format providers.
 ///
 /// The cheapest valid Anthropic call: a single user message with
-/// `max_tokens: 1`. This costs ~$0.0001 per click on Claude — we
-/// surface the model id used in `model_used` so the UI can warn the
-/// user about the charge.
+/// `max_tokens: 1`.
 async fn ping_anthropic_messages(
     client: &HttpClient,
     model: &str,
@@ -379,7 +420,6 @@ async fn ping_anthropic_messages(
         "messages": [{"role": "user", "content": "ping"}],
         "max_tokens": 1,
     });
-    let model_owned = model.to_string();
 
     match client
         .post_json::<serde_json::Value, serde_json::Value>(
@@ -389,13 +429,7 @@ async fn ping_anthropic_messages(
         )
         .await
     {
-        Ok(_) => CredentialTestOutcome {
-            ok: true,
-            message: format!("Connection successful (1 token billed via {model})"),
-            latency_ms: 0,
-            http_status: Some(200),
-            model_used: Some(model_owned),
-        },
+        Ok(_) => answered(model),
         Err(e) => map_error(e, timeout_secs),
     }
 }
@@ -433,7 +467,7 @@ fn map_error(err: anyhow::Error, timeout_secs: u64) -> CredentialTestOutcome {
             tail = tail_after(&msg, 403)
         ),
         Some(404) => format!(
-            "HTTP 404: endpoint not found; verify the base URL is correct. {tail}",
+            "HTTP 404: not found; check the base URL and the model id. {tail}",
             tail = tail_after(&msg, 404)
         ),
         Some(429) => format!(
@@ -443,7 +477,7 @@ fn map_error(err: anyhow::Error, timeout_secs: u64) -> CredentialTestOutcome {
         Some(code) if (500..600).contains(&code) => {
             format!("HTTP {code}: upstream error")
         }
-        Some(code) => format!("HTTP {code}: {msg}"),
+        Some(code) => format!("HTTP {code}: {}", tail_after(&msg, code)),
         // No status code — connection refused, DNS failure, timeout,
         // or TLS handshake. Surface the underlying message verbatim
         // because that's exactly what the user needs to debug it.
@@ -508,19 +542,30 @@ fn extract_http_status(msg: &str) -> Option<u16> {
     None
 }
 
-/// Short tail after the status line for the common 401/403/404/429
-/// cases — gives the user the upstream's body text without the
-/// prefix noise. Truncated to keep the UI line reasonable.
+/// What the endpoint said after the status line: the sentence in its
+/// JSON error when there is one, otherwise the body. Truncated to keep
+/// the UI line reasonable.
 fn tail_after(msg: &str, code: u16) -> String {
-    let prefix = format!("HTTP error {code}:");
-    let Some(rest) = msg.strip_prefix(&prefix) else {
+    const MAX: usize = 300;
+    let Some((_, rest)) = msg
+        .strip_prefix(&format!("HTTP error {code}"))
+        .and_then(|rest| rest.split_once(':'))
+    else {
         return String::new();
     };
-    let trimmed = rest.trim();
-    if trimmed.len() > 120 {
-        format!("{}…", &trimmed[..trimmed.floor_char_boundary(120)])
+    let body = rest.trim();
+    let said = serde_json::from_str::<serde_json::Value>(body)
+        .ok()
+        .and_then(|json| {
+            ["/error/message", "/message", "/detail", "/error"]
+                .iter()
+                .find_map(|at| json.pointer(at)?.as_str().map(str::to_string))
+        });
+    let said = said.as_deref().unwrap_or(body);
+    if said.len() > MAX {
+        format!("{}…", &said[..said.floor_char_boundary(MAX)])
     } else {
-        trimmed.to_string()
+        said.to_string()
     }
 }
 
@@ -530,8 +575,8 @@ mod tests {
 
     #[test]
     fn a_long_error_is_cut_at_a_character() {
-        let msg = format!("HTTP error 400: a{}", "错".repeat(60));
-        assert_eq!(tail_after(&msg, 400), format!("a{}…", "错".repeat(39)));
+        let msg = format!("HTTP error 400: a{}", "错".repeat(120));
+        assert_eq!(tail_after(&msg, 400), format!("a{}…", "错".repeat(99)));
     }
 
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -781,23 +826,92 @@ mod tests {
         assert!(err.starts_with("HTTP 401: invalid api key"), "{err}");
     }
 
+    const CHAT_ANSWER: &str = "data: {\"choices\":[{\"delta\":{\"content\":\"pong\"}}]}\n\n";
+
+    fn sse_response(events: &str) -> String {
+        format!(
+            "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nConnection: close\r\n\r\n{events}"
+        )
+    }
+
     #[tokio::test]
-    async fn openai_compat_200_with_models_reports_success_and_count() {
-        let base = spawn_once(|_| ok_response(r#"{"data":[{"id":"a"},{"id":"b"}]}"#)).await;
-        let entry = make_entry("openai", ApiFormat::OpenaiCompletions, base, "gpt-5", true);
-        let key = SecretString::new("sk-test".to_string().into());
+    async fn a_test_asks_the_model_itself() {
+        for (format, path, answer) in [
+            (ApiFormat::OpenaiCompletions, "/chat/completions", CHAT_ANSWER),
+            (
+                ApiFormat::OpenAiResponses,
+                "/responses",
+                "data: {\"type\":\"response.output_text.delta\",\"output_index\":0,\"content_index\":0,\"item_id\":\"m\",\"delta\":\"pong\"}\n\n",
+            ),
+        ] {
+            let base = spawn_once(move |req| {
+                if req.starts_with(&format!("POST {path} ")) && req.contains("\"model\":\"gpt-5\"") {
+                    sse_response(answer)
+                } else {
+                    status_response(404, "Not Found", "{}")
+                }
+            })
+            .await;
+            let entry = make_entry("openai", format, base, "gpt-5", true);
+            let key = SecretString::new("sk-test".to_string().into());
 
-        let outcome = Validator::test(&entry, Some(&key)).await;
+            let outcome = Validator::test_within(&entry, Some(&key), 5).await;
 
-        assert!(outcome.ok);
-        assert_eq!(outcome.http_status, Some(200));
-        assert!(
-            outcome.message.contains("2 models"),
-            "msg: {}",
-            outcome.message
+            assert!(outcome.ok, "{path}: {}", outcome.message);
+            assert_eq!(outcome.http_status, Some(200));
+            assert_eq!(outcome.message, "gpt-5 answered");
+            assert_eq!(outcome.model_used.as_deref(), Some("gpt-5"));
+        }
+    }
+
+    /// A ChatGPT plan takes the sign-in and lists its models, but refuses
+    /// a request to one that is not in the plan.
+    #[tokio::test]
+    async fn a_model_the_plan_refuses_fails_the_test() {
+        let refusal =
+            "The 'gpt-5.4-nano' model is not supported when using Codex with a ChatGPT account.";
+        let body = serde_json::json!({
+            "detail": refusal,
+            "error": {"type": "invalid_request_error", "code": "model_not_found", "message": refusal},
+        })
+        .to_string();
+        let base = spawn_once(move |req| {
+            if req.starts_with("GET /models ") {
+                ok_response(r#"{"data":[{"id":"gpt-5.6-luna"}]}"#)
+            } else {
+                status_response(400, "Bad Request", &body)
+            }
+        })
+        .await;
+        let entry = make_entry(
+            "probe",
+            ApiFormat::OpenAiResponses,
+            base,
+            "gpt-5.4-nano",
+            true,
         );
-        assert!(outcome.latency_ms < 5_000);
-        assert!(outcome.model_used.is_none());
+        let key = SecretString::new("token".to_string().into());
+
+        let outcome = Validator::test_within(&entry, Some(&key), 5).await;
+
+        assert!(!outcome.ok);
+        assert_eq!(outcome.http_status, Some(400));
+        assert_eq!(outcome.message, format!("HTTP 400: {refusal}"));
+    }
+
+    /// Accepted with 200, but nothing or an error comes back.
+    #[tokio::test]
+    async fn a_stream_without_an_answer_fails_the_test() {
+        for events in [
+            "data: [DONE]\n\n",
+            "data: {\"error\":{\"message\":\"overloaded\",\"code\":502}}\n\n",
+        ] {
+            let base = spawn_once(move |_| sse_response(events)).await;
+            let entry = make_entry("x", ApiFormat::OpenaiCompletions, base, "m", false);
+            let outcome = Validator::test_within(&entry, None, 5).await;
+            assert!(!outcome.ok, "{events}");
+            assert!(!outcome.message.is_empty());
+        }
     }
 
     #[tokio::test]
@@ -874,11 +988,10 @@ mod tests {
         );
     }
 
+    /// Ollama needs no key.
     #[tokio::test]
-    async fn ollama_local_with_no_key_pings_models_endpoint() {
-        // Ollama doesn't require a key — the validator should still
-        // issue a `GET /models` against the base URL.
-        let base = spawn_once(|_| ok_response(r#"{"data":[{"id":"llama3"}]}"#)).await;
+    async fn a_local_model_without_a_key_is_asked_too() {
+        let base = spawn_once(|_| sse_response(CHAT_ANSWER)).await;
         let entry = make_entry(
             "ollama",
             ApiFormat::OpenaiCompletions,
@@ -887,10 +1000,9 @@ mod tests {
             false,
         );
 
-        let outcome = Validator::test(&entry, None).await;
+        let outcome = Validator::test_within(&entry, None, 5).await;
 
-        assert!(outcome.ok);
-        assert!(outcome.message.contains("1 model"));
+        assert!(outcome.ok, "{}", outcome.message);
     }
 
     #[tokio::test]

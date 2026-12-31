@@ -850,7 +850,7 @@ what a Unix socket allows (about 100 characters): use a shorter one.
 - `peko credential list --namespace llm` lists stored keys.
 - `peko credential set llm <model-id> --kind api_key` replaces a key in
   place; leave out `--material` to be prompted for it.
-- `peko model test <model-id>` checks the endpoint accepts it.
+- `peko model test <model-id>` checks that the model answers with it.
 
 On a server or in a container, set `PEKO_MASTER_PASSPHRASE` (see
 [Environment variables](#environment-variables)).

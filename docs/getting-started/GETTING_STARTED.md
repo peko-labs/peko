@@ -141,15 +141,14 @@ On a Mac, the key that unlocks the vault is kept in your login keychain, so
 macOS may ask whether `peko` or `peko-daemon` may use the item `peko`. Enter
 your Mac password and choose **Always Allow**. It may ask again after an update.
 
-Then check that the endpoint accepts the key:
+Then check that the model answers (this costs a few tokens):
 
 ```bash
 peko model test my-model
 ```
 
 ```
-✓ my-model: Connection successful (1 token billed via mimo-v2.6-flash) (1459ms)
-  via mimo-v2.6-flash (~1 token billed)
+✓ my-model: mimo-v2.6-flash answered (1459ms)
 ```
 
 ### Use your ChatGPT plan instead of an API key
