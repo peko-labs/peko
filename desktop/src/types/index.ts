@@ -229,7 +229,7 @@ export interface ChatLogPage {
 export interface RunFailure {
   /** RFC 3339. */
   at: string;
-  /** `peko_limit`, `provider_quota`, `provider_unreachable`, or `failed`. */
+  /** `peko_limit`, `provider_quota`, `provider_unreachable`, `no_model`, `key_refused`, `no_key`, or `failed`. */
   kind: string;
   message: string;
   /** Set while the run waits: it continues on its own at this time. */

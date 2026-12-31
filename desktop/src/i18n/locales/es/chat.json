@@ -87,7 +87,10 @@
     "reason": {
       "peko_limit": "ha alcanzado su límite de gasto",
       "provider_quota": "se ha agotado la cuota del proveedor del modelo",
-      "provider_unreachable": "no se puede contactar con el proveedor del modelo"
+      "provider_unreachable": "no se puede contactar con el proveedor del modelo",
+      "no_model": "su modelo no está configurado aquí o el proveedor no lo ofrece. Elige otro modelo",
+      "key_refused": "el proveedor del modelo rechazó la clave o el inicio de sesión. Renuévalo o elige otro modelo",
+      "no_key": "no hay ninguna clave para su modelo. Añade una o elige otro modelo"
     },
     "waiting": "En espera: {{reason}}. Continuará por su cuenta; próximo intento: {{when}}.",
     "failed": "La última respuesta no se completó: {{reason}}."

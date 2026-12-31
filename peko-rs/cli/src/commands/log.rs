@@ -328,6 +328,9 @@ fn format_run_failure(failure: &RunFailureInfo) -> String {
         "peko_limit" => "the peko's spending limit",
         "provider_quota" => "the provider's quota",
         "provider_unreachable" => "provider unreachable",
+        "no_model" => "its model isn't set up here, or the provider doesn't offer it",
+        "key_refused" => "the provider refused the key or sign-in",
+        "no_key" => "there is no key for its model",
         _ => "failed",
     };
     match failure.next_attempt_at.as_deref().map(local_minute) {

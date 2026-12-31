@@ -20608,7 +20608,7 @@
           "type": "string"
         },
         "kind": {
-          "description": "`peko_limit`, `provider_quota`, `provider_unreachable`, or `failed`.",
+          "description": "`peko_limit`, `provider_quota`, `provider_unreachable`, `no_model`,\n`key_refused`, `no_key`, or `failed`.",
           "type": "string"
         },
         "message": {

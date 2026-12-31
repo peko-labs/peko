@@ -87,7 +87,10 @@
     "reason": {
       "peko_limit": "ha raggiunto il limite di spesa",
       "provider_quota": "la quota del fornitore del modello è esaurita",
-      "provider_unreachable": "il fornitore del modello non è raggiungibile"
+      "provider_unreachable": "il fornitore del modello non è raggiungibile",
+      "no_model": "il suo modello non è configurato qui o il fornitore non lo offre. Scegli un altro modello",
+      "key_refused": "il fornitore del modello ha rifiutato la chiave o l'accesso. Rinnovalo o scegli un altro modello",
+      "no_key": "non c'è una chiave per il suo modello. Aggiungine una o scegli un altro modello"
     },
     "waiting": "In attesa: {{reason}}. Riprenderà da solo, prossimo tentativo {{when}}.",
     "failed": "L'ultima risposta non è andata a buon fine: {{reason}}."
