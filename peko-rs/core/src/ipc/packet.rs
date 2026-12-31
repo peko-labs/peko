@@ -1635,7 +1635,8 @@ pub enum RequestPacket {
         answer: String,
     },
 
-    /// Block (`blocked: true`) or unblock a person by PekoHub account
+    /// Block (`blocked: true`) or unblock a person by PekoHub account, or
+    /// by `mark-<personMark>-<handle>` from a community message (ADR-159)
     /// (ADR-095 D6). Local callers only; answered with
     /// `channel_blocked_people`.
     #[serde(rename = "channel_block_person")]
@@ -3520,7 +3521,7 @@ pub enum ResponsePacket {
     },
 
     /// Response to `ChannelBlockPerson` / `ChannelBlocked`: everyone
-    /// blocked now, `user:hub:<account>`.
+    /// blocked now, `user:hub:<account>` (or `user:hub:mark-…`).
     #[serde(rename = "channel_blocked_people")]
     ChannelBlockedPeople {
         request_id: u64,

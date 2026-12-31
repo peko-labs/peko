@@ -532,6 +532,117 @@ struct BlockState {
     at: chrono::DateTime<Utc>,
 }
 
+/// What a person blocked from a community message is kept as, in place of
+/// `user:hub:<account>`: `user:hub:mark-<mark>`, with `-<handle>` after it
+/// when known. PekoHub gives out no account ID there, only a mark that is
+/// the same for this reader wherever that person writes (ADR-159).
+const BLOCK_MARK: &str = "user:hub:mark-";
+const BLOCK_MARK_LEN: usize = 32;
+
+/// The mark in `person`, and the handle after it.
+fn block_mark(person: &str) -> Option<(&str, Option<&str>)> {
+    let rest = person.strip_prefix(BLOCK_MARK)?;
+    let mark = rest.get(..BLOCK_MARK_LEN)?;
+    let hex = |b: u8| b.is_ascii_digit() || (b'a'..=b'f').contains(&b);
+    if !mark.bytes().all(hex) {
+        return None;
+    }
+    match rest.get(BLOCK_MARK_LEN..)? {
+        "" => Some((mark, None)),
+        rest => {
+            let handle = rest.strip_prefix('-')?;
+            let fits = |b: u8| b.is_ascii_alphanumeric() || b == b'-' || b == b'_';
+            (!handle.is_empty() && handle.len() <= 64 && handle.bytes().all(fits))
+                .then_some((mark, Some(handle)))
+        }
+    }
+}
+
+/// Whether `person` is someone known only by their mark.
+#[must_use]
+pub fn is_block_mark(person: &str) -> bool {
+    block_mark(person).is_some()
+}
+
+/// The handle someone known by their mark had when they were blocked.
+#[must_use]
+pub fn block_mark_handle(person: &str) -> Option<&str> {
+    block_mark(person)?.1
+}
+
+/// The mark `account` sees `person` (`user:hub:<id>`, or a mark) by, as
+/// PekoHub makes it: `sha256("person:<reader>:<author>")`, 32 hex digits.
+#[must_use]
+pub fn person_mark(account: &str, person: &str) -> String {
+    use sha2::Digest;
+    if let Some((mark, _)) = block_mark(person) {
+        return mark.to_string();
+    }
+    let id = person.strip_prefix("user:hub:").unwrap_or(person);
+    let digest = sha2::Sha256::digest(format!("person:{account}:{id}").as_bytes());
+    let mut mark = hex::encode(digest);
+    mark.truncate(BLOCK_MARK_LEN);
+    mark
+}
+
+/// Whom `account` decided to block or not, one entry a person: someone
+/// blocked by their mark and by their account is one, and the latest
+/// decision counts.
+#[derive(Debug, Clone, Default)]
+pub struct BlockList {
+    account: String,
+    people: std::collections::BTreeMap<String, (String, BlockState)>,
+}
+
+impl BlockList {
+    fn of(account: &str, entries: std::collections::BTreeMap<String, BlockState>) -> Self {
+        let mut list = Self {
+            account: account.to_string(),
+            ..Self::default()
+        };
+        for (person, state) in entries {
+            let mark = person_mark(account, &person);
+            match list.people.get_mut(&mark) {
+                None => {
+                    list.people.insert(mark, (person, state));
+                }
+                Some((name, latest)) => {
+                    // Shown by their account, once it is known.
+                    if is_block_mark(name) {
+                        *name = person;
+                    }
+                    if state.at > latest.at {
+                        *latest = state;
+                    }
+                }
+            }
+        }
+        list
+    }
+
+    fn state(&self, person: &str) -> Option<BlockState> {
+        let known = self.people.get(&person_mark(&self.account, person));
+        known.map(|(_, state)| *state)
+    }
+
+    /// Whether `person` (`user:hub:<id>`, or a mark) is blocked.
+    #[must_use]
+    pub fn has(&self, person: &str) -> bool {
+        self.state(person).is_some_and(|state| state.blocked)
+    }
+
+    fn blocked(self) -> Vec<String> {
+        let mut people: Vec<String> = self
+            .people
+            .into_values()
+            .filter(|(_, state)| state.blocked)
+            .map(|(person, _)| person)
+            .collect();
+        people.sort();
+        people
+    }
+}
+
 /// Per account, each person's last block decision.
 type BlockBook = std::collections::BTreeMap<String, std::collections::BTreeMap<String, BlockState>>;
 
@@ -2010,15 +2121,13 @@ impl ChannelStore {
     /// The people `account` blocked (`user:hub:<id>` addresses), sorted
     /// (ADR-095 D6).
     pub async fn blocked_people(&self, account: &str) -> Result<Vec<String>> {
-        Ok(self
-            .load_blocks()
-            .await?
-            .remove(account)
-            .unwrap_or_default()
-            .into_iter()
-            .filter(|(_, state)| state.blocked)
-            .map(|(person, _)| person)
-            .collect())
+        Ok(self.block_list(account).await?.blocked())
+    }
+
+    /// Whom `account` blocked, to look several people up in.
+    pub async fn block_list(&self, account: &str) -> Result<BlockList> {
+        let entries = self.load_blocks().await?.remove(account);
+        Ok(BlockList::of(account, entries.unwrap_or_default()))
     }
 
     /// Every block decision `account` made, blocks and unblocks, with when
@@ -2040,9 +2149,9 @@ impl ChannelStore {
 
     /// Whether `account` blocked `person` (`user:hub:<id>`).
     pub async fn is_blocked(&self, account: &str, person: &str) -> bool {
-        self.blocked_people(account)
+        self.block_list(account)
             .await
-            .is_ok_and(|blocked| blocked.iter().any(|b| b == person))
+            .is_ok_and(|blocked| blocked.has(person))
     }
 
     /// Block (`blocked: true`) or unblock `people` for `account`, now.
@@ -2058,7 +2167,9 @@ impl ChannelStore {
             let entries = book.entry(account.to_string()).or_default();
             let mut changed = false;
             for person in people.iter().filter(|p| p.starts_with("user:hub:")) {
-                let was = entries.get(person).map(|s| s.blocked);
+                let was = BlockList::of(account, entries.clone())
+                    .state(person)
+                    .map(|s| s.blocked);
                 // An unblock of someone never blocked is nothing to record.
                 if was != Some(blocked) && (blocked || was.is_some()) {
                     entries.insert(person.clone(), BlockState { blocked, at });
@@ -8849,6 +8960,55 @@ mod tests {
         blocked.sort();
         assert_eq!(blocked, [eve.clone(), "user:hub:zed".to_string()]);
         assert_eq!(store.block_decisions("acct").await.unwrap().len(), 3);
+    }
+
+    /// ADR-159: someone blocked from a community message is known by a mark.
+    /// Their account matches it, and the latest decision about either counts.
+    #[tokio::test]
+    async fn a_person_blocked_by_their_mark_is_blocked_by_their_account() {
+        let store = ChannelStore::new(tmp_cfg("block-marks"));
+        let me = "7d1f3a52-0f0e-4a86-9d3c-2f5f6f0c1a11";
+        let eve = "user:hub:0b9c2f6e-3f3a-4c53-8a51-94a3b7f0e222".to_string();
+        // As PekoHub makes it.
+        let mark = person_mark(me, &eve);
+        assert_eq!(mark, "9da7eb05da08e7eff692965f068643e0");
+        let marked = format!("user:hub:mark-{mark}-eve");
+        assert!(is_block_mark(&marked));
+        assert_eq!(block_mark_handle(&marked), Some("eve"));
+        for not in ["user:hub:mark-12", &format!("{marked} x"), &eve] {
+            assert!(!is_block_mark(not), "{not}");
+        }
+
+        let set = |who: &String, blocked| {
+            let who = who.clone();
+            let store = &store;
+            async move { store.set_blocked(me, &[who], blocked).await.unwrap() }
+        };
+        assert!(set(&marked, true).await);
+        assert!(store.is_blocked(me, &eve).await);
+        // Another person's mark for the same account is another one.
+        assert!(!store.is_blocked("someone-else", &eve).await);
+        assert_eq!(
+            store.blocked_people(me).await.unwrap(),
+            std::slice::from_ref(&marked)
+        );
+
+        // Unblocked by account, as from a chat with them.
+        assert!(set(&eve, false).await);
+        assert!(!store.is_blocked(me, &marked).await);
+        assert!(store.blocked_people(me).await.unwrap().is_empty());
+        // Listed once, by the account.
+        assert!(set(&marked, true).await);
+        assert_eq!(
+            store.blocked_people(me).await.unwrap(),
+            std::slice::from_ref(&eve)
+        );
+
+        // It reaches their other computers.
+        let other = ChannelStore::new(tmp_cfg("block-marks-other"));
+        let decisions = store.block_decisions(me).await.unwrap();
+        other.merge_block_decisions(me, &decisions).await.unwrap();
+        assert!(other.is_blocked(me, &eve).await);
     }
 
     /// The copy that stands in for a refused rename (Windows) carries every
