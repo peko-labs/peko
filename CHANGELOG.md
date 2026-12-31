@@ -89,6 +89,9 @@ All notable changes to Peko.
 
 ### Changed
 
+- **A page in a chat waits until you press Show page**, your own peko's too.
+  Pages used to start as soon as the chat was on screen. If one hangs and Peko
+  Chat stops responding, starting it again now always gets you back in.
 - **Long chats fill up more slowly.** At every turn your peko was sent again who
   it is, how its words reach the conversation and who is in it, because one line
   beside them had changed. Now only what changed is sent, and the reminder to

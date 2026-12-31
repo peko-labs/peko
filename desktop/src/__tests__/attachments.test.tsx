@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
@@ -31,6 +31,7 @@ vi.mock("@tauri-apps/api/core", () => ({
 
 import {
   MessageAttachments,
+  forgetShownPages,
   PendingAttachments,
   attachmentKind,
   baseName,
@@ -353,6 +354,8 @@ describe("model price", () => {
 
 // Pages a peko answers with (runtime ADR-118).
 describe("pages", () => {
+  beforeEach(forgetShownPages);
+
   it("are their own kind, by extension or MIME type", () => {
     expect(attachmentKind("chart.html")).toBe("page");
     expect(attachmentKind("chart.HTM")).toBe("page");
@@ -369,6 +372,7 @@ describe("pages", () => {
         />
       </QueryClientProvider>,
     );
+    fireEvent.click(screen.getByRole("button", { name: "Show page" }));
     const frame = screen.getByTestId("page-frame");
     expect(frame).toHaveAttribute("src", "pekopage://localhost/p/attachments/chart.html");
     expect(frame).toHaveAttribute("sandbox", "allow-scripts");
@@ -376,6 +380,31 @@ describe("pages", () => {
     expect(screen.getAllByTestId("page-frame")).toHaveLength(2);
     fireEvent.click(screen.getByRole("button", { name: /in your browser/i }));
     expect(api.attachmentOpen).toHaveBeenCalledWith("/p/attachments/chart.html");
+  });
+
+  // A page that hangs must not run again by itself when the app starts.
+  it("run only once asked, and then for as long as the app is open", () => {
+    const page = { name: "chart.html", path: "/p/attachments/chart.html", mime: "text/html", size: 900 };
+    const open = () =>
+      render(
+        <QueryClientProvider client={new QueryClient()}>
+          <MessageAttachments attachments={[page]} />
+        </QueryClientProvider>,
+      );
+    const first = open();
+    expect(screen.queryByTestId("page-frame")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Show page" }));
+    expect(screen.getByTestId("page-frame")).toBeInTheDocument();
+    first.unmount();
+
+    const second = open();
+    expect(screen.getByTestId("page-frame")).toBeInTheDocument();
+    second.unmount();
+
+    forgetShownPages();
+    open();
+    expect(screen.queryByTestId("page-frame")).toBeNull();
+    expect(screen.getByRole("button", { name: "Show page" })).toBeInTheDocument();
   });
 
   // The app reads only the engine's copy, which a message just sent has
@@ -395,6 +424,7 @@ describe("pages", () => {
         attachments={[{ ...sent, path: "/p/attachments/chart.html", mime: "text/html", size: 900 }]}
       />,
     );
+    fireEvent.click(screen.getByRole("button", { name: "Show page" }));
     expect(screen.getByTestId("page-frame")).toHaveAttribute(
       "src",
       "pekopage://localhost/p/attachments/chart.html",
