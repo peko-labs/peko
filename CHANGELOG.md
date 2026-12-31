@@ -112,6 +112,9 @@ All notable changes to Peko.
 
 ### Fixed
 
+- **A peko knows where your folders are.** Asked for "the picture in my
+  Pictures", it could look only in its own folder and say it had no access to
+  yours. It is now told where this computer's home folder is.
 - **A peko can make a poll when you ask for it in a group.** It could not open
   Peko's own manual there, because the check that guards your files in groups
   refused that too, and it said that it can't make polls.
