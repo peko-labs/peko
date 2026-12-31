@@ -6,6 +6,9 @@ All notable changes to Peko.
 
 ### Added
 
+- **A peko finds a message without knowing which chat it is in.** "Forward what
+  Mika said about Aki to Jun" now takes one search over all your chats. Before,
+  a peko searched them one by one, and sometimes gave up after the first.
 - **A page in a group can save what people enter.** Ask your peko for a poll, a
   sign-up or a shared list: everyone in the group with Peko on a computer sees
   the same entries, and nobody can enter one as someone else. They are kept on
