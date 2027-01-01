@@ -36,6 +36,9 @@ All notable changes to Peko.
 
 ### Fixed
 
+- **A peko added to a group leaves the old messages alone.** It answered what had
+  been said before it came, one message after another. It still reads them when it
+  needs to.
 - **A model's new key works at once in chats that are already open.** Their next
   messages still went out with the old key until Peko was started again.
 - **An engine that keeps stopping is started again by itself,** after a minute

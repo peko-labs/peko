@@ -274,6 +274,67 @@ async fn subscriber_calls_responder_for_each_new_event() {
     );
 }
 
+/// A principal added to a group that already talks, or added back, is not
+/// handed what was said while it was not a member.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_new_member_is_not_asked_about_what_was_said_before_it_came() {
+    let (tmp, adapter) = adapter_in_tempdir();
+    let port: Arc<dyn ChannelPort> = as_port(adapter.clone());
+    let alice = PrincipalId::generate();
+    let me = ActorRef::from(&alice);
+    let chan = port
+        .create(&alice, CreateOpts::runtime("old group"))
+        .await
+        .expect("create");
+    for text in ["10 or 11?", "who is driving?"] {
+        port.post(&chan, &me, PostMsg::root(text))
+            .await
+            .expect(text);
+    }
+    let bob = PrincipalId::generate();
+    let subscriber = |cursors| {
+        let responder = Arc::new(CountResponder::default());
+        let sub = peko_channel::ChannelSubscriber::new(
+            chan.clone(),
+            bob.clone(),
+            tmp.path().join("channels").join(chan.as_str()),
+            port.clone(),
+            responder.clone(),
+            peko_channel::cost::noop_meter(),
+            cursors,
+            SubscriptionConfig::default(),
+        );
+        (responder, sub)
+    };
+
+    port.invite(&chan, &alice, &ActorRef::from(&bob))
+        .await
+        .expect("invite");
+    port.post(&chan, &me, PostMsg::root("welcome"))
+        .await
+        .expect("welcome");
+    let (responder, mut sub) = subscriber(ChannelCursors::new());
+    sub.tick_once().await.expect("tick");
+    // Created, its own joining, and "welcome".
+    assert_eq!(responder.count.load(Ordering::Relaxed), 3);
+
+    port.leave(&chan, &bob).await.expect("leave");
+    port.post(&chan, &me, PostMsg::root("while it was away"))
+        .await
+        .expect("away");
+    port.invite(&chan, &alice, &ActorRef::from(&bob))
+        .await
+        .expect("invite again");
+    port.post(&chan, &me, PostMsg::root("welcome back"))
+        .await
+        .expect("back");
+    let dir = tmp.path().join("channels").join(chan.as_str());
+    let (responder, mut sub) = subscriber(ChannelCursors::load(&dir).await.expect("cursors"));
+    sub.tick_once().await.expect("tick");
+    // Its leaving, its joining, and "welcome back".
+    assert_eq!(responder.count.load(Ordering::Relaxed), 3);
+}
+
 /// Runtime ADR-151 D7: while held, a subscriber handles nothing and keeps
 /// its place; once released, it handles what waited.
 #[tokio::test(flavor = "multi_thread")]

@@ -5091,7 +5091,8 @@ impl ChannelStore {
             let mut members = MembersJson::load(&chan_dir).await?;
             let mut members_changed = false;
             let me = ActorRef::from(self_principal);
-            if !self.has_member(&members, &me) {
+            let joins = !self.has_member(&members, &me);
+            if joins {
                 members.members.push(member_row(&me));
                 members_changed = true;
             }
@@ -5114,6 +5115,17 @@ impl ChannelStore {
             }
             if meta_changed {
                 meta.save(&chan_dir).await?;
+            }
+            // The log here may hold what was said before this principal came
+            // (its person, or another peko, was in the group already).
+            if joins && kind == ConversationKind::Group {
+                let ev = ChannelEvent::MemberJoined {
+                    channel: channel.clone(),
+                    member: member_row(&me),
+                    at: Utc::now().to_rfc3339(),
+                };
+                self.append_event(Tier::Runtime, channel, &ev, EventOrigin::Local)
+                    .await?;
             }
             return Ok(());
         }
@@ -10900,6 +10912,35 @@ mod tests {
         // remote so the receiver's posts fan back out.
         let remote = store.list_remote_members(&channel).await.unwrap();
         assert_eq!(remote, vec![fake_remote("did:key:zRuntimeA", "prin_alice")]);
+    }
+
+    /// A second principal here joining a mirrored group: its place in the
+    /// log is written down, once.
+    #[tokio::test]
+    async fn join_remote_notes_when_a_second_principal_joins() {
+        let store = ChannelStore::new(tmp_cfg("join-remote-second"));
+        let channel = ChannelId("chan_00second".into());
+        for who in ["prin_first", "prin_second", "prin_second"] {
+            store
+                .join_remote(
+                    &channel,
+                    "prin_alice",
+                    "team-chat",
+                    &[],
+                    &pid(who),
+                    "did:key:zRuntimeA",
+                    ConversationKind::Group,
+                    None,
+                )
+                .await
+                .expect(who);
+        }
+        let events = store.peek(&channel, &Checkpoint::default()).await.unwrap();
+        assert_eq!(events.len(), 2, "{events:?}");
+        assert!(matches!(
+            &events[1],
+            ChannelEvent::MemberJoined { member, .. } if member.ends_with("prin_second")
+        ));
     }
 
     /// `join_remote` on a channel that already exists is a no-op:
