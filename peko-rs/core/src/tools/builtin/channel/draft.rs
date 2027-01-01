@@ -346,6 +346,7 @@ mod tests {
     #[tokio::test]
     async fn a_group_someone_joined_since_is_not_written_to() {
         let h = ToolHarness::new().await;
+        h.person_dm("jun").await; // the peko is this person's
         let creator = peko_subject::PrincipalId("prin_other".into());
         let group = h.channel(&creator.0, "Trip").await;
         let add = |who: &str| {
