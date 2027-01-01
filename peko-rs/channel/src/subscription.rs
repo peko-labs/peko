@@ -33,11 +33,11 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use peko_protocol::channel::{ChannelEvent, ChannelId};
-use peko_subject::PrincipalId;
+use peko_subject::{ActorRef, PrincipalId};
 
 use crate::cost::ChannelMeter;
 use crate::cursors::ChannelCursors;
-use crate::port::{ChannelError, ChannelPort, Checkpoint, Result};
+use crate::port::{ChannelError, ChannelPort, Checkpoint, Result, TaskId};
 use crate::responder::{ChannelResponder, RespondCtx};
 
 // ---------------------------------------------------------------------------
@@ -146,9 +146,30 @@ impl ChannelSubscriber {
             .unwrap_or_default()
     }
 
-    /// One poll iteration. Returns the *new* events that triggered a
-    /// `consider_response` call, in causal order. Cursor is advanced
-    /// to the new total event count.
+    /// Where in `items` this principal (last) became a member, if it did.
+    async fn joined_at(&self, items: &[(TaskId, ChannelEvent)]) -> Option<usize> {
+        let joins = |(at, (_, ev)): (usize, &(TaskId, ChannelEvent))| match ev {
+            ChannelEvent::MemberJoined { member, .. } => Some((at, member.clone())),
+            _ => None,
+        };
+        let joins: Vec<_> = items.iter().enumerate().filter_map(joins).collect();
+        if joins.is_empty() {
+            return None;
+        }
+        let me = ActorRef::from(&self.principal);
+        let known = self.port.actor_info(&me).await.address;
+        let me = me.to_string();
+        joins
+            .into_iter()
+            .rev()
+            .find(|(_, member)| *member == known || *member == me)
+            .map(|(at, _)| at)
+    }
+
+    /// One poll iteration. Returns the *new* events, in causal order,
+    /// after a `consider_response` call for each but the posts from before
+    /// the principal joined. Cursor is advanced to the new total event
+    /// count.
     ///
     /// Public so tests can drive ticks deterministically without
     /// needing a real timer. Production callers should use [`Self::spawn`].
@@ -162,10 +183,17 @@ impl ChannelSubscriber {
         // adapter interprets the opaque checkpoint string as a
         // "drop first N events" offset).
         let items = self.port.peek_with_ids(&self.channel, &since).await?;
+        let joined = self.joined_at(&items).await;
 
         let mut delivered: Vec<ChannelEvent> = Vec::with_capacity(items.len());
         let total = items.len();
         for (index, (task_id, ev)) in items.into_iter().enumerate() {
+            // What was said before it was a member is not for it to answer.
+            // It can still read it.
+            if joined.is_some_and(|at| index < at) && matches!(ev, ChannelEvent::Posted { .. }) {
+                delivered.push(ev);
+                continue;
+            }
             // Meter.
             if let Err(e) = self
                 .meter
