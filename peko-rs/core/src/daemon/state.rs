@@ -285,6 +285,7 @@ pub(crate) struct StreamingRunHandle {
 }
 
 mod devices;
+mod phone_models;
 mod sign_in;
 
 impl std::fmt::Debug for AppState {

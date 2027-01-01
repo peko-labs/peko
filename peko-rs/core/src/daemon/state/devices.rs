@@ -130,7 +130,7 @@ fn me() -> ActorRef {
     ActorRef::User("local".into())
 }
 
-fn arg_str<'a>(args: &'a Value, key: &str) -> Result<&'a str, String> {
+pub(super) fn arg_str<'a>(args: &'a Value, key: &str) -> Result<&'a str, String> {
     args.get(key)
         .and_then(Value::as_str)
         .filter(|s| !s.is_empty())
@@ -217,7 +217,10 @@ impl AppState {
     /// Carry out one fixed IPC request as the runtime's local user and
     /// return its single answer. The request is built here, never by a
     /// phone.
-    async fn as_local_user(&self, request: RequestPacket) -> Result<ResponsePacket, String> {
+    pub(super) async fn as_local_user(
+        &self,
+        request: RequestPacket,
+    ) -> Result<ResponsePacket, String> {
         let sink = Collect(Mutex::new(Vec::new()));
         // Boxed: every verb here would otherwise carry the whole
         // dispatcher's future in its own.
@@ -372,6 +375,9 @@ impl AppState {
             "secret_decline" => self.verb_secret_answer(device, args, false).await,
             "approval_decide" => self.verb_approval_decide(device, args).await,
             "access" | "access_set" | "access_undo" => self.verb_access(device, verb, args).await,
+            "models" | "model_use" | "model_key" | "model_sign_in" => {
+                self.verb_models(device, verb, args).await
+            }
             "browsers" => self.verb_browsers().await,
             "browser" => self.verb_browser(device, args).await,
             "stop" => self.verb_stop(args).await,
@@ -2337,7 +2343,7 @@ impl AppState {
     }
 
     /// The pekos hosted here that the person owns, with their names.
-    async fn owned_pekos(&self) -> Vec<(String, Arc<crate::principal::Principal>)> {
+    pub(super) async fn owned_pekos(&self) -> Vec<(String, Arc<crate::principal::Principal>)> {
         use peko_subject::ActorKeys as _;
         let port: &dyn peko_channel::ChannelPort = self.tunnel_channel_port.as_ref();
         let me = me();
@@ -6985,6 +6991,165 @@ mod tests {
                 .starts_with("Declined"),
             "{declined}"
         );
+    }
+
+    /// A model provider that answers only to `good-key`.
+    async fn provider_with_one_key() -> String {
+        use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://{}/v1", listener.local_addr().unwrap());
+        tokio::spawn(async move {
+            while let Ok((mut socket, _)) = listener.accept().await {
+                let mut request = vec![0u8; 16 * 1024];
+                let n = socket.read(&mut request).await.unwrap_or(0);
+                let known = String::from_utf8_lossy(&request[..n]).contains("good-key");
+                let (status, kind, body) = if known {
+                    let chunk = json!({
+                        "id": "c1", "object": "chat.completion.chunk", "created": 1, "model": "m",
+                        "choices": [{
+                            "index": 0,
+                            "delta": { "role": "assistant", "content": "hi" },
+                            "finish_reason": "stop"
+                        }]
+                    });
+                    (
+                        "200 OK",
+                        "text/event-stream",
+                        format!("data: {chunk}\n\ndata: [DONE]\n\n"),
+                    )
+                } else {
+                    (
+                        "401 Unauthorized",
+                        "application/json",
+                        json!({ "error": { "message": "that key is not valid" } }).to_string(),
+                    )
+                };
+                let _ = socket
+                    .write_all(
+                        format!(
+                            "HTTP/1.1 {status}\r\ncontent-type: {kind}\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
+                            body.len()
+                        )
+                        .as_bytes(),
+                    )
+                    .await;
+            }
+        });
+        base
+    }
+
+    #[tokio::test]
+    async fn a_phone_puts_a_pekos_dead_model_right() {
+        let mut rig = Rig::new().await;
+        let peko = mochi(&rig).await;
+        let base = provider_with_one_key().await;
+        for (name, key) in [("first", "old-key"), ("second", "good-key")] {
+            rig.app
+                .as_local_user(RequestPacket::ModelAdd {
+                    request_id: 1,
+                    args: serde_json::from_value(json!({
+                        "name": name,
+                        "api_format": "openai_completions",
+                        "base_url": base,
+                        "model": ["m"],
+                        "key": key,
+                    }))
+                    .unwrap(),
+                })
+                .await
+                .unwrap();
+        }
+
+        let listed = rig.ask("models", json!({})).await.unwrap();
+        assert_eq!(listed["pekos"][0]["peko"], "mochi");
+        assert!(listed["pekos"][0]["address"].is_string());
+        let first = listed["models"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|m| m["id"] == "first")
+            .unwrap();
+        assert_eq!(first["paid_with"], "key");
+        assert_eq!(first["host"], "127.0.0.1");
+        assert!(!listed.to_string().contains("old-key"));
+
+        // Its owner has it use a model, whose key turns out to be dead.
+        let used = rig
+            .ask("model_use", json!({ "peko": "mochi", "model": "first" }))
+            .await
+            .unwrap();
+        assert_eq!(used["ok"], false, "{used}");
+        assert_eq!(
+            peko.config.read().await.preferred_model_id.as_deref(),
+            Some("first")
+        );
+        assert_eq!(
+            rig.ask("models", json!({})).await.unwrap()["pekos"][0]["model"],
+            "first"
+        );
+
+        // A key that is refused says so; the right one is used from then
+        // on by the same credential.
+        let credential = |models: Vec<crate::ipc::packet::ModelSummary>| {
+            models
+                .into_iter()
+                .find(|m| m.id == "first")
+                .and_then(|m| m.credential_id)
+                .unwrap()
+        };
+        let before = credential(rig.app.configured_models().await.unwrap());
+        let refused = rig
+            .ask(
+                "model_key",
+                json!({ "model": "first", "value": "wrong-key" }),
+            )
+            .await
+            .unwrap();
+        assert_eq!(refused["ok"], false, "{refused}");
+        let fixed = rig
+            .ask(
+                "model_key",
+                json!({ "model": "first", "value": " good-key\n" }),
+            )
+            .await
+            .unwrap();
+        assert_eq!(fixed["ok"], true, "{fixed}");
+        assert!(!fixed.to_string().contains("good-key"));
+        assert_eq!(
+            credential(rig.app.configured_models().await.unwrap()),
+            before
+        );
+
+        // Or the peko takes another model.
+        let used = rig
+            .ask("model_use", json!({ "peko": "mochi", "model": "second" }))
+            .await
+            .unwrap();
+        assert_eq!(used["ok"], true, "{used}");
+
+        // Only the owner's pekos, only models set up here, and a sign-in
+        // only where a plan pays.
+        for (verb, args, code) in [
+            (
+                "model_use",
+                json!({ "peko": "someone-elses", "model": "first" }),
+                "[forbidden]",
+            ),
+            (
+                "model_use",
+                json!({ "peko": "mochi", "model": "nowhere" }),
+                "[not_found]",
+            ),
+            ("model_key", json!({ "model": "first" }), "[bad_request]"),
+            (
+                "model_sign_in",
+                json!({ "model": "first" }),
+                "[bad_request]",
+            ),
+        ] {
+            let error = rig.ask(verb, args).await.unwrap_err();
+            assert!(error.starts_with(code), "{verb}: {error}");
+        }
     }
 
     #[tokio::test]
