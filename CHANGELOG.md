@@ -17,6 +17,9 @@ All notable changes to Peko.
   newer version is out, and a button installs it: Peko Chat downloads it, checks
   it, and starts again. Needs the next version of the phone app. Not for Linux
   packages and engines started from the command line.
+- **Allow a peko more from your phone.** When it has used up the limit you set
+  for it, you see what it used, raise the limit, and its waiting work goes on.
+  Needs the next version of the phone app.
 - **Setup asks for macOS's permissions while you are there:** Desktop, Documents
   and Downloads, the screen and other apps. A peko no longer meets the question
   when you are out. Settings → This computer has the same buttons.
