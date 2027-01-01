@@ -6,6 +6,7 @@
     "privacy": "Privacy",
     "ready": "Pronto",
     "account": "Account",
+    "away": "Quando sei fuori",
     "model": "Modello",
     "peko": "Il tuo peko",
     "hello": "Saluta"
@@ -102,6 +103,14 @@
     "signedInAs": "Accesso effettuato come @{{handle}}",
     "signedIn": "Accesso a PekoHub effettuato",
     "skipHint": "Puoi accedere in qualsiasi momento dal tuo profilo, in basso a sinistra."
+  },
+  "away": {
+    "title": "Prima di lasciare questo computer",
+    "body": "Una volta configurato Peko, te ne occupi dal telefono. Sistema ora ciò che solo questo computer può chiederti.",
+    "ready": "Collegato alla corrente e con il telefono connesso, questo computer resta attivo. Peko si apre quando accedi.",
+    "yours": "Tieni aperto lo schermo. Dopo un riavvio accedi una volta: prima non può funzionare nulla.",
+    "later": "Lo ritrovi in Impostazioni → Questo computer.",
+    "screen": "Per vedere lo schermo e usare le app per te, quando non c’è altro modo."
   },
   "signInScreen": {
     "title": "Chi usa Peko?",

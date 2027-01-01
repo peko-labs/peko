@@ -6,6 +6,7 @@
     "privacy": "Privacy",
     "ready": "Ready",
     "account": "Account",
+    "away": "When you’re out",
     "model": "Model",
     "peko": "Your peko",
     "hello": "Say hello"
@@ -101,6 +102,14 @@
     "signedInAs": "Signed in as @{{handle}}",
     "signedIn": "Signed in to PekoHub",
     "skipHint": "You can sign in any time from your profile, at the bottom left."
+  },
+  "away": {
+    "title": "Before you leave this computer",
+    "body": "Once Peko is set up, you look after it from your phone. Settle now what only this computer can ask you.",
+    "ready": "Plugged in and with your phone connected, this computer stays awake. Peko opens when you log in.",
+    "yours": "Keep the lid open. After a restart, log in once: nothing can run before that.",
+    "later": "You find this again in Settings → This computer.",
+    "screen": "To see the screen and use apps for you, when nothing else does the job."
   },
   "signInScreen": {
     "title": "Who's using Peko?",

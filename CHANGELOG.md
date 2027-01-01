@@ -17,6 +17,9 @@ All notable changes to Peko.
   newer version is out, and a button installs it: Peko Chat downloads it, checks
   it, and starts again. Needs the next version of the phone app. Not for Linux
   packages and engines started from the command line.
+- **Setup asks for macOS's permissions while you are there:** Desktop, Documents
+  and Downloads, the screen and other apps. A peko no longer meets the question
+  when you are out. Settings → This computer has the same buttons.
 
 ### Changed
 

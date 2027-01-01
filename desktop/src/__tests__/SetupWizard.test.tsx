@@ -48,6 +48,9 @@ const api = vi.hoisted(() => ({
   privacySet: vi.fn(),
   engineStatus: vi.fn(),
   principalList: vi.fn(),
+  computerStatus: vi.fn(),
+  computerSetup: vi.fn(),
+  foldersAsk: vi.fn(),
 }));
 vi.mock("../lib/api", () => api);
 
@@ -104,6 +107,7 @@ describe("SetupGate", () => {
     api.appSetupFinish.mockResolvedValue(undefined);
     api.engineStatus.mockResolvedValue({ kind: "running", pid: 1, version: "0.8.1", uptime_secs: 1 });
     api.principalList.mockResolvedValue([]);
+    api.computerStatus.mockResolvedValue({ permissions: { screen_recording: false, accessibility: true } });
     navigate.mockReset();
     localStorage.clear();
     hub.bundle = null;
@@ -153,6 +157,7 @@ describe("SetupGate", () => {
     // The engine runs; an account is offered, then the first peko, in
     // the same window.
     fireEvent.click(await screen.findByTestId("setup-account-skip"));
+    fireEvent.click(await screen.findByTestId("setup-away-continue"));
     fireEvent.click(await screen.findByTestId("stub-model"));
     expect(api.privacySet).toHaveBeenCalledWith({ crashReports: true, usageEvents: false, acknowledged: true });
     expect(api.privacySet.mock.invocationCallOrder[0]).toBeLessThan(
@@ -178,6 +183,7 @@ describe("SetupGate", () => {
     renderGate();
     await startWithDefaults();
     fireEvent.click(await screen.findByTestId("setup-account-skip"));
+    fireEvent.click(await screen.findByTestId("setup-away-continue"));
     expect(await screen.findByTestId("stub-model")).toBeTruthy();
     expect(screen.getByText("You can add a model and pekos any time.")).toBeTruthy();
     fireEvent.click(screen.getByTestId("setup-skip"));
@@ -212,6 +218,7 @@ describe("SetupGate", () => {
     expect(await screen.findByTestId("setup-account-signed-in")).toHaveTextContent("Signed in as @maya");
     expect(screen.queryByTestId("setup-account-skip")).toBeNull();
     fireEvent.click(screen.getByTestId("setup-account-continue"));
+    fireEvent.click(await screen.findByTestId("setup-away-continue"));
 
     // No model, no peko: Peko is a messenger, and skipping says so.
     expect(await screen.findByTestId("stub-model")).toBeTruthy();
@@ -221,6 +228,24 @@ describe("SetupGate", () => {
     expect(navigate).not.toHaveBeenCalled();
   });
 
+  it("asks what only this computer can before its owner leaves with their phone", async () => {
+    api.appSetupStatus.mockResolvedValue(status());
+    api.foldersAsk.mockResolvedValue([
+      { folder: "desktop", allowed: true },
+      { folder: "downloads", allowed: false },
+    ]);
+    renderGate();
+    await startWithDefaults();
+    fireEvent.click(await screen.findByTestId("setup-account-skip"));
+    expect(await screen.findByTestId("computer-permissions")).toBeTruthy();
+    // macOS is asked for the folders only once the button is pressed.
+    expect(api.foldersAsk).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId("folders-ask"));
+    expect(await screen.findByText(/Files & Folders/)).toBeTruthy();
+    expect(screen.getByText("Desktop")).toBeTruthy();
+    expect(screen.getByText("Downloads")).toBeTruthy();
+  });
+
   it("offers a beta code only to someone who opened an invite link", async () => {
     api.appSetupStatus.mockResolvedValue(status());
     hub.bundle = { access_token: "t" };
@@ -228,6 +253,7 @@ describe("SetupGate", () => {
     renderGate();
     await startWithDefaults();
     fireEvent.click(await screen.findByTestId("setup-account-continue"));
+    fireEvent.click(await screen.findByTestId("setup-away-continue"));
     // No link, no trace of a beta.
     expect(await screen.findByTestId("stub-model")).toBeTruthy();
     expect(screen.queryByTestId("have-beta-code")).toBeNull();

@@ -96,6 +96,15 @@
       "ask": "Pedir permissões",
       "restartHint": "A Gravação de Tela vale depois que o Peko reinicia.",
       "unavailable": "Indisponível neste computador: {{why}}"
+    },
+    "folders": {
+      "title": "Suas pastas",
+      "hint": "Os pekos costumam trabalhar com arquivos dali. O macOS pergunta uma vez por pasta, e só aqui.",
+      "desktop": "Mesa",
+      "documents": "Documentos",
+      "downloads": "Downloads",
+      "ask": "Pedir acesso às pastas",
+      "denied": "Ative em Ajustes do Sistema → Privacidade e Segurança → Arquivos e Pastas."
     }
   },
   "lending": {

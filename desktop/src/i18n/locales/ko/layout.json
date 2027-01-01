@@ -94,6 +94,15 @@
       "ask": "권한 요청",
       "restartHint": "화면 기록은 Peko를 다시 시작한 뒤에 적용됩니다.",
       "unavailable": "이 컴퓨터에서는 사용할 수 없습니다: {{why}}"
+    },
+    "folders": {
+      "title": "내 폴더",
+      "hint": "peko는 이 폴더의 파일을 자주 씁니다. macOS는 폴더마다 한 번씩, 이 컴퓨터에서만 묻습니다.",
+      "desktop": "데스크탑",
+      "documents": "문서",
+      "downloads": "다운로드",
+      "ask": "폴더 권한 요청",
+      "denied": "시스템 설정 → 개인정보 보호 및 보안 → 파일 및 폴더에서 켜 주세요."
     }
   },
   "lending": {

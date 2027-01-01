@@ -96,6 +96,15 @@
       "ask": "Chiedi i permessi",
       "restartHint": "La registrazione dello schermo vale dopo il riavvio di Peko.",
       "unavailable": "Non disponibile su questo computer: {{why}}"
+    },
+    "folders": {
+      "title": "Le tue cartelle",
+      "hint": "I peko lavorano spesso con i file che ci sono dentro. macOS chiede una volta per cartella, e solo qui.",
+      "desktop": "Scrivania",
+      "documents": "Documenti",
+      "downloads": "Download",
+      "ask": "Chiedi le cartelle",
+      "denied": "Attivalo in Impostazioni di Sistema → Privacy e sicurezza → File e cartelle."
     }
   },
   "lending": {

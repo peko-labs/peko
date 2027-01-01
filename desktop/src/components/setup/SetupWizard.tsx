@@ -20,6 +20,7 @@ import {
 
 import PekoMark from "../PekoMark";
 import TitleBar from "../TitleBar";
+import { FolderPermissions, ScreenPermissions } from "../ComputerPermissions";
 import PrivacySwitches, { type Switches } from "../PrivacySwitches";
 import { HelloStep, ModelStep, ONBOARDING_KEY, PekoStep } from "../FirstRunWalkthrough";
 import {
@@ -50,7 +51,7 @@ import BetaCode from "../peko/BetaCode";
 import { betaInviteUsed, closeBetaInvite, openBetaInvite, useBetaInvite } from "../../lib/betaInvite";
 import { installSetupLinkHandler } from "../../lib/deepLink";
 
-const STEPS = ["welcome", "folder", "privacy", "ready", "account", "model", "peko", "hello"] as const;
+const STEPS = ["welcome", "folder", "privacy", "ready", "account", "away", "model", "peko", "hello"] as const;
 type Step = (typeof STEPS)[number];
 
 /** How long "Start Peko" waits for the engine before showing the app anyway. */
@@ -185,10 +186,12 @@ export default function SetupWizard({
                 headingRef={heading}
                 onNext={(signedIn) => {
                   setSignedIn(signedIn);
-                  go("model");
+                  // A beta code's peko lives on someone else's server.
+                  go(invite.open ? "model" : "away");
                 }}
               />
             )}
+            {step === "away" && <AwayStep headingRef={heading} onNext={() => go("model")} />}
             {step === "model" && (
               <OnboardingFrame
                 headingRef={heading}
@@ -957,7 +960,53 @@ function AccountStep({
   );
 }
 
-// ─── 6–8. The first peko, skippable ──────────────────────────────────
+// ─── 6. What only this computer can settle ───────────────────────────
+
+/**
+ * From here on the owner may be away with their phone (ADR-168): what the
+ * system asks only the person at the keyboard is asked now.
+ */
+function AwayStep({
+  headingRef,
+  onNext,
+}: {
+  headingRef: React.RefObject<HTMLHeadingElement | null>;
+  onNext: () => void;
+}) {
+  const { t } = useTranslation();
+  const points = [
+    { icon: MonitorSmartphone, text: t("setup.away.ready") },
+    { icon: Info, text: t("setup.away.yours") },
+  ];
+  return (
+    <StepFrame
+      headingRef={headingRef}
+      title={t("setup.away.title")}
+      body={t("setup.away.body")}
+      footer={
+        <>
+          <span className="field-hint">{t("setup.away.later")}</span>
+          <button type="button" className="btn-primary px-5" onClick={onNext} data-testid="setup-away-continue">
+            {t("setup.continue")}
+          </button>
+        </>
+      }
+    >
+      <ul className="flex flex-col gap-2.5 text-sm text-fg-muted">
+        {points.map(({ icon: Icon, text }) => (
+          <li key={text} className="flex items-start gap-2.5">
+            <Icon className="mt-0.5 h-4 w-4 shrink-0 text-brand-text" />
+            {text}
+          </li>
+        ))}
+      </ul>
+      <FolderPermissions className="card mt-5 p-4" />
+      <ScreenPermissions className="card mt-3 p-4" hint={t("setup.away.screen")} />
+    </StepFrame>
+  );
+}
+
+// ─── 7–9. The first peko, skippable ──────────────────────────────────
 
 /**
  * A first-peko step: the walkthrough's own component (with its own

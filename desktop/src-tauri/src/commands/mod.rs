@@ -6,6 +6,7 @@ pub mod community_live;
 pub mod device;
 pub mod engine;
 pub mod export;
+pub mod folders;
 pub mod hosting;
 pub mod hub_cards;
 pub mod hub_community;
@@ -75,6 +76,7 @@ pub fn register_commands() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + 
         crate::computer::computer_resume,
         crate::computer::computer_stop,
         crate::computer::computer_setup,
+        folders::folders_ask,
         crate::computer::computer_stop_shortcut,
         principal::principal_secret_requests,
         principal::principal_answer_secret,

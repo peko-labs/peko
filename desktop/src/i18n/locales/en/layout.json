@@ -95,6 +95,15 @@
       "ask": "Ask for permissions",
       "restartHint": "Screen Recording takes effect after Peko restarts.",
       "unavailable": "Not available on this computer: {{why}}"
+    },
+    "folders": {
+      "title": "Your folders",
+      "hint": "Pekos often work with files there. macOS asks once for each folder, and only here.",
+      "desktop": "Desktop",
+      "documents": "Documents",
+      "downloads": "Downloads",
+      "ask": "Ask for folders",
+      "denied": "Turn it on in System Settings → Privacy & Security → Files & Folders."
     }
   },
   "lending": {

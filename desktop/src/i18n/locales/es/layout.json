@@ -96,6 +96,15 @@
       "ask": "Pedir permisos",
       "restartHint": "La grabación de pantalla se aplica cuando Peko se reinicia.",
       "unavailable": "No disponible en este ordenador: {{why}}"
+    },
+    "folders": {
+      "title": "Tus carpetas",
+      "hint": "Los pekos suelen trabajar con archivos de ahí. macOS pregunta una vez por cada carpeta, y solo aquí.",
+      "desktop": "Escritorio",
+      "documents": "Documentos",
+      "downloads": "Descargas",
+      "ask": "Pedir acceso a las carpetas",
+      "denied": "Actívalo en Ajustes del Sistema → Privacidad y seguridad → Archivos y carpetas."
     }
   },
   "lending": {

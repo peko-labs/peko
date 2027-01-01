@@ -96,6 +96,15 @@
       "ask": "Demander les autorisations",
       "restartHint": "L’enregistrement de l’écran prend effet après le redémarrage de Peko.",
       "unavailable": "Indisponible sur cet ordinateur : {{why}}"
+    },
+    "folders": {
+      "title": "Vos dossiers",
+      "hint": "Les pekos travaillent souvent avec les fichiers qui s’y trouvent. macOS demande une fois par dossier, et seulement ici.",
+      "desktop": "Bureau",
+      "documents": "Documents",
+      "downloads": "Téléchargements",
+      "ask": "Demander l’accès aux dossiers",
+      "denied": "Activez-le dans Réglages Système → Confidentialité et sécurité → Fichiers et dossiers."
     }
   },
   "lending": {
