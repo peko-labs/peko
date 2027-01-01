@@ -378,6 +378,8 @@ impl AppState {
             "models" | "model_use" | "model_key" | "model_sign_in" => {
                 self.verb_models(device, verb, args).await
             }
+            "limits" => self.verb_limits().await,
+            "limit_set" => self.verb_limit_set(device, args).await,
             "update" => self.verb_update(device, false).await,
             "update_install" => self.verb_update(device, true).await,
             "browsers" => self.verb_browsers().await,
@@ -6993,6 +6995,72 @@ mod tests {
                 .starts_with("Declined"),
             "{declined}"
         );
+    }
+
+    #[tokio::test]
+    async fn a_phone_raises_what_a_peko_may_use() {
+        let mut rig = Rig::new().await;
+        let peko = mochi(&rig).await;
+        assert_eq!(
+            rig.ask("limits", json!({})).await.unwrap()["pekos"][0]["limits"],
+            json!([])
+        );
+        peko.quota_meter.set_config(peko_quota::QuotaConfig {
+            budget_per_cycle: Some(5.0),
+            request_count: Some(10),
+            cycle: peko_quota::QuotaCycle::Monthly,
+            ..Default::default()
+        });
+        for _ in 0..11 {
+            let _ = peko
+                .quota_meter
+                .charge_with_cost(&Default::default(), 0.25)
+                .await;
+        }
+        assert!(peko.quota_meter.check().is_some());
+
+        let listed = rig.ask("limits", json!({})).await.unwrap();
+        let row = &listed["pekos"][0];
+        assert_eq!(row["cycle"], "monthly");
+        assert!(row["starts_again_at"].is_string());
+        assert_eq!(row["limits"][1]["what"], "requests");
+        assert_eq!(row["limits"][1]["limit"], 10.0);
+
+        for (args, code) in [
+            (
+                json!({ "peko": "someone-elses", "what": "requests", "limit": 50 }),
+                "[forbidden]",
+            ),
+            (
+                json!({ "peko": "mochi", "what": "output_tokens", "limit": 50 }),
+                "[not_found]",
+            ),
+            (
+                json!({ "peko": "mochi", "what": "requests", "limit": 5 }),
+                "[bad_request]",
+            ),
+            (
+                json!({ "peko": "mochi", "what": "requests" }),
+                "[bad_request]",
+            ),
+        ] {
+            let error = rig.ask("limit_set", args.clone()).await.unwrap_err();
+            assert!(error.starts_with(code), "{args}: {error}");
+        }
+
+        let raised = rig
+            .ask(
+                "limit_set",
+                json!({ "peko": "mochi", "what": "requests", "limit": 50 }),
+            )
+            .await
+            .unwrap();
+        assert_eq!(raised["pekos"][0]["limits"][1]["limit"], 50.0);
+        assert!(peko.quota_meter.check().is_none(), "it goes on");
+        // Kept for the next start, with the limits nobody touched.
+        let kept = peko.config.read().await.quota.clone().unwrap();
+        assert_eq!(kept.request_count, Some(50));
+        assert_eq!(kept.budget_per_cycle, Some(5.0));
     }
 
     /// A model provider that answers only to `good-key`.
