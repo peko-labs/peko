@@ -168,6 +168,14 @@ impl DaemonClient {
         }
     }
 
+    /// Send any request; the packets it is answered with, as they come.
+    ///
+    /// # Errors
+    /// Returns error if the request cannot be sent.
+    pub async fn call(&self, packet: RequestPacket) -> anyhow::Result<PacketStream> {
+        self.send_request(packet).await
+    }
+
     /// Send a request and wait for a single response
     ///
     /// This is the generic method used by all CRUD operations.

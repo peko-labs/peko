@@ -859,7 +859,7 @@ fn parse_subject(value: &str) -> Result<peko_auth::ActorRef> {
 
 /// Parse a human-friendly duration string like "24h", "7d", "30m", "3600s"
 /// into a number of seconds. Whitespace is ignored.
-fn parse_duration_secs(input: &str) -> Result<u64> {
+pub(super) fn parse_duration_secs(input: &str) -> Result<u64> {
     let s = input.trim();
     if s.is_empty() {
         anyhow::bail!("empty duration");
