@@ -1647,6 +1647,17 @@ export async function computerSetup(): Promise<unknown> {
   return invoke<unknown>("computer_setup");
 }
 
+/** A folder macOS guards, and whether Peko may read it. */
+export interface FolderAccess {
+  folder: "desktop" | "documents" | "downloads";
+  allowed: boolean;
+}
+
+/** Ask macOS for Desktop, Documents and Downloads; empty elsewhere. */
+export async function foldersAsk(): Promise<FolderAccess[]> {
+  return invoke<FolderAccess[]>("folders_ask");
+}
+
 /** The global shortcut that stops every peko using the screen. */
 export async function computerStopShortcut(): Promise<string> {
   return invoke<string>("computer_stop_shortcut");

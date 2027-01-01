@@ -11,5 +11,12 @@
   <!-- Recording a voice message in the composer. -->
   <key>NSMicrophoneUsageDescription</key>
   <string>Peko records from the microphone when you record a voice message for a peko.</string>
+  <!-- The folders macOS guards; setup asks for them. -->
+  <key>NSDesktopFolderUsageDescription</key>
+  <string>A peko working for you reads and changes the files you ask it to work on.</string>
+  <key>NSDocumentsFolderUsageDescription</key>
+  <string>A peko working for you reads and changes the files you ask it to work on.</string>
+  <key>NSDownloadsFolderUsageDescription</key>
+  <string>A peko working for you reads and changes the files you ask it to work on.</string>
 </dict>
 </plist>

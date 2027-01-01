@@ -6,6 +6,7 @@
     "privacy": "Confidentialité",
     "ready": "Prêt",
     "account": "Compte",
+    "away": "En déplacement",
     "model": "Modèle",
     "peko": "Votre peko",
     "hello": "Dites bonjour"
@@ -102,6 +103,14 @@
     "signedInAs": "Connecté en tant que @{{handle}}",
     "signedIn": "Connecté à PekoHub",
     "skipHint": "Vous pouvez vous connecter à tout moment depuis votre profil, en bas à gauche."
+  },
+  "away": {
+    "title": "Avant de quitter cet ordinateur",
+    "body": "Une fois Peko configuré, vous vous en occupez depuis le téléphone. Réglez maintenant ce que seul cet ordinateur peut vous demander.",
+    "ready": "Branché et avec votre téléphone connecté, cet ordinateur reste éveillé. Peko s’ouvre quand vous ouvrez votre session.",
+    "yours": "Laissez l’écran ouvert. Après un redémarrage, ouvrez votre session une fois : rien ne peut tourner avant.",
+    "later": "Vous retrouvez cela dans Réglages → Cet ordinateur.",
+    "screen": "Pour voir l’écran et utiliser des apps à votre place, quand rien d’autre ne suffit."
   },
   "signInScreen": {
     "title": "Qui utilise Peko ?",

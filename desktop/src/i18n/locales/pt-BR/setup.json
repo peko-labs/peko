@@ -6,6 +6,7 @@
     "privacy": "Privacidade",
     "ready": "Pronto",
     "account": "Conta",
+    "away": "Quando você sai",
     "model": "Modelo",
     "peko": "Seu peko",
     "hello": "Diga oi"
@@ -102,6 +103,14 @@
     "signedInAs": "Conectado como @{{handle}}",
     "signedIn": "Conectado ao PekoHub",
     "skipHint": "Você pode entrar quando quiser pelo seu perfil, no canto inferior esquerdo."
+  },
+  "away": {
+    "title": "Antes de sair deste computador",
+    "body": "Com o Peko configurado, você cuida dele pelo celular. Resolva agora o que só este computador pode perguntar.",
+    "ready": "Na tomada e com seu celular conectado, este computador fica acordado. O Peko abre quando você inicia a sessão.",
+    "yours": "Deixe a tampa aberta. Depois de reiniciar, inicie a sessão uma vez: antes disso nada pode funcionar.",
+    "later": "Você encontra isto em Configurações → Este computador.",
+    "screen": "Para ver a tela e usar apps por você, quando não há outro jeito."
   },
   "signInScreen": {
     "title": "Quem está usando o Peko?",

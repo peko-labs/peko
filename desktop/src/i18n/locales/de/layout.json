@@ -95,6 +95,15 @@
       "ask": "Berechtigungen anfordern",
       "restartHint": "Die Bildschirmaufnahme gilt nach einem Neustart von Peko.",
       "unavailable": "Auf diesem Computer nicht verfügbar: {{why}}"
+    },
+    "folders": {
+      "title": "Deine Ordner",
+      "hint": "Pekos arbeiten oft mit Dateien darin. macOS fragt für jeden Ordner einmal, und nur hier.",
+      "desktop": "Schreibtisch",
+      "documents": "Dokumente",
+      "downloads": "Downloads",
+      "ask": "Nach Ordnern fragen",
+      "denied": "Schalte es in Systemeinstellungen → Datenschutz & Sicherheit → Dateien & Ordner ein."
     }
   },
   "lending": {

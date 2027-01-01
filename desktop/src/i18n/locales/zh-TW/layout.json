@@ -94,6 +94,15 @@
       "ask": "要求權限",
       "restartHint": "螢幕錄製在 Peko 重新啟動後生效。",
       "unavailable": "這台電腦上無法使用：{{why}}"
+    },
+    "folders": {
+      "title": "你的檔案夾",
+      "hint": "peko 常會用到裡面的檔案。macOS 對每個檔案夾只詢問一次，而且只在這台電腦上詢問。",
+      "desktop": "桌面",
+      "documents": "文件",
+      "downloads": "下載項目",
+      "ask": "要求檔案夾權限",
+      "denied": "請在系統設定 → 隱私權與安全性 → 檔案與檔案夾中開啟。"
     }
   },
   "lending": {

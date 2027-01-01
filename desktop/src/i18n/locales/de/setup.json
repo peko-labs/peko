@@ -6,6 +6,7 @@
     "privacy": "Datenschutz",
     "ready": "Fertig",
     "account": "Konto",
+    "away": "Unterwegs",
     "model": "Modell",
     "peko": "Dein Peko",
     "hello": "Hallo sagen"
@@ -101,6 +102,14 @@
     "signedInAs": "Angemeldet als @{{handle}}",
     "signedIn": "Bei PekoHub angemeldet",
     "skipHint": "Anmelden kannst du dich jederzeit über dein Profil unten links."
+  },
+  "away": {
+    "title": "Bevor du diesen Computer verlässt",
+    "body": "Ist Peko eingerichtet, kümmerst du dich vom Handy aus darum. Kläre jetzt, was nur dieser Computer dich fragen kann.",
+    "ready": "Am Strom und mit verbundenem Handy bleibt dieser Computer wach. Peko öffnet sich, wenn du dich anmeldest.",
+    "yours": "Lass den Deckel offen. Melde dich nach einem Neustart einmal an: Vorher kann nichts laufen.",
+    "later": "Du findest das auch unter Einstellungen → Dieser Computer.",
+    "screen": "Um den Bildschirm zu sehen und Apps für dich zu bedienen, wenn es anders nicht geht."
   },
   "signInScreen": {
     "title": "Wer nutzt Peko?",

@@ -6,6 +6,7 @@
     "privacy": "隱私",
     "ready": "就緒",
     "account": "帳號",
+    "away": "外出時",
     "model": "模型",
     "peko": "你的 peko",
     "hello": "打個招呼"
@@ -100,6 +101,14 @@
     "signedInAs": "已以 @{{handle}} 登入",
     "signedIn": "已登入 PekoHub",
     "skipHint": "隨時可以從左下角的個人檔案登入。"
+  },
+  "away": {
+    "title": "離開這台電腦之前",
+    "body": "設定好之後，你可以在手機上照看 Peko。現在先處理只有這台電腦才能問你的事。",
+    "ready": "接上電源並連接手機時，這台電腦會保持喚醒。登入後 Peko 會自動開啟。",
+    "yours": "請保持上蓋打開。重新開機後請登入一次：在那之前什麼都無法執行。",
+    "later": "之後可以在設定 → 這台電腦中找到。",
+    "screen": "在沒有其他辦法時，用來查看螢幕並替你操作 App。"
   },
   "signInScreen": {
     "title": "誰在使用 Peko？",

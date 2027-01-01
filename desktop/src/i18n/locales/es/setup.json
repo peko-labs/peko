@@ -6,6 +6,7 @@
     "privacy": "Privacidad",
     "ready": "Listo",
     "account": "Cuenta",
+    "away": "Cuando sales",
     "model": "Modelo",
     "peko": "Tu peko",
     "hello": "Saluda"
@@ -102,6 +103,14 @@
     "signedInAs": "Sesión iniciada como @{{handle}}",
     "signedIn": "Sesión iniciada en PekoHub",
     "skipHint": "Puedes iniciar sesión cuando quieras desde tu perfil, abajo a la izquierda."
+  },
+  "away": {
+    "title": "Antes de dejar este ordenador",
+    "body": "Con Peko configurado, lo cuidas desde el móvil. Resuelve ahora lo que solo este ordenador puede preguntarte.",
+    "ready": "Enchufado y con tu móvil conectado, este ordenador no se duerme. Peko se abre al iniciar sesión.",
+    "yours": "Deja la tapa abierta. Tras un reinicio, inicia sesión una vez: antes nada puede funcionar.",
+    "later": "Lo encuentras también en Ajustes → Este ordenador.",
+    "screen": "Para ver la pantalla y usar apps por ti, cuando no hay otra manera."
   },
   "signInScreen": {
     "title": "¿Quién usa Peko?",
