@@ -13,6 +13,10 @@ All notable changes to Peko.
   key is refused, its ChatGPT sign-in has ended or its plan is used up, you give a
   new key, sign in again or choose another model of that computer, and see at once
   whether it answers. Needs the next version of the phone app.
+- **Update your computer from your phone.** Its page under Devices shows when a
+  newer version is out, and a button installs it: Peko Chat downloads it, checks
+  it, and starts again. Needs the next version of the phone app. Not for Linux
+  packages and engines started from the command line.
 
 ### Changed
 
