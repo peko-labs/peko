@@ -21,9 +21,11 @@ const UNSAID_HOURS: i64 = 24;
 /// minutes.
 const MIN_AHEAD_MINUTES: i64 = 10;
 
-pub(super) const CHECK_AT_TEXT: &str = "When to come back to it: a length from now (4h, 2d), a \
-date or an RFC 3339 time, at least 10 minutes ahead. This conversation then gets one turn for it, \
-and your reply is posted here. Left out in `create`, it is a day from now.";
+pub(super) const CHECK_AT_TEXT: &str = "When to look at it again: a length from now (4h, 2d), a \
+date or an RFC 3339 time, at least 10 minutes ahead. This conversation then gets one turn to see \
+how it stands, up to 10 minutes late, and your reply is posted here. What they asked to be told \
+at a time is a `Cron` job instead, which comes on time. Left out in `create`, it is a day from \
+now.";
 
 /// The time a new todo gets that was given none: work somebody asked for in
 /// a conversation is not dropped without a word. A turn nobody wrote for
@@ -83,7 +85,10 @@ pub(super) async fn asked(
     let now = Utc::now();
     // A length counted from a moment ago is as long as it was meant to be.
     if at < now + Duration::minutes(MIN_AHEAD_MINUTES) - Duration::seconds(30) {
-        anyhow::bail!("checkAt: give a time at least {MIN_AHEAD_MINUTES} minutes ahead");
+        anyhow::bail!(
+            "checkAt: give a time at least {MIN_AHEAD_MINUTES} minutes ahead. A reminder is a \
+             `Cron` job, which can be sooner"
+        );
     }
     let waiting = waiting(runtime, session, task_id, now).await?;
     if waiting >= MAX_WAITING {

@@ -236,8 +236,8 @@ pub fn keepalive_conversation_message_for(
             .collect();
         return format!(
             "[keepalive] Nobody wrote. This is open in this conversation, and the time to come \
-back to it has come:\n{}\nSee how it stands. Your reply is posted here exactly as you \
-write it, so write what they should hear; `NO_REPLY` posts nothing. Mark what is done with \
+back to it has come:\n{}\nSee how it stands. Nothing has told them that it is time. Your \
+reply is posted here exactly as you write it, so write what they should hear; `NO_REPLY` posts nothing. Mark what is done with \
 `Task` `update`, or give it a new `checkAt`: it won't come back on its own.",
             todos.join("\n")
         );
