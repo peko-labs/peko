@@ -960,6 +960,7 @@ pub fn setup_finish(app: tauri::AppHandle) -> Result<(), String> {
     }
     HELD.store(false, Ordering::SeqCst);
     crate::allow_attachment_dirs(&app);
+    crate::open_at_login::apply();
     let sup = crate::sidecar::get(&app);
     sup.start().map(|_| ()).map_err(|e| e.to_string())
 }

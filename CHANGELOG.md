@@ -4,8 +4,25 @@ All notable changes to Peko.
 
 ## [Unreleased]
 
+### Added
+
+- **Peko Chat opens when you log in to your computer,** without a window, so
+  your pekos are back after a restart and your phone reaches them. Turn it off in
+  Settings → This computer.
+
+### Changed
+
+- **A computer that is plugged in stays awake for your phone.** With a phone
+  among your devices, the computer no longer goes to sleep on its own between
+  jobs, when your phone could not wake it. The screen still turns off, and on
+  battery only a working peko keeps it awake, as before. The same setting turns
+  both off.
+
 ### Fixed
 
+- **An engine that keeps stopping is started again by itself,** after a minute
+  and then less often, instead of waiting for someone at the computer to press
+  Restart.
 - **An answer in a long chat comes as soon as it is written.** A chat of over
   100,000 tokens is summarized now and then, and the answer written meanwhile was
   held back until the summary was done, up to a minute and a half. Now the

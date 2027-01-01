@@ -34,6 +34,7 @@ import FriendsSetting from "../components/Friends";
 import YourNameSetting from "../components/YourNameSetting";
 import YourPekoSetting from "../components/YourPekoSetting";
 import KeepAwakeSetting from "../components/KeepAwakeSetting";
+import OpenAtLoginSetting from "../components/OpenAtLoginSetting";
 import ComputerSetting from "../components/ComputerSetting";
 import LendingSetting from "../components/LendingSetting";
 import SharedBrowserSetting from "../components/SharedBrowserSetting";
@@ -161,6 +162,7 @@ function AccountSection() {
 function ComputerSection() {
   return (
     <div className="space-y-4">
+      <OpenAtLoginSetting className={CARD} />
       <KeepAwakeSetting className={CARD} />
       <SharedBrowserSetting className={CARD} />
       <ComputerSetting className={CARD} />

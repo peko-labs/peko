@@ -35,8 +35,12 @@
     "failedFallback": "o motor está em estado de falha"
   },
   "keepAwake": {
-    "title": "Manter este computador ativo enquanto um peko trabalha",
-    "hint": "Assim os pekos deste computador conseguem terminar o que você pede a partir dos seus outros computadores. O repouso só é impedido enquanto um peko trabalha e por um minuto depois. Fechar a tampa de um notebook ainda o coloca em repouso."
+    "title": "Manter este computador ativo para os seus pekos",
+    "hint": "Enquanto um peko trabalha e, se houver um celular entre os seus dispositivos, o tempo todo em que este computador estiver na tomada. Um computador em repouso não pode ser acordado pelo celular. A tela continua se apagando. Fechar a tampa de um notebook ainda o coloca em repouso."
+  },
+  "openAtLogin": {
+    "title": "Abrir o Peko Chat ao iniciar sessão",
+    "hint": "Depois de reiniciar, seus pekos voltam assim que você inicia sessão neste computador, sem ninguém abrir o app. Ele começa sem janela."
   },
   "runtimeBadge": {
     "local": "Local"

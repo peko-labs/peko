@@ -34,8 +34,12 @@
     "failedFallback": "die Engine ist in einem Fehlerzustand"
   },
   "keepAwake": {
-    "title": "Diesen Computer wach halten, solange ein Peko arbeitet",
-    "hint": "Damit die Pekos auf diesem Computer erledigen können, worum du sie von deinen anderen Computern aus bittest. Der Ruhezustand wird nur verhindert, solange ein Peko arbeitet, und eine Minute danach. Wird der Laptop zugeklappt, geht er trotzdem in den Ruhezustand."
+    "title": "Diesen Computer für deine Pekos wach halten",
+    "hint": "Solange ein Peko arbeitet und, wenn ein Telefon zu deinen Geräten gehört, immer wenn dieser Computer am Strom hängt. Von deinem Telefon aus lässt sich ein schlafender Computer nicht wecken. Der Bildschirm geht trotzdem aus. Wird der Laptop zugeklappt, geht er weiterhin in den Ruhezustand."
+  },
+  "openAtLogin": {
+    "title": "Peko Chat beim Anmelden öffnen",
+    "hint": "Nach einem Neustart sind deine Pekos wieder da, sobald du dich an diesem Computer anmeldest, ohne dass jemand die App öffnet. Sie startet ohne Fenster."
   },
   "runtimeBadge": {
     "local": "Lokal"

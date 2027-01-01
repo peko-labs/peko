@@ -7,6 +7,7 @@ pub mod external_links;
 pub mod home;
 pub mod ipc;
 pub mod mods;
+pub mod open_at_login;
 pub mod people;
 pub mod sidecar;
 pub mod state;
@@ -41,6 +42,12 @@ pub fn run() {
     if let Some(args) = webview_language::startup_args(&context.config().identifier) {
         for window in &mut context.config_mut().app.windows {
             window.additional_browser_args = Some(args.to_string());
+        }
+    }
+    // Started by the system at login: no window until someone asks for it.
+    if open_at_login::quiet() {
+        for window in &mut context.config_mut().app.windows {
+            window.visible = false;
         }
     }
     tauri::Builder::default()
@@ -136,6 +143,8 @@ pub fn run() {
             // gets the app; there, closing the window quits it.
             if let Err(e) = tray::build_tray(app.handle()) {
                 eprintln!("[peko-desktop] no tray icon: {e}");
+                // Nothing else would show that the app runs.
+                tray::show_main_window(app.handle());
             }
 
             // A peko using this computer (runtime ADR-123): the indicator
@@ -153,6 +162,11 @@ pub fn run() {
             // folder yet: then the setup wizard chooses one first and
             // starts the engine itself (`home::setup_finish`).
             home::evaluate_at_boot();
+            if home::engine_held() {
+                // Setup needs the window, however the app was started.
+                tray::show_main_window(app.handle());
+            }
+            open_at_login::apply();
             tauri::async_runtime::spawn(async move {
                 if home::engine_held() {
                     return;

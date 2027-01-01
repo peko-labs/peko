@@ -34,8 +34,12 @@
     "failedFallback": "engine is in a failed state"
   },
   "keepAwake": {
-    "title": "Keep this computer awake while a peko works",
-    "hint": "So the pekos on this computer can finish what you ask them from your other computers. Sleep is held off only while a peko is working, and a minute after. Closing a laptop's lid still puts it to sleep."
+    "title": "Keep this computer awake for your pekos",
+    "hint": "While a peko is working, and, if you have a phone among your devices, all the time this computer is plugged in. A sleeping computer can't be woken from your phone. The screen still turns off. Closing a laptop's lid still puts it to sleep."
+  },
+  "openAtLogin": {
+    "title": "Open Peko Chat when you log in",
+    "hint": "After a restart your pekos are back as soon as you log in to this computer, without anyone opening the app. It starts without a window."
   },
   "runtimeBadge": {
     "local": "Local"

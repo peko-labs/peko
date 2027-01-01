@@ -35,8 +35,12 @@
     "failedFallback": "le moteur est en échec"
   },
   "keepAwake": {
-    "title": "Garder cet ordinateur éveillé pendant qu'un peko travaille",
-    "hint": "Pour que les pekos de cet ordinateur puissent terminer ce que vous leur demandez depuis vos autres ordinateurs. La mise en veille n'est empêchée que pendant qu'un peko travaille, et une minute après. Fermer le capot d'un portable le met toujours en veille."
+    "title": "Garder cet ordinateur éveillé pour vos pekos",
+    "hint": "Pendant qu'un peko travaille et, si un téléphone fait partie de vos appareils, tant que cet ordinateur est branché. Un ordinateur en veille ne peut pas être réveillé depuis votre téléphone. L'écran s'éteint quand même. Fermer le capot d'un portable le met toujours en veille."
+  },
+  "openAtLogin": {
+    "title": "Ouvrir Peko Chat à l'ouverture de session",
+    "hint": "Après un redémarrage, vos pekos reviennent dès que vous ouvrez votre session sur cet ordinateur, sans que personne n'ouvre l'application. Elle démarre sans fenêtre."
   },
   "runtimeBadge": {
     "local": "Local"

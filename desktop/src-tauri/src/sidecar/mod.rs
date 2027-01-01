@@ -6,7 +6,9 @@
 //! shuts it down cleanly on app exit. On unexpected exit it
 //! auto-restarts the engine once; if the second instance also dies
 //! within the give-up window the supervisor surfaces a `Failed` state
-//! and emits `engine-state-changed` for the UI to pick up.
+//! and emits `engine-state-changed` for the UI to pick up. It tries again
+//! by itself after a while ([`retry_pause`]): the owner may be away, with
+//! only a phone, and nobody there to press Restart.
 //!
 //! Until PR #27 lands the user-facing Settings buttons remain, but
 //! they go through this supervisor so the legacy code path and the
@@ -30,6 +32,9 @@ const RESTART_BACKOFF: Duration = Duration::from_secs(2);
 const RESTART_GIVEUP_WINDOW: Duration = Duration::from_secs(30);
 const MAX_RESTART_ATTEMPTS: u32 = 1;
 const LIVENESS_POLL_INTERVAL: Duration = Duration::from_secs(5);
+/// The pauses before trying again an engine that was given up on.
+const RETRY_FIRST: Duration = Duration::from_secs(60);
+const RETRY_LONGEST: Duration = Duration::from_secs(15 * 60);
 /// How long an engine asked to shut down has before it is killed.
 const SHUTDOWN_GRACE: Duration = Duration::from_secs(3);
 /// How long `restart` waits for the old engine to be gone.
@@ -173,6 +178,9 @@ struct Inner {
     started_at: Option<Instant>,
     first_exit_at: Option<Instant>,
     restart_count: u32,
+    /// Tries since the supervisor gave up; 0 once an engine has lasted or
+    /// someone stopped or restarted it.
+    retries: u32,
     last_error: Option<String>,
     log_ring: VecDeque<String>,
     /// ADR-043 §adoption: `true` when the supervisor is mirroring a
@@ -222,6 +230,17 @@ enum Caller {
     /// its own claim on the spawn; whatever else the state says by then,
     /// someone stopped or started the engine meanwhile.
     RestartTask,
+    /// The try after giving up, once its pause is over. Only an engine that
+    /// is still given up on is its to spawn.
+    RetryTask,
+}
+
+/// How long to wait before try number `retries` (from 1) of an engine that
+/// was given up on: a minute, then twice as long each time, up to 15.
+fn retry_pause(retries: u32) -> Duration {
+    RETRY_FIRST
+        .saturating_mul(1 << retries.saturating_sub(1).min(8))
+        .min(RETRY_LONGEST)
 }
 
 /// What follows from an engine process's exit.
@@ -244,6 +263,7 @@ impl Inner {
             started_at: None,
             first_exit_at: None,
             restart_count: 0,
+            retries: 0,
             last_error: None,
             log_ring: VecDeque::with_capacity(LOG_RING_CAPACITY),
             adopted: false,
@@ -268,7 +288,8 @@ impl Inner {
         match (&self.state, caller) {
             (EngineState::Running { pid, .. }, _) if !self.adopted => Some(*pid),
             (EngineState::Restarting { .. }, Caller::RestartTask) => None,
-            (_, Caller::RestartTask) => Some(pid),
+            (EngineState::Failed { .. }, Caller::RetryTask) => None,
+            (_, Caller::RestartTask | Caller::RetryTask) => Some(pid),
             (EngineState::Starting | EngineState::Restarting { .. }, Caller::Anyone) => Some(pid),
             _ => None,
         }
@@ -311,6 +332,7 @@ impl Inner {
         {
             self.first_exit_at = None;
             self.restart_count = 0;
+            self.retries = 0;
         }
         let now = Instant::now();
         let within_giveup = self
@@ -335,6 +357,7 @@ impl Inner {
             };
             self.state = EngineState::Failed { message };
             self.last_error = Some(msg.to_string());
+            self.retries = self.retries.saturating_add(1);
             AfterExit::GiveUp
         }
     }
@@ -731,6 +754,7 @@ impl Supervisor {
                     g.started_at = None;
                     g.first_exit_at = None;
                     g.restart_count = 0;
+                    g.retries = 0;
                     return true;
                 }
             }
@@ -751,6 +775,7 @@ impl Supervisor {
         g.started_at = None;
         g.state = EngineState::Stopped;
         g.restart_count = 0;
+        g.retries = 0;
         drop(g);
         self.emit_state();
         gone
@@ -1054,6 +1079,16 @@ async fn handle_terminated(
         AfterExit::Nothing => {}
         AfterExit::GiveUp => {
             emit_state_change(app);
+            let pause = retry_pause(inner.lock().unwrap().retries);
+            push_log(
+                inner,
+                &format!("[supervisor] trying again in {}s", pause.as_secs()),
+            );
+            tokio::time::sleep(pause).await;
+            // A later spawn that was given up on too has a try of its own.
+            if inner.lock().unwrap().generation == generation {
+                let _ = get(app).start_as(Caller::RetryTask);
+            }
         }
         AfterExit::Restart => {
             emit_state_change(app);
@@ -1372,6 +1407,32 @@ mod tests {
         assert_eq!(g.state, EngineState::Starting);
         assert_eq!(g.on_exit(second, "killed"), AfterExit::GiveUp);
         assert!(matches!(g.state, EngineState::Failed { .. }));
+    }
+
+    /// An engine given up on is tried again on its own, less and less often,
+    /// for an owner who is away.
+    #[test]
+    fn an_engine_given_up_on_is_tried_again_by_itself() {
+        let mut g = Inner::new();
+        let fail = |g: &mut Inner| {
+            let n = g.claim();
+            g.on_exit(n, "killed")
+        };
+        assert_eq!(fail(&mut g), AfterExit::Restart);
+        assert_eq!(fail(&mut g), AfterExit::GiveUp);
+        assert_eq!(g.retries, 1);
+        assert_eq!(g.nothing_to_spawn(Caller::RetryTask), None);
+        assert_eq!(fail(&mut g), AfterExit::GiveUp);
+        assert_eq!(g.retries, 2);
+
+        // Started or stopped by someone meanwhile: not the retry's any more.
+        g.claim();
+        assert_eq!(g.nothing_to_spawn(Caller::RetryTask), Some(0));
+        g.state = EngineState::Stopped;
+        assert_eq!(g.nothing_to_spawn(Caller::RetryTask), Some(0));
+
+        let minutes = |n| retry_pause(n).as_secs() / 60;
+        assert_eq!([1, 2, 3, 4, 5, 90].map(minutes), [1, 2, 4, 8, 15, 15]);
     }
 
     /// Whoever stopped or started the engine during the pause has decided.

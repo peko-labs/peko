@@ -202,6 +202,11 @@ impl AppState {
         self.tunnel_channel_port.local()
     }
 
+    /// The owner's phones.
+    pub(crate) fn phones(&self) -> Arc<DeviceGate> {
+        Arc::clone(&self.devices.gate)
+    }
+
     async fn send_to_hub(&self, message: TunnelMessage) -> bool {
         match self.tunnel_handle_slot.read().await.as_ref() {
             Some(handle) => handle.send(message).is_ok(),

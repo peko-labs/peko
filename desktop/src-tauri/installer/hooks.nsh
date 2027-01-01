@@ -40,4 +40,8 @@ SetFont /LANG=1042 "Malgun Gothic" 9         ; Korean
 ; uninstaller removes the folder.
 !macro NSIS_HOOK_PREUNINSTALL
   Delete "$INSTDIR\peko-daemon.exe.old"
+  ; What opens the app at login (src/open_at_login.rs). An update keeps it.
+  ${If} $UpdateMode <> 1
+    DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "Peko Chat"
+  ${EndIf}
 !macroend

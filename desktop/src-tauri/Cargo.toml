@@ -68,6 +68,10 @@ sentry = { version = "0.49", default-features = false, features = ["backtrace", 
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"
 
+# The app opens at login (src/open_at_login.rs).
+[target.'cfg(windows)'.dependencies]
+windows-registry = "0.6"
+
 [dev-dependencies]
 # The runtime's wire types, from the same commit: tests build the runtime's
 # own values and check the desktop reads them (`protocol_contract_tests`).

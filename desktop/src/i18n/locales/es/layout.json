@@ -35,8 +35,12 @@
     "failedFallback": "el motor está en estado de error"
   },
   "keepAwake": {
-    "title": "Mantener este ordenador activo mientras un peko trabaja",
-    "hint": "Así los pekos de este ordenador pueden terminar lo que les pidas desde tus otros ordenadores. Solo se impide la suspensión mientras un peko trabaja y un minuto después. Cerrar la tapa de un portátil lo sigue suspendiendo."
+    "title": "Mantener este ordenador activo para tus pekos",
+    "hint": "Mientras un peko trabaja y, si tienes un teléfono entre tus dispositivos, siempre que este ordenador esté enchufado. Un ordenador suspendido no se puede activar desde el teléfono. La pantalla se apaga igualmente. Cerrar la tapa de un portátil lo sigue suspendiendo."
+  },
+  "openAtLogin": {
+    "title": "Abrir Peko Chat al iniciar sesión",
+    "hint": "Tras un reinicio, tus pekos vuelven en cuanto inicias sesión en este ordenador, sin que nadie abra la aplicación. Se inicia sin ventana."
   },
   "runtimeBadge": {
     "local": "Local"
