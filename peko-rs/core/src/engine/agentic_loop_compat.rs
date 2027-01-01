@@ -4638,11 +4638,25 @@ mod tests {
             .unwrap_or(0)
     }
 
-    async fn plain_chat_is_summarized_without_losing_anything(slow_summaries: bool) {
+    /// What a conversation's run does with the summary it leaves behind.
+    async fn finishing_in(session: &Arc<RwLock<Session>>) -> peko_engine::SummaryAfter {
+        let (id, session) = (session.read().await.id.clone(), session.clone());
+        Arc::new(move |summary| {
+            crate::agents::summaries_after::finish(&id, session.clone(), summary);
+        })
+    }
+
+    async fn plain_chat_is_summarized_without_losing_anything(
+        slow_summaries: bool,
+        after_the_answer: bool,
+    ) {
         let model = ChattyModel::new(slow_summaries);
         let home = TempDir::new().unwrap();
-        let loop_ = chatty_loop(&model, home.path()).await;
+        let mut loop_ = chatty_loop(&model, home.path()).await;
         let session = test_session("chatty", home.path()).await;
+        if after_the_answer {
+            loop_ = loop_.with_summary_after(finishing_in(&session).await);
+        }
 
         // Seven summaries, then on from the 100th.
         let mut turn = 0;
@@ -4663,12 +4677,17 @@ mod tests {
                 let result = chat_turn(&loop_, &session, turn).await;
                 assert!(result.success);
                 assert_eq!(result.final_answer, said("reply", turn));
-                let asked = model.summary_prompts.lock().unwrap().len() - prompts_before;
-                assert_eq!(
-                    result.usage.input / SUMMARY_USAGE,
-                    asked as u64,
-                    "turn {turn}: what its summary used is counted"
-                );
+                if after_the_answer {
+                    let id = session.read().await.id.clone();
+                    crate::agents::summaries_after::ready(&id, None).await;
+                } else {
+                    let asked = model.summary_prompts.lock().unwrap().len() - prompts_before;
+                    assert_eq!(
+                        result.usage.input / SUMMARY_USAGE,
+                        asked as u64,
+                        "turn {turn}: what its summary used is counted"
+                    );
+                }
                 let state = session.write().await.compaction_limits_state().await;
                 if state.compaction_count >= until {
                     break;
@@ -4727,7 +4746,46 @@ mod tests {
     #[tokio::test(flavor = "multi_thread")]
     #[serial_test::serial(core)]
     async fn a_summary_finished_after_the_reply_shortens_a_plain_chat() {
-        plain_chat_is_summarized_without_losing_anything(true).await;
+        plain_chat_is_summarized_without_losing_anything(true, false).await;
+    }
+
+    /// A conversation's answer goes out first, and its next turn finds the
+    /// chat summarized all the same.
+    #[tokio::test(flavor = "multi_thread")]
+    #[serial_test::serial(core)]
+    async fn a_summary_finished_after_the_answer_went_out_shortens_the_chat() {
+        plain_chat_is_summarized_without_losing_anything(true, true).await;
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    #[serial_test::serial(core)]
+    async fn an_answer_does_not_wait_for_its_summary() {
+        let model = ChattyModel::new(false);
+        model.stuck.store(true, std::sync::atomic::Ordering::SeqCst);
+        let home = TempDir::new().unwrap();
+        let session = test_session("chatty", home.path()).await;
+        let loop_ = chatty_loop(&model, home.path())
+            .await
+            .with_summary_after(finishing_in(&session).await);
+        let mut turn = 0;
+        while model.summary_prompts.lock().unwrap().is_empty() {
+            turn += 1;
+            assert!(turn < 40, "no summary was asked for");
+            let next = chat_turn(&loop_, &session, turn);
+            let result = tokio::time::timeout(std::time::Duration::from_secs(20), next)
+                .await
+                .expect("the answer waited for the summary");
+            assert_eq!(result.final_answer, said("reply", turn));
+        }
+        // The next turn does wait for it, until somebody stops that turn.
+        let id = session.read().await.id.clone();
+        let stop = tokio_util::sync::CancellationToken::new();
+        let wait = crate::agents::summaries_after::ready(&id, Some(&stop));
+        tokio::pin!(wait);
+        let brief = std::time::Duration::from_millis(200);
+        assert!(tokio::time::timeout(brief, &mut wait).await.is_err());
+        stop.cancel();
+        wait.await;
     }
 
     /// A conversation's agent runs on the model it was handed and carries
@@ -4799,6 +4857,6 @@ mod tests {
     #[tokio::test(flavor = "multi_thread")]
     #[serial_test::serial(core)]
     async fn a_summary_finished_before_the_reply_shortens_a_plain_chat() {
-        plain_chat_is_summarized_without_losing_anything(false).await;
+        plain_chat_is_summarized_without_losing_anything(false, false).await;
     }
 }

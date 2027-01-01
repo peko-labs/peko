@@ -35,7 +35,7 @@ pub use agentic_loop::{AgenticLoop, AgenticResult};
 pub use async_completion::build_async_completion_message;
 pub use async_inbox::{AsyncInboxItem, AsyncInboxLike};
 pub use chunker::{BlockChunker, BreakPreference, ChunkerConfig};
-pub use compaction_driver::CompactionDriver;
+pub use compaction_driver::{CompactionDriver, PendingSummary, SummaryAfter};
 // Phase 7 — the compaction data types + trait ports + eviction
 // helper live in `peko-session` (the persistence-side owner) and
 // are re-exported at this crate's root below.

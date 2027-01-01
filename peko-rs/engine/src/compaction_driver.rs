@@ -80,6 +80,30 @@ pub struct CompactionDriver {
     force_compact_once: bool,
 }
 
+/// A summary that was not ready when the run had its answer
+/// ([`CompactionDriver::into_pending`]).
+pub struct PendingSummary {
+    driver: CompactionDriver,
+    messages: Vec<LlmMessage>,
+}
+
+impl PendingSummary {
+    /// Wait for the summary and record it in the session. The session's
+    /// next run must load its history after this, or it is too long still.
+    pub async fn finish<S>(mut self, session: &S)
+    where
+        S: SessionView + ?Sized,
+    {
+        self.driver
+            .finish_pending(&mut self.messages, session, std::future::pending())
+            .await;
+    }
+}
+
+/// Takes the summary a run leaves behind, to finish it
+/// ([`crate::AgenticLoop::with_summary_after`]).
+pub type SummaryAfter = std::sync::Arc<dyn Fn(PendingSummary) + Send + Sync>;
+
 impl CompactionDriver {
     /// Create a new compaction driver.
     ///
@@ -444,6 +468,16 @@ impl CompactionDriver {
                 }
             }
         }
+    }
+
+    /// The summary that is still being made, for a caller that finishes it
+    /// after the run has returned its answer. `None` when there is none.
+    #[must_use]
+    pub fn into_pending(self, messages: Vec<LlmMessage>) -> Option<PendingSummary> {
+        self.pending_compaction.is_some().then_some(PendingSummary {
+            driver: self,
+            messages,
+        })
     }
 
     /// Reset the driver state (e.g., when starting a new run).

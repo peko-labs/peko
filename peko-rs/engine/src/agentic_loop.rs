@@ -210,6 +210,8 @@ pub struct AgenticLoop {
     /// regardless of the threshold gates, then continues with the
     /// run's prompt. Default false.
     force_compact: bool,
+    /// See [`Self::with_summary_after`].
+    summary_after: Option<crate::SummaryAfter>,
     /// Last-iteration `QuotaMeter::is_exhausted()` observation, used by
     /// [`AgenticLoop::build_turn_context`] to detect the **rising edge**
     /// of a quota trip. The renderer surfaces `{{quota_tripped}}` only
@@ -330,6 +332,7 @@ impl AgenticLoop {
             // `CompactionConfig::default()`.
             compaction_config,
             force_compact: false,
+            summary_after: None,
             last_quota_tripped: std::sync::Mutex::new(false),
             // Opt-in audit sink. Callers attach one via
             // `with_audit_sink` after `new` so the engine stays
@@ -347,6 +350,14 @@ impl AgenticLoop {
     #[must_use]
     pub fn with_force_compact(mut self, force: bool) -> Self {
         self.force_compact = force;
+        self
+    }
+
+    /// Return the answer without waiting for a summary that is still being
+    /// made, and hand that summary to `after`. Without it the run waits.
+    #[must_use]
+    pub fn with_summary_after(mut self, after: crate::SummaryAfter) -> Self {
+        self.summary_after = Some(after);
         self
     }
 
@@ -2206,17 +2217,25 @@ impl AgenticLoop {
                 .await?;
 
             // The answer is saved; a summary made beside it is too, for the
-            // next turn. A stop only ends the wait: the answer is complete.
-            compaction_driver
-                .finish_pending(&mut messages, session, async {
-                    match &self.cancel {
-                        Some(cancel) => cancel.cancelled().await,
-                        None => std::future::pending().await,
-                    }
-                })
-                .await;
-            if let Some(usage) = compaction_driver.last_compaction_usage() {
-                total_usage.accumulate(&usage);
+            // next turn. A conversation's is finished after its answer has
+            // gone out. Otherwise a stop only ends the wait: the answer is
+            // complete.
+            if let Some(after) = &self.summary_after {
+                if let Some(pending) = compaction_driver.into_pending(messages) {
+                    after(pending);
+                }
+            } else {
+                compaction_driver
+                    .finish_pending(&mut messages, session, async {
+                        match &self.cancel {
+                            Some(cancel) => cancel.cancelled().await,
+                            None => std::future::pending().await,
+                        }
+                    })
+                    .await;
+                if let Some(usage) = compaction_driver.last_compaction_usage() {
+                    total_usage.accumulate(&usage);
+                }
             }
 
             // Note: We don't emit AssistantText here because the content has already
