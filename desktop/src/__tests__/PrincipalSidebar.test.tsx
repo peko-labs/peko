@@ -571,6 +571,21 @@ describe("PrincipalSidebar", () => {
     expect(hubPersonMock.mock.calls[1][1]).toBe("maya");
   });
 
+  it("takes the whole message an account ID was shared in", async () => {
+    const noah = "7a1d0c7e-52c4-4c58-9d0b-3f0a6c1e2b11";
+    bundleMock.mockReturnValue({ data: { access_token: "tok" } });
+    personDmOpenMock.mockReset();
+    personDmOpenMock.mockResolvedValue("dm_noah");
+    render(<PrincipalSidebar />);
+    fireEvent.click(screen.getByRole("button", { name: "New chat" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Message a person" }));
+    fireEvent.change(screen.getByTestId("person-dm-account"), {
+      target: { value: `Add me on Peko: tap New chat and paste this message there.  ${noah}` },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Message" }));
+    await waitFor(() => expect(personDmOpenMock).toHaveBeenCalledWith(noah, undefined));
+  });
+
   it("messages a person from New chat", async () => {
     bundleMock.mockReturnValue({ data: { access_token: "tok" } });
     personDmOpenMock.mockResolvedValue("dm_bob");
