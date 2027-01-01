@@ -4,6 +4,14 @@ All notable changes to Peko.
 
 ## [Unreleased]
 
+### Fixed
+
+- **An answer in a long chat comes as soon as it is written.** A chat of over
+  100,000 tokens is summarized now and then, and the answer written meanwhile was
+  held back until the summary was done, up to a minute and a half. Now the
+  summary is finished after the answer is out. Only a message you send in that
+  time waits for it.
+
 ## [0.22.3] - 2027-01-01
 
 ### Added

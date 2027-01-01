@@ -1298,6 +1298,7 @@ impl SubagentExecutor {
                     parent_session_key,
                     AttachKind::Resume,
                     &config,
+                    parent_cancel.as_ref(),
                 )
                 .await
             {
@@ -1424,6 +1425,7 @@ impl SubagentExecutor {
                 parent_session_key,
                 AttachKind::Resume,
                 &config,
+                parent_cancel.as_ref(),
             )
             .await?;
 
@@ -1482,6 +1484,7 @@ impl SubagentExecutor {
         parent_session_key: &str,
         kind: AttachKind,
         config: &ExecutionConfig,
+        stopped: Option<&tokio_util::sync::CancellationToken>,
     ) -> Result<ResumePreflight> {
         let stamp = config.acting_for.as_ref();
         use crate::session::ownership::{
@@ -1571,6 +1574,8 @@ impl SubagentExecutor {
         // spawn-trigger, no self/ancestor re-entry, no active run,
         // admission, and the cost pre-flight. An archived session may be
         // re-attached: its run brings it back (`register_subagent_run`).
+        // The last turn's answer went out before its summary was ready.
+        crate::agents::summaries_after::ready(&resume_session_id, stopped).await;
         // Guard: refuse while a run is in flight for the target.
         // Mechanism: the unified AsyncTaskRegistry is the source of truth
         // for subagent runs, keyed by `child_session_key` /
@@ -1688,7 +1693,13 @@ impl SubagentExecutor {
         };
 
         let pre = self
-            .resume_preflight(target, parent_session_key, AttachKind::Compact, &config)
+            .resume_preflight(
+                target,
+                parent_session_key,
+                AttachKind::Compact,
+                &config,
+                parent_cancel.as_ref(),
+            )
             .await?;
 
         info!(
@@ -3257,6 +3268,15 @@ async fn execute_subagent_task(
     // on iteration 1 before processing the task.
     if force_compact {
         subagent = subagent.with_force_compact(true);
+    }
+
+    // A person waits for a conversation's answer, not for its summary.
+    if conversation {
+        let session = child_session.clone();
+        let session_id = child_session.read().await.id.clone();
+        subagent = subagent.with_summary_after(Arc::new(move |summary| {
+            crate::agents::summaries_after::finish(&session_id, session.clone(), summary);
+        }));
     }
 
     // Sprint 2 Phase 7: bind the daemon-shared inbox registry so the

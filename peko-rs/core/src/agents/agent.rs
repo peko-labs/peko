@@ -64,6 +64,8 @@ pub struct Agent {
     /// force-compacts on iteration 1 before the run's prompt is
     /// processed. Default false.
     force_compact: bool,
+    /// See [`Self::with_summary_after`].
+    summary_after: Option<peko_engine::SummaryAfter>,
     /// Principal workspace inherited by this run's subagent executor.
     principal_workspace: Option<std::path::PathBuf>,
     /// Caller principal's stable DID. Bound at construction by
@@ -137,6 +139,7 @@ impl Clone for Agent {
             tooling: Arc::clone(&self.tooling),
             inbox_registry: self.inbox_registry.clone(),
             force_compact: self.force_compact,
+            summary_after: self.summary_after.clone(),
             principal_workspace: self.principal_workspace.clone(),
             caller_principal_did: self.caller_principal_did.clone(),
             principal_id: self.principal_id.clone(),
@@ -330,6 +333,7 @@ impl Agent {
             tooling,
             inbox_registry,
             force_compact: false,
+            summary_after: None,
             principal_workspace: None,
             caller_principal_did: None,
             principal_id,
@@ -397,6 +401,14 @@ impl Agent {
     #[must_use]
     pub fn with_force_compact(mut self, force: bool) -> Self {
         self.force_compact = force;
+        self
+    }
+
+    /// Have this agent's runs return their answer without waiting for a
+    /// summary still being made ([`AgenticLoop::with_summary_after`]).
+    #[must_use]
+    pub fn with_summary_after(mut self, after: peko_engine::SummaryAfter) -> Self {
+        self.summary_after = Some(after);
         self
     }
 
@@ -683,6 +695,7 @@ impl Agent {
             tooling,
             inbox_registry: None,
             force_compact: false,
+            summary_after: None,
             principal_workspace: None,
             caller_principal_did: None,
             principal_id,
@@ -1178,6 +1191,9 @@ impl Agent {
         if self.force_compact {
             loop_ = loop_.with_force_compact(true);
         }
+        if let Some(after) = &self.summary_after {
+            loop_ = loop_.with_summary_after(Arc::clone(after));
+        }
         if let Some(token) = cancel {
             loop_ = loop_.with_cancel_token(token);
         }
@@ -1338,6 +1354,7 @@ impl Agent {
             tooling,
             inbox_registry: None,
             force_compact: false,
+            summary_after: None,
             principal_workspace: None,
             caller_principal_did: None,
             principal_id: peko_subject::PrincipalId::generate(),
