@@ -287,15 +287,20 @@ export function MessagePersonForm({ onClose }: { onClose: () => void }) {
   );
 }
 
+/** An account ID standing by itself, in whatever is around it. No lookbehind: older WebKits cannot read one. */
+const ACCOUNT_ID = /(?:^|[^0-9a-z-])([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?![0-9a-z-])/gi;
+
 /**
  * Who a typed line names: a PekoHub account ID (with or without
- * `user:hub:`), or else a handle (with or without `@`).
+ * `user:hub:`, or in the message it was shared with), or else a handle
+ * (with or without `@`).
  */
 export function personTarget(typed: string): { account: string } | { handle: string } {
   const whole = typed.trim();
   const text = whole.replace(/^user:hub:/, "");
   // An address names the account outright.
   if (text !== whole) return { account: text };
-  if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(text)) return { account: text };
+  const ids = new Set([...text.matchAll(ACCOUNT_ID)].map((found) => found[1].toLowerCase()));
+  if (ids.size === 1) return { account: [...ids][0] };
   return { handle: text.replace(/^@/, "") };
 }

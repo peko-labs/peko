@@ -17,6 +17,8 @@ All notable changes to Peko.
   newer version is out, and a button installs it: Peko Chat downloads it, checks
   it, and starts again. Needs the next version of the phone app. Not for Linux
   packages and engines started from the command line.
+- **Message a person by pasting what they sent you.** The whole message their
+  account ID was shared in works, not only the bare ID.
 - **Allow a peko more from your phone.** When it has used up the limit you set
   for it, you see what it used, raise the limit, and its waiting work goes on.
   Needs the next version of the phone app.
