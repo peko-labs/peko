@@ -164,6 +164,7 @@ pub async fn update_install(app: AppHandle) -> Result<(), String> {
             tracing::warn!("the engine hadn't exited when the update began installing");
         }
     }
+    crate::open_at_login::keep_window(&app);
     if let Err(e) = update.install(bytes) {
         // Nothing was replaced: bring the engine back.
         if let Some(supervisor) = &supervisor {

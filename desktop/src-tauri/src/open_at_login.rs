@@ -23,9 +23,35 @@ pub const KEY: &str = "app.open_at_login";
 /// What the system passes the app at login.
 const FLAG: &str = "--at-login";
 
-/// Whether the system started this copy at login, rather than a person.
+/// Set for the copy an update starts when the window was open.
+const WINDOW_WAS_OPEN: &str = "PEKO_CHAT_WINDOW_WAS_OPEN";
+
+/// Whether this copy starts without a window: the system started it at
+/// login, rather than a person.
 pub fn quiet() -> bool {
-    std::env::args().any(|arg| arg == FLAG)
+    starts_quiet(
+        std::env::args().any(|arg| arg == FLAG),
+        std::env::var_os(WINDOW_WAS_OPEN).is_some(),
+    )
+}
+
+fn starts_quiet(at_login: bool, window_was_open: bool) -> bool {
+    at_login && !window_was_open
+}
+
+/// An update starts the app again with the arguments it has, the one from
+/// login too. The new copy shows its window if this one does, so the app
+/// does not vanish from under someone who pressed Update.
+pub fn keep_window(app: &tauri::AppHandle) {
+    use tauri::Manager;
+    let open = app
+        .get_webview_window("main")
+        .is_some_and(|window| window.is_visible().unwrap_or(false));
+    if open {
+        std::env::set_var(WINDOW_WAS_OPEN, "1");
+    } else {
+        std::env::remove_var(WINDOW_WAS_OPEN);
+    }
 }
 
 /// Whether the person wants it: on unless they turned it off.
@@ -247,6 +273,13 @@ mod tests {
         assert!(wanted(None));
         assert!(wanted(Some("true")));
         assert!(!wanted(Some("false")));
+    }
+
+    #[test]
+    fn only_a_start_at_login_is_quiet_and_not_after_an_update_with_a_window() {
+        assert!(starts_quiet(true, false));
+        assert!(!starts_quiet(true, true));
+        assert!(!starts_quiet(false, false));
     }
 
     #[test]
