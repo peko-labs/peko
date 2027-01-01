@@ -2,8 +2,9 @@ name: Release Smoke Test
 
 # Installs a published release with install.sh (install.ps1 on Windows) on
 # each supported platform and runs the quick start against a local fake model
-# (scripts/ci/release_smoke.sh). Called by release.yml after a tag's
-# release is published; can also be run by hand against any release.
+# (scripts/ci/release_smoke.sh), then updates the release before it with
+# `peko update`. Called by release.yml after a tag's release is published;
+# can also be run by hand against any release.
 
 on:
   workflow_call:
@@ -50,3 +51,25 @@ jobs:
 
       - name: Run the quick start
         run: scripts/ci/release_smoke.sh check "$HOME/peko-bin"
+
+      # `peko update` goes to the latest release, so this runs for that one
+      # only, from the full release before it.
+      - name: Update the release before it
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          releases="$(gh release list --repo "$GITHUB_REPOSITORY" --exclude-drafts \
+            --exclude-pre-releases --limit 2 --json tagName --jq '.[].tagName' | tr -d '\r')"
+          { read -r latest; read -r before; } <<<"$releases"
+          if [ "${VERSION#v}" != "${latest#v}" ]; then
+            echo "$VERSION is not the latest release ($latest): nothing to update to."
+            exit 0
+          fi
+          scripts/ci/release_smoke.sh install "$before" "$HOME/peko-before"
+          # GitHub allows few unsigned requests from one address, and its
+          # machines share theirs. curl reads this file.
+          export CURL_HOME="$RUNNER_TEMP/curl"
+          mkdir -p "$CURL_HOME"
+          echo "header = \"Authorization: Bearer $GH_TOKEN\"" > "$CURL_HOME/.curlrc"
+          scripts/ci/release_smoke.sh update "$HOME/peko-before" "$VERSION"

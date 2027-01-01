@@ -4,6 +4,7 @@
 #
 #   scripts/ci/release_smoke.sh install <version> <install-dir>
 #   scripts/ci/release_smoke.sh check <install-dir>
+#   scripts/ci/release_smoke.sh update <install-dir> <version>
 #
 # `install` runs this checkout's install.sh (install.ps1 on Windows, under
 # Git Bash) against the GitHub release (version with or without a leading
@@ -13,6 +14,10 @@
 # log → export → daemon stop. It also checks two regressions:
 #   - keyless models run turns and send no Authorization header (#498);
 #   - `peko export` writes into the caller's directory, not the daemon's (#497).
+#
+# `update` starts from an earlier release in `<install-dir>`: a peko talks on
+# it, `peko update` replaces it while the engine runs, and the same peko must
+# answer on `<version>` and still have its messages.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -53,7 +58,8 @@ cmd_install() {
     [ -x "$dir/peko-daemon$EXE" ] || die "peko-daemon not installed in $dir"
 }
 
-cmd_check() {
+# The fake model, and an engine home of its own, for the rest of the script.
+prepare() {
     local dir="$1"
     export PATH="$dir:$PATH"
     export PEKO_UNLOCK_METHOD=passphrase PEKO_MASTER_PASSPHRASE=release-smoke
@@ -88,6 +94,10 @@ cmd_check() {
         curl -fsS --noproxy '*' "http://127.0.0.1:$port/v1/models" >/dev/null 2>&1 && break
         sleep 0.2
     done
+}
+
+cmd_check() {
+    prepare "$1"
 
     step "peko --version"
     # Captured first, not piped: `grep -q` closes the pipe at its first
@@ -114,7 +124,9 @@ cmd_check() {
 
     step "peko send"
     local reply
-    reply="$(peko send smoke-peko "hello")"
+    # The new peko may still be writing its welcome; `--wait` waits for the
+    # answer then too.
+    reply="$(peko send smoke-peko "hello" --wait)"
     echo "$reply"
     grep -q 'ok' <<<"$reply" || die "no reply from the peko"
 
@@ -141,8 +153,52 @@ PY
     echo "release smoke test passed"
 }
 
+say() {
+    local reply
+    reply="$(peko send smoke-peko "$1" --wait)"
+    echo "$reply"
+    grep -q 'ok' <<<"$reply" || die "no reply to '$1'"
+}
+
+cmd_update() {
+    local version="${2#v}" out
+    export PEKO_HOME
+    PEKO_HOME="$(mktemp -d)"
+    SMOKE_PORT="${SMOKE_PORT:-18998}"
+    prepare "$1"
+
+    step "before: $(peko --version)"
+    peko model add --id smoke --api-format openai_completions \
+        --base-url "http://127.0.0.1:$port/v1" --model fake --no-key
+    (cd "$work/daemon-cwd" && peko daemon start)
+    peko create smoke-peko --model smoke --wait-timeout 240
+    say "written before the update"
+
+    step "peko update"
+    peko update --force
+    out="$(peko --version)"
+    echo "$out"
+    grep -q "$version" <<<"$out" || die "peko is not $version after the update"
+
+    step "restart the engine"
+    (cd "$work/daemon-cwd" && peko daemon stop && peko daemon start)
+    out="$(peko daemon status)"
+    echo "$out"
+    grep -q 'Running' <<<"$out" || die "the engine does not run after the update"
+
+    step "the peko answers and has its messages"
+    say "written after the update"
+    peko log smoke-peko --limit 10 | tee "$work/log.txt"
+    grep -q 'before the update' "$work/log.txt" || die "the old message is gone"
+    grep -q 'after the update' "$work/log.txt" || die "the new message is not in the log"
+    (cd "$work/daemon-cwd" && peko daemon stop)
+    echo
+    echo "update test passed"
+}
+
 case "${1:-}" in
     install) shift; cmd_install "$@" ;;
     check) shift; cmd_check "$@" ;;
-    *) echo "usage: $0 install <version> <dir> | check <dir>" >&2; exit 2 ;;
+    update) shift; cmd_update "$@" ;;
+    *) echo "usage: $0 install <version> <dir> | check <dir> | update <dir> <version>" >&2; exit 2 ;;
 esac
