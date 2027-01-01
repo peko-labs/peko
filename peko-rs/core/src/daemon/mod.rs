@@ -385,6 +385,13 @@ impl Daemon {
         // Hold off idle sleep while a peko works (`power.keep_awake`).
         let _keep_awake =
             crate::common::keep_awake::spawn(self.config.config_dir.join("config.toml"));
+        // And, on mains power, while the owner has a phone: nothing on a
+        // phone can wake this computer.
+        let phones = app_state.phones();
+        let _reachable = crate::common::keep_awake::spawn_for_phones(
+            self.config.config_dir.join("config.toml"),
+            move || !phones.devices().is_empty(),
+        );
 
         // Start IPC server (replaces HTTP API per ADR-021)
         let ipc_shutdown_rx = app_state.subscribe_shutdown();

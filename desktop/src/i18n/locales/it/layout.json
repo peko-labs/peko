@@ -35,8 +35,12 @@
     "failedFallback": "il motore è in stato di errore"
   },
   "keepAwake": {
-    "title": "Tieni attivo questo computer mentre un peko lavora",
-    "hint": "Così i peko di questo computer possono finire quello che chiedi loro dagli altri tuoi computer. La sospensione viene impedita solo mentre un peko lavora e per un minuto dopo. Chiudendo il coperchio di un portatile, questo va comunque in sospensione."
+    "title": "Tieni attivo questo computer per i tuoi peko",
+    "hint": "Mentre un peko lavora e, se tra i tuoi dispositivi c'è un telefono, per tutto il tempo in cui questo computer è collegato alla corrente. Un computer sospeso non può essere riattivato dal telefono. Lo schermo si spegne comunque. Chiudendo il coperchio di un portatile, questo va comunque in sospensione."
+  },
+  "openAtLogin": {
+    "title": "Apri Peko Chat quando accedi",
+    "hint": "Dopo un riavvio i tuoi peko tornano appena accedi a questo computer, senza che nessuno apra l'app. Si avvia senza finestra."
   },
   "runtimeBadge": {
     "local": "Locale"

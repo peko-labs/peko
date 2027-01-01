@@ -7,10 +7,10 @@ import { useSetSetting, useSettings } from "../hooks/useSettings";
 export const KEEP_AWAKE_KEY = "power.keep_awake";
 
 /**
- * Whether this computer holds off sleep while one of its pekos works
- * (runtime `common::keep_awake`). On by default: you ask your peko on
- * this computer for work from your laptop, and it should not doze off
- * halfway. Only idle sleep is held off, and only while a peko works.
+ * Whether this computer holds off sleep for its pekos (runtime
+ * `common::keep_awake`): while one works and, on mains power, for as long
+ * as you have a phone, which cannot wake it. On by default. Only idle
+ * sleep is held off.
  */
 export default function KeepAwakeSetting({ className }: { className?: string }) {
   const { t } = useTranslation();

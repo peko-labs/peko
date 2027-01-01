@@ -225,7 +225,11 @@ pub fn settings_list() -> Result<Vec<Setting>, String> {
 pub fn settings_set(key: String, value: String) -> Result<(), String> {
     let mut table = read_config()?;
     set_nested(&mut table, &key, &value);
-    write_config(&config_path()?, &table)
+    write_config(&config_path()?, &table)?;
+    if key == crate::open_at_login::KEY {
+        crate::open_at_login::apply();
+    }
+    Ok(())
 }
 
 // ─── Credential / binding helpers ─────────────────────────────────
