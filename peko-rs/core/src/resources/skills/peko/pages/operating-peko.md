@@ -35,7 +35,7 @@ Reading commands (`list`, `show`, `status`, `log`, `audit`) change nothing.
 
 **Talk to a peko.** `peko send <name> "<message>"`, `peko stop <name>`.
 
-**Your owner's messages to people.** You do not send them with a command: the engine refuses what would go out as your owner when you run it. `Draft` writes one, and your owner sends it. `peko log user:hub:<account>` reads their DM with a person, and `peko channel dms` lists the people they have one with (`waiting`: they have not accepted yet). `peko log` takes a DM's or a group's channel id too.
+**Your owner's messages to people.** No command of yours sends them: the engine refuses. `Draft` writes one, and your owner sends it. `peko log user:hub:<account>` reads their DM with a person, and `peko channel dms` lists the people they have one with (`waiting`: they have not accepted yet). `peko log` takes a DM's or a group's channel id too.
 
 **Who reaches a peko.** What visitors may use is in the peko's `ACCESS.toml` (Peko Chat: the peko's profile, Sharing). Who may talk to it: `peko permissions <name>`, `peko permit`, `peko revoke`. A link for one person: `peko invite <name>`, cancelled with `peko revoke-invite`. Online on PekoHub: `peko register <name>` (private unless `--public`), `peko unregister <name>`.
 
