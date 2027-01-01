@@ -89,6 +89,12 @@ pub struct SendArgs {
     /// peek`). The peko reads the start of that message with yours.
     #[arg(long = "reply-to", value_name = "MSG_ID")]
     pub reply_to: Option<String>,
+
+    /// Send it later: after a while (`30m`, `2h`, `3d`), at a time on this
+    /// computer's clock (`"2027-01-05 09:00"`), or at an RFC 3339 time. The
+    /// engine keeps it until then; see `peko scheduled`.
+    #[arg(long, value_name = "TIME", conflicts_with_all = ["wait", "send_as"])]
+    pub at: Option<String>,
 }
 
 /// Handle the send command
@@ -110,6 +116,10 @@ pub async fn handle_send(args: SendArgs, paths: &GlobalPaths) -> Result<()> {
              peko send my-peko --file prompt.txt\n  \
              echo \"Hello\" | peko send my-peko --stdin"
         );
+    }
+
+    if let Some(at) = &args.at {
+        return send_later(&args, at, message).await;
     }
 
     // ADR-057: the sender identity is derived server-side from the
@@ -200,6 +210,41 @@ pub async fn handle_send(args: SendArgs, paths: &GlobalPaths) -> Result<()> {
         None => peko_auth::ActorRef::User(paths.user().into()),
     };
     process_response_stream(stream, &client, &args, &peer, sent_at).await
+}
+
+/// `--at`: the engine keeps the message and sends it then.
+async fn send_later(args: &SendArgs, at: &str, text: String) -> Result<()> {
+    use peko_core::ipc::packet::ScheduledTarget;
+    let deliver_at = super::scheduled::time(at)?;
+    let target = if let Recipient::Group(slug) = parse_recipient(&args.principal) {
+        ScheduledTarget::Channel {
+            channel: format!("group:{slug}"),
+        }
+    } else if let Some(conversation) = parse_conversation(&args.principal) {
+        let client = DaemonClient::connect()
+            .await
+            .context("Engine is not running. Start it with: peko engine start")?;
+        ScheduledTarget::Channel {
+            channel: conversation_channel(&client, conversation).await?,
+        }
+    } else {
+        ScheduledTarget::Peko {
+            name: args.principal.clone(),
+        }
+    };
+    if args.model.is_some() && !matches!(target, ScheduledTarget::Peko { .. }) {
+        anyhow::bail!("--model chooses a peko's model; this message goes to a conversation");
+    }
+    super::scheduled::add(RequestPacket::ScheduledAdd {
+        request_id: 0,
+        target,
+        text,
+        deliver_at,
+        attachments: absolute_attachments(&args.attach)?,
+        model: args.model.clone(),
+        reply_to: args.reply_to.clone(),
+    })
+    .await
 }
 
 /// The local visitor `--as` names, when it has the `visitor:<id>` shape.
@@ -1000,6 +1045,7 @@ mod tests {
             name: None,
             attach: Vec::new(),
             reply_to: None,
+            at: None,
         }
     }
 

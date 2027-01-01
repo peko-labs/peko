@@ -5666,6 +5666,25 @@ impl AuthenticatedRequest {
                  A peko uses the `Hub` tool, which asks your owner where that is needed",
             );
         }
+        // What these send goes out in the owner's name, or asks someone to be
+        // in touch with them. The owner sees it first (ADR-165).
+        let as_the_owner = matches!(
+            &self.packet,
+            RequestPacket::ChannelPost {
+                sender_name: None,
+                ..
+            } | RequestPacket::ChannelOpenPersonDm { .. }
+                | RequestPacket::ChannelFriendSet { friend: true, .. }
+                | RequestPacket::ScheduledAdd { .. }
+                | RequestPacket::ScheduledUpdate { .. }
+                | RequestPacket::ScheduledSendNow { .. }
+        );
+        if as_the_owner && self.auth.for_a_peko {
+            return Some(
+                "[forbidden] this goes out as your owner, and it was run by a peko. With the \
+                 `Draft` tool your owner sees the message first and sends it",
+            );
+        }
         let yes = match &self.packet {
             RequestPacket::ApprovalDecide { approve, .. }
             | RequestPacket::ChannelPekoApprovalDecide { approve, .. }
@@ -7781,6 +7800,23 @@ mod tests {
             address: "demo".into(),
             confirm: confirm.map(Into::into),
         };
+        let post = |sender: Option<&str>| RequestPacket::ChannelPost {
+            request_id: 1,
+            channel: "dm_x".into(),
+            sender_name: sender.map(Into::into),
+            text: "hi".into(),
+            parent: None,
+            attachments: vec![],
+            model: None,
+            answers: None,
+            reply_to: None,
+            react: None,
+        };
+        let befriend = |friend| RequestPacket::ChannelFriendSet {
+            request_id: 1,
+            account: "a".into(),
+            friend,
+        };
         for (packet, refused) in [
             (decide(true), true),
             (decide(false), false),
@@ -7804,6 +7840,17 @@ mod tests {
                 true,
             ),
             (RequestPacket::Ping { request_id: 1 }, false),
+            (post(None), true),
+            (post(Some("nori")), false),
+            (befriend(true), true),
+            (befriend(false), false),
+            (
+                RequestPacket::ScheduledSendNow {
+                    request_id: 1,
+                    id: "a".into(),
+                },
+                true,
+            ),
             (
                 RequestPacket::PekoSandbox {
                     request_id: 1,

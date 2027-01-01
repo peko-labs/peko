@@ -284,13 +284,16 @@ impl TunnelChannelPort {
             )
             .await?;
         // A request for the same pair is moot: this answers it.
-        let _ = self.local.take_dm_request(&channel).await;
+        let asked = self.local.take_dm_request(&channel).await.ok().flatten();
         if created {
             // Hub ADR-021 D1: asking someone is saying they are a friend.
             self.say_friend(&account, &peer, true).await;
         }
         if self.kept_closed(&account, &peer).await {
             // Looking at it asks nobody anything.
+        } else if let Some(request) = asked.filter(|r| r.account == account) {
+            // What they wrote with it comes over, as with an accept.
+            self.open_requested(&request).await?;
         } else if self.peer_routes(&channel, &peer).await.is_empty() {
             self.send_person_dm_invite(&channel, &account, &peer).await;
         } else {
@@ -469,7 +472,7 @@ impl TunnelChannelPort {
     /// An invite in a DM held here: accepted before (here, or on another
     /// device whose list reached this one), so the asker's runtime is a
     /// route; in a `closed` one it is a request again.
-    async fn asked_in_held_dm(&self, request: &DmRequest, closed: bool) {
+    async fn asked_in_held_dm(self: &Arc<Self>, request: &DmRequest, closed: bool) {
         if closed {
             if let Err(e) = self.local.save_dm_request(request).await {
                 warn!(channel = %request.channel, "DM request not kept: {e}");
@@ -483,6 +486,19 @@ impl TunnelChannelPort {
             .await;
         self.announce_route(&request.channel, Some(&request.source_runtime))
             .await;
+        // Two people who asked each other may both have written already.
+        self.catch_up(&request.channel);
+    }
+
+    /// Fetch what `channel` lacks here, in the background.
+    fn catch_up(self: &Arc<Self>, channel: &ChannelId) {
+        let port = Arc::clone(self);
+        let channel = channel.clone();
+        tokio::spawn(async move {
+            if let Err(e) = port.sync_history(&channel).await {
+                debug!(%channel, "DM not caught up yet: {e}");
+            }
+        });
     }
 
     /// Open the DM a kept request asks for, as someone everyone may message
@@ -625,13 +641,7 @@ impl TunnelChannelPort {
             .await?;
         self.announce_route(channel, Some(&request.source_runtime))
             .await;
-        let port = Arc::clone(self);
-        let caught = channel.clone();
-        tokio::spawn(async move {
-            if let Err(e) = port.sync_history(&caught).await {
-                debug!(channel = %caught, "accepted DM not caught up yet: {e}");
-            }
-        });
+        self.catch_up(channel);
         Ok(PersonDm {
             channel: channel.clone(),
             peer: request.from.clone(),
@@ -914,12 +924,7 @@ impl TunnelChannelPort {
                 .await?;
         }
         self.announce_route(&channel, None).await;
-        let port = Arc::clone(self);
-        tokio::spawn(async move {
-            if let Err(e) = port.sync_history(&channel).await {
-                debug!(%channel, "DM from another device not caught up yet: {e}");
-            }
-        });
+        self.catch_up(&channel);
         Ok(())
     }
 }

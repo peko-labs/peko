@@ -11363,6 +11363,88 @@ mod tests {
         assert_eq!(people, [format!("user:hub:{eve}")]);
     }
 
+    /// Nobody's first words are lost when the answer to a request is to
+    /// write back instead of pressing Accept, nor when two people ask each
+    /// other at the same time.
+    #[tokio::test]
+    async fn first_messages_arrive_without_an_accept() {
+        use crate::tunnel::hub_directory::FakeAgentDirectory;
+        use peko_channel::{ChannelPort, Checkpoint};
+
+        for at_the_same_time in [false, true] {
+            let people = [(); 2].map(|()| uuid::Uuid::new_v4().to_string());
+            let mut rts = Vec::new();
+            let mut accounts = Vec::new();
+            for account in &people {
+                let rt = DmRuntime::new(Arc::new(FakeAgentDirectory::new())).await;
+                rt.app
+                    .tunnel_channel_port()
+                    .local()
+                    .link_local_user(&rt.app.runtime_did(), account)
+                    .await
+                    .unwrap();
+                accounts.push((rt.app.runtime_did(), account.clone()));
+                rts.push(rt);
+            }
+            let [mut a, mut b]: [DmRuntime; 2] = rts.try_into().ok().unwrap();
+            let mut channel = None;
+            for (first, other, text) in [(true, &people[1], "hi b"), (false, &people[0], "hi a")] {
+                let rt = if first { &a } else { &b };
+                let opened = rt
+                    .ipc(RequestPacket::ChannelOpenPersonDm {
+                        request_id: 1,
+                        account: other.clone(),
+                        name: None,
+                    })
+                    .await;
+                let ResponsePacket::ChannelPersonDmOpened { channel: dm, .. } = opened else {
+                    panic!("{opened:?}");
+                };
+                rt.ipc(RequestPacket::ChannelPost {
+                    request_id: 2,
+                    channel: dm.as_str().into(),
+                    sender_name: None,
+                    text: text.into(),
+                    parent: None,
+                    attachments: Vec::new(),
+                    model: None,
+                    answers: None,
+                    reply_to: None,
+                    react: None,
+                })
+                .await;
+                channel = Some(dm);
+                if !at_the_same_time {
+                    // `b` holds the request before writing.
+                    route_account(&mut [&mut a, &mut b], &accounts).await;
+                }
+            }
+            let channel = channel.unwrap();
+            let mut seen = Vec::new();
+            for _ in 0..100 {
+                route_account(&mut [&mut a, &mut b], &accounts).await;
+                seen.clear();
+                for rt in [&a, &b] {
+                    let port = rt.app.tunnel_channel_port();
+                    let events = port.peek(&channel, &Checkpoint::zero()).await.unwrap();
+                    let mut texts: Vec<String> =
+                        posts(&events).into_iter().map(|(_, t)| t).collect();
+                    texts.sort();
+                    seen.push(texts);
+                }
+                if seen.iter().all(|texts| texts.len() == 2) {
+                    break;
+                }
+                tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+            }
+            assert_eq!(
+                seen,
+                [["hi a", "hi b"], ["hi a", "hi b"]],
+                "at the same time: {at_the_same_time}"
+            );
+        }
+    }
+
     /// A PekoHub that keeps one account's friends (Hub ADR-021).
     #[derive(Default)]
     struct FriendsHub {

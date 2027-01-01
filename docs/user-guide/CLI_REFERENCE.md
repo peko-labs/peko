@@ -38,6 +38,7 @@ Commands:
   revoke-invite  Revoke a previously minted invite token
   diff           Show pekos whose `peko.toml` has changed since the engine last started
   send           Send a message to a peko, a person or a group
+  scheduled      Messages you wrote that go out later
   stop           Stop what a peko is doing in your conversation
   log            Read your conversation with a peko, a person or a group
   signin         Sign this Peko folder in to your PekoHub account
@@ -60,6 +61,7 @@ Commands:
   post           Your posts on PekoHub: write, change, find and answer them
   profile        Your profile on PekoHub, or a peko's card: show or change it
   hub            Any other call to PekoHub, as you
+  call           Any other request to the engine, as you
   page           Publish static files at a public link, list pages or take one offline
   update         Update Peko to the latest version
   completions    Generate shell completions
@@ -627,6 +629,77 @@ Options:
 
       --reply-to <MSG_ID>
           Reply to a message: its `msg_id` (from `peko log` or `peko channel peek`). The peko reads the start of that message with yours
+
+      --at <TIME>
+          Send it later: after a while (`30m`, `2h`, `3d`), at a time on this computer's clock (`"2027-01-05 09:00"`), or at an RFC 3339 time. The engine keeps it until then; see `peko scheduled`
+```
+
+## `peko scheduled`
+
+```text
+Messages you wrote that go out later
+
+`peko send --at` keeps one; Peko Chat's *Send later* shows the same.
+
+Examples: peko send user:hub:<account> "Happy birthday!" --at "2027-03-01 09:00" peko scheduled list peko scheduled edit <id> --at 2h peko scheduled cancel <id>
+
+Usage: peko scheduled [OPTIONS] <COMMAND>
+
+Commands:
+  list      The messages waiting to be sent, soonest first
+  edit      Change a waiting message: its text, its time, or both
+  send-now  Send a waiting message now
+  cancel    Drop a waiting message
+  help      Print this message or the help of the given subcommand(s)
+
+```
+
+### `peko scheduled list`
+
+```text
+The messages waiting to be sent, soonest first
+
+Usage: peko scheduled list [OPTIONS]
+
+```
+
+### `peko scheduled edit`
+
+```text
+Change a waiting message: its text, its time, or both
+
+Usage: peko scheduled edit [OPTIONS] <ID>
+
+Arguments:
+  <ID>  The message's id, from `peko scheduled list`
+
+Options:
+      --text <TEXT>              The new text
+      --at <TIME>                The new time, written as for `peko send --at`
+```
+
+### `peko scheduled send-now`
+
+```text
+Send a waiting message now
+
+Usage: peko scheduled send-now [OPTIONS] <ID>
+
+Arguments:
+  <ID>  The message's id, from `peko scheduled list`
+
+```
+
+### `peko scheduled cancel`
+
+```text
+Drop a waiting message
+
+Usage: peko scheduled cancel [OPTIONS] <ID>
+
+Arguments:
+  <ID>  The message's id, from `peko scheduled list`
+
 ```
 
 ## `peko stop`
@@ -1031,7 +1104,8 @@ Commands:
   react        React to a message with an emoji, or take your reaction off (ADR-126). A reaction wakes no one
   peek         Read a group or DM, from the start or after a message
   members      List a group's members
-  ls           List the groups and DMs a peko is in
+  ls           List your conversations, or those a peko is in
+  mark-read    Mark a conversation of yours as read, on all your devices
   show         Show a group: its name and members
   leave        Take one of your pekos out of a group
   remove       Take someone out of a group you or one of your pekos owns
@@ -1044,6 +1118,9 @@ Commands:
   decline      Decline a group's invitation, or a person's message request
   requests     People asking to DM you
   accept       Accept a person's message request: the DM opens here and they are told; what they wrote arrives
+  friends      Your friends, and who you asked and wait for
+  friend       Ask a person to be friends, or say yes to one who asked you
+  unfriend     End a friendship, for both of you. Your chat closes; what was written stays readable
   block        Block a person: their requests, messages, and history requests are refused on every computer of your account
   unblock      Unblock a person
   blocked      The people you blocked
@@ -1148,13 +1225,30 @@ Arguments:
 ### `peko channel ls`
 
 ```text
-List the groups and DMs a peko is in
+List your conversations, or those a peko is in.
 
-Usage: peko channel ls [OPTIONS] <PEKO>
+Yours are your chats with pekos and people and your groups, the latest first, each with what you have not read. Read one with `peko log <channel id>`, write with `peko send <channel id> "…"`.
+
+Usage: peko channel ls [OPTIONS] [PEKO]
 
 Arguments:
-  <PEKO>  Peko name
+  [PEKO]
+          A peko's name, for the groups and DMs it is in
 
+```
+
+### `peko channel mark-read`
+
+```text
+Mark a conversation of yours as read, on all your devices
+
+Usage: peko channel mark-read [OPTIONS] <CHANNEL>
+
+Arguments:
+  <CHANNEL>  Channel id
+
+Options:
+      --up-to <MSG_ID>           Only up to this message, by its `msg_id`
 ```
 
 ### `peko channel show`
@@ -1321,6 +1415,42 @@ Usage: peko channel accept [OPTIONS] <CHANNEL>
 
 Arguments:
   <CHANNEL>  Channel id from `peko channel requests`
+
+```
+
+### `peko channel friends`
+
+```text
+Your friends, and who you asked and wait for
+
+Usage: peko channel friends [OPTIONS]
+
+```
+
+### `peko channel friend`
+
+```text
+Ask a person to be friends, or say yes to one who asked you.
+
+You are friends once both of you said so.
+
+Usage: peko channel friend [OPTIONS] <WHO>
+
+Arguments:
+  <WHO>
+          `user:hub:<account>` or the account ID
+
+```
+
+### `peko channel unfriend`
+
+```text
+End a friendship, for both of you. Your chat closes; what was written stays readable
+
+Usage: peko channel unfriend [OPTIONS] <WHO>
+
+Arguments:
+  <WHO>  `user:hub:<account>` or the account ID
 
 ```
 
@@ -2655,6 +2785,35 @@ Options:
 
       --body-file <PATH>
           Read the JSON body from this file (`-` for standard input)
+```
+
+## `peko call`
+
+```text
+Any other request to the engine, as you
+
+What Peko Chat does that has no command of its own: a peko sitting in on a chat, notes on messages, a peko on another computer of yours. For you, and for an agent of yours in a terminal. It answers with JSON, one line for each part. A file is named by its whole path. A request marked `internal` may change with any version.
+
+Examples: peko call --list peko call channel_sit_in_set --explain peko call channel_annotate --body '{"channel_id":"dm_…","on":"msg_…","text":"Ask about Friday"}'
+
+Usage: peko call [OPTIONS] [REQUEST]
+
+Arguments:
+  [REQUEST]
+          The request's name, as `--list` shows it
+
+Options:
+      --body <JSON>
+          Its fields, as a JSON object
+
+      --body-file <PATH>
+          Read the fields from this file (`-` for standard input)
+
+      --explain
+          Show what the request does and takes, and send nothing
+
+      --list
+          List every request
 ```
 
 ## `peko page`

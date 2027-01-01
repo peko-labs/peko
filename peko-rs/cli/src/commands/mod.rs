@@ -11,6 +11,7 @@
 
 pub mod audit;
 pub mod auth;
+pub mod call;
 pub mod channel;
 pub mod code;
 pub mod config;
@@ -30,6 +31,7 @@ pub mod principal;
 pub mod profile;
 pub mod quota;
 pub mod runtime;
+pub mod scheduled;
 pub mod secret;
 pub mod send;
 pub mod signin;
@@ -115,6 +117,18 @@ pub enum Commands {
     ///   peko send user:hub:<account> "Hello"
     ///   peko send group:eng "Hello"
     Send(send::SendArgs),
+
+    /// Messages you wrote that go out later
+    ///
+    /// `peko send --at` keeps one; Peko Chat's *Send later* shows the same.
+    ///
+    /// Examples:
+    ///   peko send user:hub:<account> "Happy birthday!" --at "2027-03-01 09:00"
+    ///   peko scheduled list
+    ///   peko scheduled edit <id> --at 2h
+    ///   peko scheduled cancel <id>
+    #[command(subcommand)]
+    Scheduled(scheduled::ScheduledCommands),
 
     /// Stop what a peko is doing in your conversation
     ///
@@ -349,6 +363,20 @@ pub enum Commands {
     ///   peko hub get /v1/me/friends
     ///   peko hub post /v1/reports --body '{"target":"p_…","reason":"spam"}'
     Hub(hub::HubArgs),
+
+    /// Any other request to the engine, as you
+    ///
+    /// What Peko Chat does that has no command of its own: a peko sitting in
+    /// on a chat, notes on messages, a peko on another computer of yours.
+    /// For you, and for an agent of yours in a terminal. It answers with
+    /// JSON, one line for each part. A file is named by its whole path. A
+    /// request marked `internal` may change with any version.
+    ///
+    /// Examples:
+    ///   peko call --list
+    ///   peko call channel_sit_in_set --explain
+    ///   peko call channel_annotate --body '{"channel_id":"dm_…","on":"msg_…","text":"Ask about Friday"}'
+    Call(call::CallArgs),
 
     /// Publish static files at a public link, list pages or take one offline
     #[command(subcommand)]

@@ -56,6 +56,7 @@ private `pekohub` repository.
 - [`Workflow` and run tokens (ADR-061 phase 2b)](#workflow-and-run-tokens-adr-061-phase-2b)
 - [Async task delivery (ADR-063)](#async-task-delivery-adr-063)
 - [Scheduled messages](#scheduled-messages)
+- [Peko Chat from the command line](#peko-chat-from-the-command-line)
 - [Actor identity (ADR-073, ADR-081)](#actor-identity-adr-073-adr-081)
 
 ## PekoHub from the command line
@@ -83,6 +84,40 @@ peko hub post /v1/reports --body '{"target":"'"$POST"'","reason":"spam"}'
 pictures are paths there too, and the engine sizes and packs them.
 PekoHub decides what a computer may do there. A refusal is on standard error
 in PekoHub's words, with its status, and the command exits with 1.
+
+## Peko Chat from the command line
+
+What the owner does in Peko Chat, an agent they run in a terminal does with the
+same IPC requests. The daily ones have commands:
+
+```sh
+peko channel ls --json                       # the owner's conversations, with unread counts
+peko log "$CHANNEL" --json                   # read one
+peko channel mark-read "$CHANNEL"
+peko send "$CHANNEL" "On my way"             # a peko, a person, a DM or a group
+peko send ada "Morning report, please" --at "2027-01-04 08:00"
+peko scheduled list
+peko channel friend "$ACCOUNT"
+```
+
+`peko call` sends any other request of the [IPC schema](ipc-schema.json) by its
+name, and prints each answer as one line of JSON without its `request_id`. An
+error is on standard error and the command exits with 1.
+
+```sh
+peko call --list
+peko call channel_sit_in_set --explain       # its fields and their types
+peko call channel_sit_in_set --body '{"channel_id":"'"$CHANNEL"'","on":"others","principal":"ada"}'
+```
+
+Requests outside the stable set can change between versions; `--explain` shows
+what the installed one takes.
+
+From a program that runs for a peko, `peko call` does not run, and the engine
+refuses `ChannelPost` without a `sender_name`, `ChannelOpenPersonDm`,
+`ChannelFriendSet` that adds a friend, and `ScheduledAdd`, `ScheduledUpdate` and
+`ScheduledSendNow`. They would speak as the owner. A peko has the `Draft` tool,
+whose message the owner sends.
 
 `peko page publish`, `restore` and `remove` print their review and ask. With
 `--yes` they apply it, also where nobody is at a terminal.

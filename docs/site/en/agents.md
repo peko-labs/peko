@@ -78,13 +78,32 @@ peko engine status
 
 Each peko is a folder of plain files under `~/.peko/pekos/<name>/`: `peko.toml` (definition), `roles/*.md` (its jobs), `kb/` (memory), `skills/`, `mcp/`. Capabilities are added by editing those files; edits apply on the peko's next turn.
 
+## The person's conversations
+
+You can do in a terminal what the person does in Peko Chat.
+
+```bash
+peko channel ls --json                    # their conversations, with unread counts
+peko log <channel>                        # read one
+peko channel mark-read <channel>
+peko send <channel> "…"                   # a person, a group or a peko
+peko send <name> "…" --at "2027-01-04 08:00"
+peko scheduled list
+peko channel requests                     # people asking to message them
+peko channel friend <account>
+```
+
+For anything else the app does, `peko call --list` names every request, `peko call <request> --explain` shows its fields, and `peko call <request> --body '<json>'` sends it.
+
+A message to a person or a group goes out at once, in the person's name. Show them the text and get a yes before you send it, unless they gave you the exact words.
+
 ## Reach other computers
 
 ```bash
-peko runtime register
+peko signin
 ```
 
-It prints a code. Show it to the person to approve on pekohub.ai. Afterwards pekos are addressed as `@owner/name`.
+It prints an address and a code for the person to approve. Afterwards pekos are addressed as `@owner/name`.
 
 ## Full reference
 

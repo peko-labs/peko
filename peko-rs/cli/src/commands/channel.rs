@@ -133,11 +133,27 @@ pub enum ChannelCommands {
         json: bool,
     },
 
-    /// List the groups and DMs a peko is in.
+    /// List your conversations, or those a peko is in.
+    ///
+    /// Yours are your chats with pekos and people and your groups, the
+    /// latest first, each with what you have not read. Read one with
+    /// `peko log <channel id>`, write with `peko send <channel id> "…"`.
     Ls {
-        /// Peko name.
+        /// A peko's name, for the groups and DMs it is in.
         #[arg(value_name = "PEKO")]
-        principal: String,
+        principal: Option<String>,
+        /// Output as JSON.
+        #[arg(long)]
+        json: bool,
+    },
+
+    /// Mark a conversation of yours as read, on all your devices.
+    MarkRead {
+        /// Channel id.
+        channel: String,
+        /// Only up to this message, by its `msg_id`.
+        #[arg(long, value_name = "MSG_ID")]
+        up_to: Option<String>,
         /// Output as JSON.
         #[arg(long)]
         json: bool,
@@ -296,6 +312,34 @@ pub enum ChannelCommands {
     Accept {
         /// Channel id from `peko channel requests`.
         channel: String,
+        /// Output as JSON.
+        #[arg(long)]
+        json: bool,
+    },
+
+    /// Your friends, and who you asked and wait for.
+    Friends {
+        /// Output as JSON.
+        #[arg(long)]
+        json: bool,
+    },
+
+    /// Ask a person to be friends, or say yes to one who asked you.
+    ///
+    /// You are friends once both of you said so.
+    Friend {
+        /// `user:hub:<account>` or the account ID.
+        who: String,
+        /// Output as JSON.
+        #[arg(long)]
+        json: bool,
+    },
+
+    /// End a friendship, for both of you. Your chat closes; what was written
+    /// stays readable.
+    Unfriend {
+        /// `user:hub:<account>` or the account ID.
+        who: String,
         /// Output as JSON.
         #[arg(long)]
         json: bool,
@@ -466,6 +510,10 @@ impl ChannelCommands {
             | ChannelCommands::Peek { json, .. }
             | ChannelCommands::Members { json, .. }
             | ChannelCommands::Ls { json, .. }
+            | ChannelCommands::MarkRead { json, .. }
+            | ChannelCommands::Friends { json }
+            | ChannelCommands::Friend { json, .. }
+            | ChannelCommands::Unfriend { json, .. }
             | ChannelCommands::Show { json, .. }
             | ChannelCommands::Leave { json, .. }
             | ChannelCommands::Remove { json, .. }
@@ -838,7 +886,34 @@ pub async fn handle_channel(cmd: ChannelCommands, paths: &GlobalPaths) -> Result
             }
             Ok(())
         }
-        ChannelCommands::Ls { principal, .. } => {
+        ChannelCommands::Ls {
+            principal: None, ..
+        } => list_mine(json).await,
+        ChannelCommands::MarkRead { channel, up_to, .. } => {
+            let at = up_to.is_none().then(|| chrono::Utc::now().to_rfc3339());
+            person_request(RequestPacket::ChannelMarkRead {
+                request_id: 0,
+                channel: channel.clone(),
+                msg_id: up_to,
+                at,
+            })
+            .await?;
+            if json {
+                println!("{}", serde_json::json!({ "read": channel }));
+            } else {
+                println!("Marked {channel} as read.");
+            }
+            Ok(())
+        }
+        ChannelCommands::Friends { .. } => {
+            print_friends(RequestPacket::ChannelFriends { request_id: 0 }, json).await
+        }
+        ChannelCommands::Friend { who, .. } => print_friends(friend_set(&who, true), json).await,
+        ChannelCommands::Unfriend { who, .. } => print_friends(friend_set(&who, false), json).await,
+        ChannelCommands::Ls {
+            principal: Some(principal),
+            ..
+        } => {
             let packet = RequestPacket::ChannelList {
                 request_id: 0,
                 principal_name: principal.clone(),
@@ -1432,6 +1507,112 @@ pub async fn handle_channel(cmd: ChannelCommands, paths: &GlobalPaths) -> Result
             print_blocked(resp, json)
         }
     }
+}
+
+/// One request about the person's own conversations.
+async fn person_request(packet: RequestPacket) -> Result<ResponsePacket> {
+    DaemonClient::connect()
+        .await
+        .context("Engine is not running. Start it with: peko engine start")?
+        .request_response(packet)
+        .await
+}
+
+/// `peko channel ls` without a peko: the person's own conversations.
+async fn list_mine(json: bool) -> Result<()> {
+    let resp = person_request(RequestPacket::ChannelReadState { request_id: 0 }).await?;
+    let ResponsePacket::ChannelReadStateResult { mut channels, .. } = resp else {
+        return Err(peko_core::ipc::unexpected_response(&resp));
+    };
+    channels.sort_by(|a, b| b.last_at.cmp(&a.last_at));
+    let mut rows = Vec::new();
+    for one in channels {
+        // A DM is called what its other member is; a group has a name.
+        let name = match &one.peer {
+            Some(peer) => peer.display_name.clone().or_else(|| peer.name.clone()),
+            None => match person_request(RequestPacket::ChannelInfo {
+                request_id: 0,
+                channel: one.channel.to_string(),
+            })
+            .await
+            {
+                Ok(ResponsePacket::ChannelInfoResult { name, .. }) => Some(name),
+                _ => None,
+            },
+        };
+        rows.push((name, one));
+    }
+    if json {
+        let rows = rows
+            .iter()
+            .map(|(name, one)| {
+                let mut row = serde_json::to_value(one)?;
+                row["name"] = serde_json::json!(name);
+                Ok(row)
+            })
+            .collect::<Result<Vec<_>>>()?;
+        println!("{}", serde_json::to_string_pretty(&rows)?);
+    } else if rows.is_empty() {
+        println!("You have no conversations yet.");
+    } else {
+        for (name, one) in &rows {
+            println!("{}", my_conversation_line(name.as_deref(), one));
+        }
+    }
+    Ok(())
+}
+
+fn my_conversation_line(
+    name: Option<&str>,
+    one: &peko_core::ipc::packet::ChannelReadInfo,
+) -> String {
+    let (kind, who) = match &one.peer {
+        Some(peer) if peer.kind == "principal" => ("peko", "unnamed peko"),
+        Some(_) => ("person", "unnamed person"),
+        None => ("group", "unnamed group"),
+    };
+    let mut line = format!("{}  ({kind})  {}", name.unwrap_or(who), one.channel);
+    if one.unread > 0 {
+        line.push_str(&format!("  {} unread", one.unread));
+    }
+    if let Some(sitting) = &one.sit_in {
+        line.push_str(&format!("  {} sits in", sitting.peko.name));
+    }
+    line
+}
+
+fn friend_set(who: &str, friend: bool) -> RequestPacket {
+    RequestPacket::ChannelFriendSet {
+        request_id: 0,
+        account: who.strip_prefix("user:hub:").unwrap_or(who).to_string(),
+        friend,
+    }
+}
+
+/// Send `packet` and print the friends list it is answered with.
+async fn print_friends(packet: RequestPacket, json: bool) -> Result<()> {
+    let resp = person_request(packet).await?;
+    let ResponsePacket::ChannelFriendsResult { list, .. } = resp else {
+        return Err(peko_core::ipc::unexpected_response(&resp));
+    };
+    if json {
+        println!("{}", serde_json::to_string_pretty(&list)?);
+        return Ok(());
+    }
+    if list.friends.is_empty() && list.waiting.is_empty() {
+        println!("You have no friends on your list yet.");
+    }
+    for (rows, after) in [(&list.friends, ""), (&list.waiting, "  (asked)")] {
+        for one in rows {
+            let name = one.name.as_deref().unwrap_or("unnamed person");
+            let handle = match &one.handle {
+                Some(handle) => format!(" @{handle}"),
+                None => String::new(),
+            };
+            println!("{name}{handle}  user:hub:{}{after}", one.account);
+        }
+    }
+    Ok(())
 }
 
 /// `peko channel dms`: one line per DM with a person, as name, address,

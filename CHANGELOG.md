@@ -25,6 +25,10 @@ All notable changes to Peko.
 - **Setup asks for macOS's permissions while you are there:** Desktop, Documents
   and Downloads, the screen and other apps. A peko no longer meets the question
   when you are out. Settings → This computer has the same buttons.
+- **An agent in your terminal can do what you do in Peko Chat,** Claude Code for
+  example. `peko channel ls` shows your own conversations and what is unread,
+  `peko send --at` and `peko scheduled` send later, and `peko channel friend`
+  adds a friend. `peko call` sends the engine any other request Peko Chat makes.
 
 ### Changed
 
@@ -33,9 +37,16 @@ All notable changes to Peko.
   jobs, when your phone could not wake it. The screen still turns off, and on
   battery only a working peko keeps it awake, as before. The same setting turns
   both off.
+- **A peko cannot write to people as you from its shell.** With `peko send` or
+  `peko channel post` it could, without the card that shows you the message
+  first. The engine now refuses, and the peko drafts it for you to send.
 
 ### Fixed
 
+- **The first messages of a new chat are not lost.** When someone asked to
+  message you and you wrote back from their name instead of pressing Accept, or
+  when you both wrote at the same time, what each had said before never reached
+  the other.
 - **A peko added to a group leaves the old messages alone.** It answered what had
   been said before it came, one message after another. It still reads them when it
   needs to.
