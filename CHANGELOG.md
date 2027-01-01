@@ -9,6 +9,10 @@ All notable changes to Peko.
 - **Peko Chat opens when you log in to your computer,** without a window, so
   your pekos are back after a restart and your phone reaches them. Turn it off in
   Settings → This computer.
+- **A peko whose model stopped working is put right from your phone.** When its
+  key is refused, its ChatGPT sign-in has ended or its plan is used up, you give a
+  new key, sign in again or choose another model of that computer, and see at once
+  whether it answers. Needs the next version of the phone app.
 
 ### Changed
 
