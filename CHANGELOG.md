@@ -34,6 +34,8 @@ All notable changes to Peko.
 
 ### Fixed
 
+- **A model's new key works at once in chats that are already open.** Their next
+  messages still went out with the old key until Peko was started again.
 - **An engine that keeps stopping is started again by itself,** after a minute
   and then less often, instead of waiting for someone at the computer to press
   Restart.
