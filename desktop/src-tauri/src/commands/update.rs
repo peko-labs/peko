@@ -77,6 +77,25 @@ fn has_update_key(config: &tauri::Config) -> bool {
         .is_some_and(|key| !key.trim().is_empty())
 }
 
+/// The update feed, where this install can replace itself from it. The
+/// engine reads it for the owner's phone (`sidecar`).
+pub fn feed(app: &AppHandle) -> Option<String> {
+    if !this_install_can_update() || !has_update_key(app.config()) {
+        return None;
+    }
+    app.config()
+        .plugins
+        .0
+        .get("updater")?
+        .get("endpoints")?
+        .get(0)?
+        .as_str()
+        .map(str::to_string)
+}
+
+/// One update at a time: the button here and the one on a phone.
+static INSTALLING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
 /// Ask the update feed whether a newer version exists.
 #[tauri::command]
 pub async fn update_check(app: AppHandle) -> Result<UpdateStatus, String> {
@@ -109,6 +128,9 @@ pub async fn update_install(app: AppHandle) -> Result<(), String> {
     if !this_install_can_update() {
         return Err("This install can't update itself.".to_string());
     }
+    let _one = INSTALLING
+        .try_lock()
+        .map_err(|_| "An update is already being installed.".to_string())?;
     let Some(update) = app
         .updater()
         .map_err(|e| e.to_string())?

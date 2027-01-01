@@ -46,6 +46,11 @@ const EXIT_LIMIT: Duration = Duration::from_secs(5);
 
 const STATE_EVENT: &str = "engine-state-changed";
 const VERSION_MISMATCH_EVENT: &str = "engine-version-mismatch";
+/// Where the engine reads whether a newer version exists, for the owner's
+/// phone (the engine's `phone_update`).
+const UPDATE_FEED_ENV: &str = "PEKO_UPDATE_FEED";
+/// The line on its stderr that asks this app to install it.
+const UPDATE_INSTALL_LINE: &str = "PEKO_UPDATE_INSTALL";
 
 #[derive(Error, Debug)]
 pub enum SupervisorError {
@@ -560,6 +565,11 @@ impl Supervisor {
         if let Some(home) = crate::home::home_for_engine() {
             command = command.env("PEKO_HOME", home);
         }
+        // Where this app can replace itself, the engine offers the newer
+        // version to the owner's phone and hands the press back (below).
+        if let Some(feed) = crate::commands::update::feed(&self.app_handle) {
+            command = command.env(UPDATE_FEED_ENV, feed);
+        }
         command
             .spawn()
             .map_err(|e| SupervisorError::Spawn(e.to_string()))
@@ -979,6 +989,18 @@ async fn drive_events(
 
 fn handle_stderr_line(inner: &Arc<Mutex<Inner>>, app: &AppHandle, generation: u64, line: &str) {
     push_log(inner, line);
+
+    // The owner pressed Update on their phone.
+    if line == UPDATE_INSTALL_LINE {
+        let app = app.clone();
+        let inner = inner.clone();
+        tauri::async_runtime::spawn(async move {
+            if let Err(e) = crate::commands::update::update_install(app).await {
+                push_log(&inner, &format!("[supervisor] update from the phone: {e}"));
+            }
+        });
+        return;
+    }
 
     // Parse `PEKO_VERSION=x.y.z` (runtime writes this as the FIRST
     // line of stderr in sidecar mode; see ADR-043 §2.3).

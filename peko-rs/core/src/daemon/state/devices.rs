@@ -378,6 +378,8 @@ impl AppState {
             "models" | "model_use" | "model_key" | "model_sign_in" => {
                 self.verb_models(device, verb, args).await
             }
+            "update" => self.verb_update(device, false).await,
+            "update_install" => self.verb_update(device, true).await,
             "browsers" => self.verb_browsers().await,
             "browser" => self.verb_browser(device, args).await,
             "stop" => self.verb_stop(args).await,
@@ -7150,6 +7152,16 @@ mod tests {
             let error = rig.ask(verb, args).await.unwrap_err();
             assert!(error.starts_with(code), "{verb}: {error}");
         }
+    }
+
+    #[tokio::test]
+    async fn an_engine_nobody_can_update_from_afar_says_so() {
+        let mut rig = Rig::new().await;
+        let offer = rig.ask("update", json!({})).await.unwrap();
+        assert_eq!(offer["current"], crate::VERSION);
+        assert_eq!(offer["can_install"], false);
+        let refused = rig.ask("update_install", json!({})).await.unwrap_err();
+        assert!(refused.starts_with("[bad_request]"), "{refused}");
     }
 
     #[tokio::test]
