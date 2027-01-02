@@ -115,9 +115,25 @@ pub(crate) fn before_runtime_context(text: &str) -> &str {
         .map_or(text, |at| text[..at].trim_end())
 }
 
-/// Leaves the runtime's own context out of `messages` and drops those that
-/// held nothing else. For the recent messages kept beside a summary: the next
-/// turn is given all of its context again, so the old copies only take room.
+/// What the time line of an earlier turn starts with. Only the turn at hand
+/// has a "current" time.
+pub const PAST_TIME_HEAD: &str = "Time then: ";
+
+/// The time the runtime's own context in `text` gives, if any. It dates what
+/// was said in that turn ("tomorrow").
+pub(crate) fn told_time(text: &str) -> Option<&str> {
+    text[before_runtime_context(text).len()..]
+        .lines()
+        .find_map(|line| {
+            line.strip_prefix("Current time: ")
+                .or_else(|| line.strip_prefix(PAST_TIME_HEAD))
+        })
+}
+
+/// Leaves the runtime's own context out of `messages`, except the line with
+/// the time, and drops those that held nothing else. For the recent messages
+/// kept beside a summary: the next turn is given all of its context again, so
+/// the old copies only take room.
 pub fn drop_runtime_context(messages: &mut Vec<peko_message::LlmMessage>) {
     use peko_message::{ContentBlock, MessageRole};
     messages.retain_mut(|message| {
@@ -132,8 +148,13 @@ pub fn drop_runtime_context(messages: &mut Vec<peko_message::LlmMessage>) {
             if said == text.len() {
                 return true;
             }
+            let time = told_time(text).map(|time| {
+                let gap = if said > 0 { "\n\n" } else { "" };
+                format!("{gap}<runtime-context>\n{PAST_TIME_HEAD}{time}\n</runtime-context>")
+            });
             text.truncate(said);
-            said > 0
+            text.push_str(&time.unwrap_or_default());
+            !text.is_empty()
         });
         !message.content.is_empty()
     });
@@ -631,6 +652,9 @@ mod tests {
             LlmMessage::user(format!("hello\n\n{context}")),
             LlmMessage::assistant(context),
             LlmMessage::user("see <runtime-context>"),
+            LlmMessage::user(
+                "<runtime-context>\nCurrent time: Friday\n\n## Memory\nx\n</runtime-context>",
+            ),
         ];
         drop_runtime_context(&mut messages);
         let texts: Vec<_> = messages
@@ -640,6 +664,10 @@ mod tests {
                 other => panic!("{other:?}"),
             })
             .collect();
-        assert_eq!(texts, ["hello", context, "see <runtime-context>"]);
+        let time = "<runtime-context>\nTime then: Friday\n</runtime-context>";
+        assert_eq!(texts, ["hello", context, "see <runtime-context>", time]);
+        let once = messages.clone();
+        drop_runtime_context(&mut messages);
+        assert_eq!(messages, once);
     }
 }

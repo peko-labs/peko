@@ -2500,7 +2500,7 @@ The `details` of a `compaction`:
 }
 ```
 
-`phase` is `pre_turn`, `mid_turn` or `standalone_turn`. `user_messages` holds the user messages of the summarized part word for word (oldest first, each at most 2,000 characters, chosen newest first within 20,000 tokens or `keep_recent_tokens`, whichever is less), so what was asked survives the summary; the runtime's `<runtime-context>` blocks are not among them, and one stored there by 0.20.0 or earlier is not shown; §5.7.5 shows how it is given back to the model. `summarized_through` is the `id` of the last event the summary covers (empty when it covers none); the messages after it are loaded beside the summary (§5.7.2). It is absent in files written before it existed.
+`phase` is `pre_turn`, `mid_turn` or `standalone_turn`. `user_messages` holds the user messages of the summarized part word for word (oldest first, each at most 2,000 characters, chosen newest first within 20,000 tokens or `keep_recent_tokens`, whichever is less), so what was asked survives the summary, each after the time of its turn in brackets when that is known; the runtime's `<runtime-context>` blocks are not among them, and one stored there by 0.20.0 or earlier is not shown; §5.7.5 shows how it is given back to the model. `summarized_through` is the `id` of the last event the summary covers (empty when it covers none); the messages after it are loaded beside the summary (§5.7.2). It is absent in files written before it existed.
 
 ---
 
@@ -2627,7 +2627,7 @@ Compaction triggers when **any** condition is met:
 2. **Reserved headroom**: `estimated_tokens >= (context_window - reserve_tokens)`, where the reserve counts as at most half the window
 3. **Size**: `estimated_tokens >= auto_threshold_tokens`
 
-So by default a conversation is summarized at 100,000 tokens on a model with a window of about 118,000 or more, and at 85% of the window on a smaller one. The recent messages kept beside a summary lose their `<runtime-context>` blocks, in memory and when the session is loaded again: the next turn carries all of the context anyway.
+So by default a conversation is summarized at 100,000 tokens on a model with a window of about 118,000 or more, and at 85% of the window on a smaller one. The recent messages kept beside a summary lose their `<runtime-context>` blocks, except the time line that dates them (sent as `Time then:`), in memory and when the session is loaded again: the next turn carries all of the context anyway.
 
 The same goes for what came before a long pause. When a conversation has been quiet for an hour or more, the next turn is sent the older messages without their `<runtime-context>` blocks, except the time line that dates them (sent as `Time then:`), and carries the current context once, with a line that says how long the pause was. The pause is read from the saved times of the messages, so later turns leave out the same blocks. The session file keeps them.
 
@@ -2736,7 +2736,7 @@ Keep the summary under 200 words
 </user-messages>
 ```
 
-The summarizer is sent each message up to 100,000 bytes, each tool call with up to 1,000 bytes of its arguments, and each tool result up to 4,000 bytes. A longer one loses its middle.
+The summarizer is sent each message up to 100,000 bytes, each tool call with up to 1,000 bytes of its arguments, and each tool result up to 4,000 bytes. A longer one loses its middle. It is told when each turn was said, from the time line of that turn's `<runtime-context>` block, and asked to write dates instead of words like "tomorrow".
 
 File operations are tracked across compactions by scanning tool calls in the messages being summarized.
 

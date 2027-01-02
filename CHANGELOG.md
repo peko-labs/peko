@@ -59,6 +59,9 @@ All notable changes to Peko.
 
 ### Fixed
 
+- **A summarized chat keeps its days.** When a long chat was summarized, your
+  peko no longer knew when things were said, and could take last week's
+  "tomorrow" for tomorrow. The summary now has the dates.
 - **Adding a person by their @handle works.** "Message a person" and the Message
   button beside someone PekoHub's search found answered that it expected an
   account ID. You have to be signed in to PekoHub.
