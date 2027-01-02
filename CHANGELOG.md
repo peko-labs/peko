@@ -32,6 +32,9 @@ All notable changes to Peko.
 
 ### Changed
 
+- **A chat you come back to after an hour or more costs less.** Your peko no
+  longer sends its model every old copy of its memory, skills and other notes
+  again, only the current one. What you both said stays.
 - **A computer that is plugged in stays awake for your phone.** With a phone
   among your devices, the computer no longer goes to sleep on its own between
   jobs, when your phone could not wake it. The screen still turns off, and on

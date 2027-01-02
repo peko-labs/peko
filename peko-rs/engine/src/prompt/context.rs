@@ -57,6 +57,23 @@ const SPEAK_FIRST_AGAIN: &str = "The person has heard nothing from you since the
     response: {\"react\": \"<one emoji>\", \"parent\": \"<id of the message above>\"} for a quick \
     job, {\"text\": \"<one short line>\"} for longer work.";
 
+/// The line that says how long the conversation was quiet before this turn.
+/// The current time alone is not enough: among the other sections it is easy
+/// to miss, and a "tomorrow" said last week is then taken for the day after
+/// today.
+#[must_use]
+pub fn render_pause_section(minutes: i64) -> String {
+    let (count, unit) = match minutes / 60 {
+        hours @ ..48 => (hours, "hour"),
+        hours => (hours / 24, "day"),
+    };
+    let plural = if count == 1 { "" } else { "s" };
+    format!(
+        "The message before this turn is from {count} {unit}{plural} ago. \"Today\" or \
+         \"tomorrow\" said there counts from then, not from now."
+    )
+}
+
 /// The reminder for `iteration`; `told` when the history holds
 /// [`SPEAK_FIRST`] already.
 ///
@@ -131,6 +148,9 @@ pub struct TurnPromptContext {
     /// direct message ([`Self::answers_a_person`]) and the run has not
     /// sent anything there with `ChannelSend`. Rendered by [`render_unheard_section`].
     pub unheard: bool,
+    /// How long the conversation was quiet before this turn, when that was
+    /// long. Set on the first iteration. Rendered by [`render_pause_section`].
+    pub paused_minutes: Option<i64>,
     /// Quota-tripped rising-edge flag (`false` ⇒ `{{quota_tripped}}` not
     /// rendered). Set by `build_turn_context` on the iteration the
     /// principal's `QuotaMeter` first trips; cleared on subsequent
