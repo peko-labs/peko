@@ -7122,7 +7122,7 @@
         },
         "open": {
           "default": false,
-          "description": "Anyone can join it, and then read the post.",
+          "description": "It is public: its invite links may go to anyone, who can then join\nand read the post.",
           "type": "boolean"
         },
         "slug": {
