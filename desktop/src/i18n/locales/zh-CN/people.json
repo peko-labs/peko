@@ -34,5 +34,6 @@
   "message": "发消息",
   "requestHint": "对方会收到一条消息请求。你写的内容会在对方接受后送达。发出请求表示你把对方当作好友，对方接受后你们互为好友。",
   "noSuchHandle": "PekoHub 上没有 @{{handle}} 这个用户。",
+  "noAccountId": "PekoHub 没有说明 @{{handle}} 是哪个账户。请向对方要账户 ID。",
   "signInFirst": "登录 PekoHub 后才能与其他用户聊天。"
 }

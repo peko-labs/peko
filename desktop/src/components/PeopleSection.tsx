@@ -212,6 +212,7 @@ export function MessagePersonForm({ onClose }: { onClose: () => void }) {
       if ("account" in who) return personDmOpen(who.account, name.trim() || undefined);
       const found = await hubPerson(configuredHubUrl(settings), who.handle);
       if (!found) throw new Error(t("people.noSuchHandle", { handle: who.handle }));
+      if (!found.id) throw new Error(t("people.noAccountId", { handle: who.handle }));
       return personDmOpen(found.id, name.trim() || found.displayName || undefined);
     },
     onSuccess: (channelId) => {

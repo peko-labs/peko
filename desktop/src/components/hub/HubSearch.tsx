@@ -372,6 +372,7 @@ function PersonRow({ person, hubUrl }: { person: PersonHit; hubUrl: string }) {
       if (!bundle) throw new Error(t("people.signInFirst"));
       const found = await hubPerson(hubUrl, person.handle);
       if (!found) throw new Error(t("people.noSuchHandle", { handle: person.handle }));
+      if (!found.id) throw new Error(t("people.noAccountId", { handle: person.handle }));
       return personDmOpen(found.id, person.name || found.displayName || undefined);
     },
     onSuccess: (channelId) => {

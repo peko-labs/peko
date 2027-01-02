@@ -552,7 +552,7 @@ pub async fn hub_account_bio_set(
 #[derive(Debug, Serialize, Clone)]
 #[serde(rename_all = "camelCase")]
 pub struct HubPersonFace {
-    /// Their PekoHub account ID.
+    /// Their PekoHub account ID; empty when PekoHub did not say it.
     pub id: String,
     pub handle: String,
     pub display_name: Option<String>,
@@ -570,6 +570,9 @@ pub struct HubPersonFace {
 struct HubPersonRow {
     #[serde(default)]
     id: Option<String>,
+    /// The account ID where `id` is the public `@handle`.
+    #[serde(default)]
+    account_id: Option<String>,
     handle: String,
     #[serde(default)]
     display_name: Option<String>,
@@ -644,7 +647,8 @@ pub async fn hub_people(
 
 /// A person's public profile on PekoHub by handle (`GET
 /// /v1/people/:handle`): their face and bio. `None` when no one has the
-/// handle.
+/// handle. Asked with the sign-in, if there is one: PekoHub names the
+/// account ID only to someone signed in.
 #[tauri::command]
 pub async fn hub_person(
     state: tauri::State<'_, AppState>,
@@ -659,21 +663,30 @@ pub async fn hub_person(
     {
         return Err("not a handle".to_string());
     }
+    let api = crate::clients::hub_origin::hub_api_base(&hub);
     let url = hub_url(&hub, &format!("/v1/people/{handle}"))?;
     let host = host_of(&url);
-    let answer = send(
-        state.http.get(url).header("Accept", "application/json"),
-        &host,
-    )
-    .await?;
+    let mut ask = state.http.get(url).header("Accept", "application/json");
+    if let Some(token) = crate::clients::hub_auth::access_token(&state.http, &api).await {
+        ask = ask.bearer_auth(token);
+    }
+    let answer = send(ask, &host).await?;
     if answer.status == 404 {
         return Ok(None);
     }
     if !(200..300).contains(&answer.status) {
         return Err(format!("{host} answered {} for @{handle}", answer.status));
     }
-    let row: HubPersonRow = serde_json::from_str(&answer.body).map_err(|e| e.to_string())?;
+    let row = person_by_handle(&answer.body)?;
     Ok(Some(face_of(&state.http, row).await))
+}
+
+/// A `GET /v1/people/:handle` answer. Its `id` is `@handle`, no account
+/// ID to start a chat with.
+fn person_by_handle(body: &str) -> Result<HubPersonRow, String> {
+    let mut row: HubPersonRow = serde_json::from_str(body).map_err(|e| e.to_string())?;
+    row.id = row.account_id.take();
+    Ok(row)
 }
 
 /// ADR-137 D7: the person's sign-in picture again.
@@ -834,6 +847,17 @@ fn urlencoding_segment(segment: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+
+    /// The account ID is what PekoHub says it is, never the `@handle`.
+    #[test]
+    fn a_person_by_handle_has_their_account_id_or_none() {
+        let id = |body: &str| super::person_by_handle(body).unwrap().id;
+        assert_eq!(
+            id(r#"{"id":"@noah","handle":"noah","accountId":"7a1d0c7e-52c4-4c58-9d0b-3f0a6c1e2b11"}"#).as_deref(),
+            Some("7a1d0c7e-52c4-4c58-9d0b-3f0a6c1e2b11")
+        );
+        assert_eq!(id(r#"{"id":"@noah","handle":"noah"}"#), None);
+    }
 
     /// The webview gets only an `https` image as a picture.
     #[tokio::test]

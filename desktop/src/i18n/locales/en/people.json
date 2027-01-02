@@ -34,5 +34,6 @@
   "message": "Message",
   "requestHint": "They get a message request. What you write reaches them once they accept. Asking says they are your friend, and accepting makes it mutual.",
   "noSuchHandle": "No one on PekoHub goes by @{{handle}}.",
+  "noAccountId": "PekoHub did not say which account @{{handle}} is. Ask them for their account ID.",
   "signInFirst": "Sign in to PekoHub to chat with other people."
 }
