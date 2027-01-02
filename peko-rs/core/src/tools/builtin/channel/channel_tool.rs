@@ -2,11 +2,9 @@
 //!
 //! Actions: `create` a group, `invite` an actor into one, `leave` it, set
 //! its own `wake` policy there, choose the `role` its turns run in a
-//! channel (ADR-087), `register` it on PekoHub
-//! change its `board` (ADR-101), and
-//! read a channel's `info`. DMs are opened
-//! by `ChannelSend` and keep their members and wake policy: only `info`
-//! and `role` accept one.
+//! channel (ADR-087), change its `board` (ADR-101), and read a channel's
+//! `info`. DMs are opened by `ChannelSend` and keep their members and wake
+//! policy: only `info` and `role` accept one.
 //!
 //! Whoever a call names (`actor`, `members`) is made an address in
 //! `look_up_names`: once the floor lets the call through, and before the
