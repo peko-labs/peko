@@ -970,7 +970,7 @@ pub(super) async fn final_message_note(
         .and_then(peko_channel::ChannelId::parse);
     let own = match (channel, ctx.principal_id.clone()) {
         (Some(channel), Some(id)) => {
-            super::suggest::is_conversation_session(port, &channel, &PrincipalId(id), ctx)
+            super::ask::is_conversation_session(port, &channel, &PrincipalId(id), ctx)
                 .await
                 .unwrap_or(true)
         }
@@ -1100,7 +1100,7 @@ impl ChannelSendTool {
             .map(|p| peko_subject::PrincipalId(p.to_string()))
             .ok_or_else(|| anyhow::anyhow!("ChannelSend requires a peko"))?;
         anyhow::ensure!(
-            super::suggest::is_conversation_session(self.port.as_ref(), &channel, &principal, ctx)
+            super::ask::is_conversation_session(self.port.as_ref(), &channel, &principal, ctx)
                 .await?,
             "ChannelSend: only the conversation's own turn posts there without 'to'; this \
              run reports back to the one that started it — put what you found in your result"

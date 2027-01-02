@@ -369,7 +369,7 @@ Refused: your own session or one above it, and compact or `overwrite` on a sessi
                 "role": {
                     "type": "string",
                     "minLength": 1,
-                    "description": "new, resume: a RoleCatalog id (default worker, the role for one delegated task)"
+                    "description": "new, resume: an id from Available Roles (default worker, the role for one delegated task)"
                 },
                 "path": {
                     "type": "string",

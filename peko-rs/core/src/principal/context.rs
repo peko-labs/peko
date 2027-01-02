@@ -448,7 +448,7 @@ pub(crate) async fn ensure_principal_tool_bag(
         // A transported principal can retain its owner id while its workspace
         // changes. Drop the old workspace bag before installing the new one.
         if installed.contains_key(principal_id) {
-            for tool in ["Skill", "RoleCatalog"] {
+            for tool in ["Skill"] {
                 core.catalog().unregister(tool, principal_id).await;
             }
             installed.remove(principal_id);
@@ -500,8 +500,7 @@ fn resolve_channel_port() -> Arc<dyn peko_channel::ChannelPort> {
 /// The handlers resolve the workspace from the hook context at invoke
 /// time and re-scan `<workspace>/roles/` / `<workspace>/skills/` /
 /// `<workspace>/workflows/` whenever the scanned files' mtimes change,
-/// so one registration serves all principals. `RoleCatalog` is installed
-/// once per principal and reads the workspace roles on invocation.
+/// so one registration serves all principals.
 ///
 /// MCP connections and catalogs belong to `PrincipalMcpRuntime` (ADR-075).
 ///
@@ -939,12 +938,7 @@ mod tooling_install_tests {
             .unwrap();
         }
         ensure_principal_tool_bag(runtime.clone(), original.path(), &owner).await;
-        let old_role_tool = runtime
-            .catalog()
-            .get("RoleCatalog", &owner)
-            .await
-            .unwrap()
-            .0;
+        let old_skill = runtime.catalog().get("Skill", &owner).await.unwrap().0;
         std::fs::remove_dir_all(original.path()).unwrap();
         ensure_principal_tool_bag(runtime.clone(), moved.path(), &owner).await;
         let skill = runtime.catalog().get("Skill", &owner).await.unwrap().0;
@@ -955,22 +949,12 @@ mod tooling_install_tests {
                 .unwrap()["body"],
             "Moved"
         );
-        let new_role_tool = runtime
-            .catalog()
-            .get("RoleCatalog", &owner)
-            .await
-            .unwrap()
-            .0;
-        assert!(!Arc::ptr_eq(&old_role_tool, &new_role_tool));
+        let new_skill = runtime.catalog().get("Skill", &owner).await.unwrap().0;
+        assert!(!Arc::ptr_eq(&old_skill, &new_skill));
         ensure_principal_tool_bag(runtime.clone(), moved.path(), &owner).await;
         assert!(Arc::ptr_eq(
-            &new_role_tool,
-            &runtime
-                .catalog()
-                .get("RoleCatalog", &owner)
-                .await
-                .unwrap()
-                .0
+            &new_skill,
+            &runtime.catalog().get("Skill", &owner).await.unwrap().0
         ));
     }
 

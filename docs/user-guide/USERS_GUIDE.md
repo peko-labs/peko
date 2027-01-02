@@ -608,9 +608,9 @@ stop the engine and run `peko vault migrate --to passphrase` (or
 Every peko has the same built-in tools: files and shell (`Read`, `Write`,
 `Edit`, `Glob`, `Grep`, `Bash`), searching the web (`WebSearch`), reading a
 public web page by its address (`Fetch`), a browser you share with your pekos for pages that need one
-(`Browser`; see [below](#the-browser-you-share-with-your-pekos)), delegation (`Agent`, `RoleCatalog`,
+(`Browser`; see [below](#the-browser-you-share-with-your-pekos)), delegation (`Agent`,
 `Skill`), its own sessions, channels and contacts, sending you files
-(`Attach`), suggesting replies you can send with a tap (`Suggest`), asking
+(`Attach`), suggesting replies you can send with a tap or asking
 you questions on one card you answer together (`Ask`), asking you for a
 token or key without it passing through the chat (`Secret`: you answer on a
 card in the Peko app or with `peko secret set`), undoing what one of its

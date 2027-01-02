@@ -30,7 +30,6 @@ pub mod draft;
 mod find;
 mod introduce;
 pub(crate) mod invite_links;
-pub mod suggest;
 pub use annotate::{AnnotateTool, ANNOTATE_TOOL_NAME};
 pub use ask::{AskTool, ASK_TOOL_NAME};
 pub use attach::{AttachTool, ATTACH_TOOL_NAME};
@@ -41,8 +40,6 @@ pub use channel_send::{
 };
 pub use channel_tool::{ChannelTool, CHANNEL_TOOL_NAME};
 pub use draft::{DraftTool, DRAFT_TOOL_NAME};
-pub use introduce::{IntroduceTool, INTRODUCE_TOOL_NAME};
-pub use suggest::{SuggestTool, SUGGEST_TOOL_NAME};
 
 /// The log line of the message `reference` names: a post's line `id` as it
 /// is, or its `msg_id`. ChannelRead shows both, so a model copies either;

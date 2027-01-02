@@ -1759,7 +1759,7 @@ async fn the_memory_run_schedules_nothing() {
 #[tokio::test]
 async fn a_late_result_says_it_is_the_memory_runs() {
     let h = ToolHarness::with_router_timeout(1).await;
-    h.register(Arc::new(Nap("RoleCatalog"))).await;
+    h.register(Arc::new(Nap("ToolLog"))).await;
     let executor = h
         .tooling
         .async_executor_for(
@@ -1770,7 +1770,7 @@ async fn a_late_result_says_it_is_the_memory_runs() {
     for (job, limited) in [("memory", true), ("round", true), ("keepalive", false)] {
         let mut caller = Caller::acting_for(scheduled(job));
         caller.session = format!("session-{job}");
-        let receipt = h.call_as(&caller, "RoleCatalog", json!({"ms": 1500})).await;
+        let receipt = h.call_as(&caller, "ToolLog", json!({"ms": 1500})).await;
         assert_eq!(receipt.ok()["_async_status"], "queued", "{job}");
         let mut waited = 0;
         let inbox = loop {

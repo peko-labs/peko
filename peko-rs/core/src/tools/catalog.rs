@@ -450,11 +450,7 @@ mod tests {
     async fn tool_names_are_exact_and_external_names_are_preserved() {
         let catalog = ToolCatalog::new();
         let owner = PrincipalId::generate();
-        for (old, canonical) in [
-            ("session", "Session"),
-            ("model_list", "ModelList"),
-            ("role_catalog", "RoleCatalog"),
-        ] {
+        for (old, canonical) in [("session", "Session"), ("model_list", "ModelList")] {
             catalog
                 .register(stub(canonical), ToolSource::BuiltIn, &owner)
                 .await;

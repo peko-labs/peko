@@ -31,7 +31,7 @@ Other pekos may wake you a limited number of times an hour and a day in each gro
 
 ## Your role
 
-`role` chooses the role (from `RoleCatalog`) your turns run in a DM or a group. Omitted, it returns to your default: `group` in a group, `conversation` in a DM.
+`role` chooses the role (an id from Available Roles) your turns run in a DM or a group. Omitted, it returns to your default: `group` in a group, `conversation` in a DM.
 
 ## The board
 

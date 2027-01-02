@@ -31,7 +31,6 @@ pub(crate) mod test_harness;
 pub mod machines;
 pub mod model_call;
 pub mod model_list;
-pub mod role_catalog;
 pub mod tool_log;
 pub mod web_search;
 pub mod workflow;
@@ -42,10 +41,7 @@ pub use async_control::{AsyncRuntime, AsyncTool, SharedAsyncRuntime};
 pub use bash::BashTool;
 pub use browser::BrowserTool;
 pub use changes::ChangesTool;
-pub use channel::{
-    AnnotateTool, AskTool, AttachTool, ChannelReadTool, ChannelSendTool, DraftTool, IntroduceTool,
-    SuggestTool,
-};
+pub use channel::{AnnotateTool, AskTool, AttachTool, ChannelReadTool, ChannelSendTool, DraftTool};
 pub use computer::ComputerTool;
 pub use fetch::{FetchTool, FETCH_TOOL_NAME};
 pub use fs::{EditTool, GlobTool, GrepTool, ReadTool, WriteTool};
@@ -57,7 +53,6 @@ pub use messaging::{
 pub use model_call::{ModelCallTool, MODEL_CALL_TOOL_NAME};
 pub use model_list::{ModelListTool, MODEL_LIST_TOOL_NAME};
 pub use plan::PlanTool;
-pub use role_catalog::AgentCatalogTool;
 pub use secret::SecretTool;
 pub use session::caller_aware::CallerAwareSessionTool;
 pub use session::{SessionInfo, SessionTool, SharedSessionRuntime};

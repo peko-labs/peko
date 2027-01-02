@@ -3512,7 +3512,7 @@ async fn execute_subagent_task(
                     )
                     .await
                 {
-                    info!("conversation turn ended quietly after Ask/Suggest; replying with the text beside the call");
+                    info!("conversation turn ended quietly after Ask; replying with the text beside the call");
                     final_answer = reply;
                 }
             }

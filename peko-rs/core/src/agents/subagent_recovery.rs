@@ -43,9 +43,9 @@ impl ResultRecovery {
         }
     }
 
-    /// The reply a conversation turn wrote beside its `Ask` or `Suggest`
-    /// call (ADR-114 D2), from messages written from `since` on. Those tools
-    /// stage what goes with the reply, and some models write the reply in
+    /// The reply a conversation turn wrote beside its `Ask` call
+    /// (ADR-114 D2), from messages written from `since` on. That tool
+    /// stages what goes with the reply, and some models write the reply in
     /// the same message as the call, then end with `NO_REPLY`; only the
     /// final message would be posted. `None` when the run made no such
     /// call with text beside it.
@@ -64,9 +64,10 @@ impl ResultRecovery {
             .take_while(|msg| msg.timestamp >= since)
             .filter(|msg| matches!(msg.role, MessageRole::Assistant))
             .find_map(|msg| {
-                let calls_reply_tool = msg.content.iter().any(|c| {
-                    matches!(c, ContentBlock::ToolCall { name, .. } if name == "Ask" || name == "Suggest")
-                });
+                let calls_reply_tool = msg
+                    .content
+                    .iter()
+                    .any(|c| matches!(c, ContentBlock::ToolCall { name, .. } if name == "Ask"));
                 let text: String = msg
                     .content
                     .iter()
@@ -237,7 +238,7 @@ mod tests {
         history
     }
 
-    /// ADR-114 D2: the text beside this run's `Ask`/`Suggest` call is its
+    /// ADR-114 D2: the text beside this run's `Ask` call is its
     /// reply; narration beside other tools and earlier runs' text are not.
     #[test]
     fn the_reply_beside_ask_or_suggest_is_recovered() {

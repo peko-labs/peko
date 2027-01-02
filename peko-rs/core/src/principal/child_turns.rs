@@ -437,8 +437,7 @@ impl PeerChildTurns {
         // path builds no `PrincipalContext`, so without this the peer
         // turn ran with built-ins only — no `Skill` tool, no workspace
         // MCP tools, no `{{roles}}`/`{{skills}}` prompt
-        // sections, and no `RoleCatalog` (the tool the root prompt
-        // advertises). Both installs are idempotent; the tool-bag
+        // sections. Both installs are idempotent; the tool-bag
         // install honors the core's once-gate.
         let core = crate::principal::context::ensure_principal_tool_bag(
             tooling,

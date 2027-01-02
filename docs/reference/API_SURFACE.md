@@ -432,8 +432,8 @@ request of kind `draft`; `ApprovalInfo.draft` holds the message, and
 `channel_drafts { channel_id }` → `channel_drafts_result { drafts: [{ peko,
 request }] }` lists one conversation's, for local callers. A phone reads a
 waiting draft's files with the `file` verb, the draft's id as `msg_id`.
-`Introduce` (`tools::builtin::IntroduceTool`, `principal::introductions`)
-files one of kind `introduction`, whose parts are in
+`Channel` `introduce`, and `create` with one person (`principal::introductions`),
+file one of kind `introduction`, whose parts are in
 `ApprovalInfo.introduction`; approving it makes the group and its link, or
 takes the owner's address, and sends it to the person as the peko.
 `Hub` (`tools::builtin::HubTool`, `principal::publications`) files one of kind
@@ -908,8 +908,7 @@ carries an optional model and `when: Option<FireWhen>` (ADR-083;
 `principal::genesis::fire_when` reads a job's effective `when`. CronRuntime::owns_job_history answers
 history ownership for reaped one-shot jobs, whose runs outlive the job. The
 test-support feature exposes peko_cron::testing::FileCronRuntime, a runtime over
-real CronScheduler files. AgentCatalogTool (RoleCatalog) is workspace-only:
-from_workspace scans roles/ on every call.
+real CronScheduler files.
 Task/Plan/Cron use the existing exclusive parallel gate for all actions; Async
 retains parallel execution. Domain dispatch preserves the caller ToolContext and
 emits one outer tool.call audit event with tool_name and action (including a declared default; otherwise null when absent or undeclared).
@@ -1310,8 +1309,8 @@ ADR-093: `ChannelEvent::Posted` has `options: Vec<String>` and
 `PostMsg::with_options`; `peko_channel::validate_options` checks them
 against `MIN_OPTIONS` / `MAX_OPTIONS` / `MAX_OPTION_CHARS` (the store calls
 it on every local post). `ResponsePacket::PrincipalSentDone` has
-`options` (serde default empty). The `Suggest` built-in
-(`tools::builtin::SuggestTool`) stages replies for the conversation's reply.
+`options` (serde default empty). The `Ask` built-in's
+`replies` (`tools::builtin::AskTool`) stages them for the conversation's reply.
 
 ADR-114: `peko_protocol::channel` has `Ask`, `Question`, `Answers`, and
 `Pick`; `ChannelEvent::Posted` has `ask: Option<Ask>` and

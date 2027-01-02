@@ -37,7 +37,14 @@ pub const OWNER_ONLY_TOOLS: &[&str] = &[
 /// `ACCESS.toml` section sets `ask_owner`, and then each call waits for
 /// the owner ([`crate::security::judge::owner_decides`], ADR-113 D1).
 pub const CHANNEL_OWNER_ACTIONS: &[&str] = &[
-    "create", "invite", "role", "remove", "register", "link", "join",
+    "create",
+    "invite",
+    "role",
+    "remove",
+    "register",
+    "link",
+    "join",
+    "introduce",
 ];
 
 /// The `Channel` owner action `params` call, if any.
@@ -155,13 +162,15 @@ pub fn action_refusal(
     }
     let action = channel_owner_action(tool_name, params)?;
     // ADR-133 D11: a visitor's run never takes someone out of a group,
-    // not even as a request for the owner.
-    if ask_owner && action != "remove" {
+    // not even as a request for the owner. Nor does it introduce anyone:
+    // that is a request to the owner already, made by their own run.
+    if ask_owner && !matches!(action, "remove" | "introduce") {
         return None;
     }
     let what = match action {
         "role" => "Choosing the role for a conversation",
         "remove" => "Removing someone from a group",
+        "introduce" => "Introducing someone to your owner",
         "join" => "Joining a group",
         "wake" => "Taking a group's posts that address no one",
         _ => "Creating groups and inviting people",
@@ -432,8 +441,7 @@ const MEMORY_RUN_TOOLS: &[&str] = &[
     // The addresses `ChannelSend` takes.
     "Contacts",
     "Agent",
-    // The roles `Agent` takes, and what an agent answers.
-    "RoleCatalog",
+    // What an agent answers.
     "Async",
     "Plan",
     "Task",

@@ -17,16 +17,13 @@ use serde::{Deserialize, Serialize};
 pub const EXEMPT_TOOLS: &[&str] = &[
     "Task",
     "ModelList",
-    "RoleCatalog",
     "Session",
     "ChannelRead",
     "ToolLog",
-    // Stages suggested replies for the run's own reply (ADR-093): text
-    // the person may choose to send, no reach beyond the conversation.
-    "Suggest",
     // Stages questions for the run's reply, or for the run that
-    // delegated it (ADR-114 D2): they ride a reply that is reviewed
-    // already, and an answer carries no authority.
+    // delegated it (ADR-114 D2), or suggested replies (ADR-093): they
+    // ride a reply that is reviewed already, and an answer carries no
+    // authority.
     "Ask",
     // Writes a note for the owner on this computer (ADR-155 D2): it
     // reaches no one else, and the tool itself holds who may write one.
@@ -34,8 +31,6 @@ pub const EXEMPT_TOOLS: &[&str] = &[
     // Files a message for the owner to send (ADR-165): the owner reads
     // all of it and decides, and the tool itself holds who may draft.
     "Draft",
-    // The same for an introduction (ADR-165 D6).
-    "Introduce",
     // Stops the visitor the run acts for (ADR-133 D2): it reaches
     // nothing, and the owner reviews every stop afterwards.
     "Access",

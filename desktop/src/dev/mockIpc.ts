@@ -144,7 +144,7 @@ function mockUsage() {
 
 let mockAccess = {
   visitors: {
-    tools: ["Read", "Glob", "Grep", "Fetch", "Attach", "Suggest"],
+    tools: ["Read", "Glob", "Grep", "Fetch", "Attach", "Ask"],
     mcp: [] as string[],
     read: ["public/", "kb/CONVENTIONS.md"],
     write: [] as string[],

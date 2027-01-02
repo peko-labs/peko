@@ -3,7 +3,7 @@
 //!
 //! A conversation's reply is the run's final text, posted after the run
 //! by [`super::peer_dm::post_peer_dm_reply`] on every reply path. The
-//! `Suggest` tool cannot post it, so it stages its options here, keyed
+//! `Ask` tool cannot post it, so it stages its options here, keyed
 //! by the conversation channel and the principal; the reply post takes
 //! them. Only the conversation's own session may stage (the tool checks
 //! the binding), so one principal has at most one reply pending per
@@ -22,7 +22,7 @@ use peko_protocol::channel::Ask;
 use peko_subject::{ActorRef, PrincipalId};
 
 /// How far back the reply looks for other posts since staging. A
-/// conversation busier than this between a `Suggest` call and the reply
+/// conversation busier than this between an `Ask` call and the reply
 /// drops the options rather than reading further.
 const LOOKBACK: usize = 50;
 

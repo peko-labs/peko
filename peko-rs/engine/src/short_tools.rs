@@ -40,7 +40,7 @@ const MORE: &str = "(Short form: call it with {} to see how to use it.)";
 const SMALL: usize = 500;
 
 /// What a conversation has in short, each with what it is for. A tool the
-/// peko should think of by itself (`Ask`, `Suggest`, `Draft`) is not here,
+/// peko should think of by itself (`Ask`, `Draft`) is not here,
 /// nor is `Access`: with it in short, a small model denied visitors the
 /// wrong tool and answered what they may do without looking.
 const RARE: [(&str, &str); 12] = [
