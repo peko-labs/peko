@@ -2555,7 +2555,9 @@ async fn notify_owner_decided(principal: &Principal, record: &ApprovalRecord) {
     }
 }
 
-/// The note [`notify_owner_decided`] leaves; `None` while pending.
+/// The note [`notify_owner_decided`] leaves; `None` while pending. The id is
+/// for the peko, to know which request this answers: it comes last, so that
+/// the person, and a chat list's one line, read what was decided first.
 fn decision_note(record: &ApprovalRecord) -> Option<String> {
     if super::drafts::is_draft(record) {
         return super::drafts::outcome(record);
@@ -2582,12 +2584,12 @@ fn decision_note(record: &ApprovalRecord) -> Option<String> {
     };
     match record.status {
         ApprovalStatus::Approved => Some(format!(
-            "✅ You approved {}: {what}. It is running now; its result goes back to the \
-             conversation that asked.",
+            "✅ You approved: {what}. It is running now; its result goes back to the \
+             conversation that asked. ({})",
             record.id
         )),
         ApprovalStatus::Denied => Some(format!(
-            "🚫 You denied {}: {what}. Nothing was done.",
+            "🚫 You denied: {what}. Nothing was done. ({})",
             record.id
         )),
         ApprovalStatus::Pending => None,
@@ -2926,13 +2928,15 @@ mod tests {
         record.status = ApprovalStatus::Approved;
         let approved = decision_note(&record).unwrap();
         assert!(
-            approved.starts_with("✅ You approved apr_0123456789ab"),
+            approved.starts_with("✅ You approved: ") && approved.ends_with("(apr_0123456789ab)"),
             "{approved}"
         );
         record.status = ApprovalStatus::Denied;
         let denied = decision_note(&record).unwrap();
         assert!(
-            denied.contains("You denied apr_0123456789ab") && denied.contains("Nothing was done")
+            denied.starts_with("🚫 You denied: ")
+                && denied.ends_with("Nothing was done. (apr_0123456789ab)"),
+            "{denied}"
         );
         // A task handed to the owner is named by its brief's first line.
         record.call.tool_name = "Agent".into();
