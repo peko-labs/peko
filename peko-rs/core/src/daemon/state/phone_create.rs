@@ -31,10 +31,11 @@ fn handle_for(name: &str, taken: &[String]) -> String {
         && joined.len() <= MAX_HANDLE_CHARS;
     let base = if usable { &joined } else { PLAIN_HANDLE };
     let free = |handle: &String| !taken.iter().any(|t| t.eq_ignore_ascii_case(handle));
+    // One number more than there are names: one of them is free.
     std::iter::once(base.to_string())
-        .chain((2..).map(|n| format!("{base}-{n}")))
+        .chain((2..taken.len() + 3).map(|n| format!("{base}-{n}")))
         .find(free)
-        .expect("the numbers do not run out")
+        .unwrap_or_else(|| base.to_string())
 }
 
 impl AppState {
