@@ -1,7 +1,7 @@
 //! A delegated run starts with the tools such work uses in full and the
 //! others in short: the name and the first sentence. The first call to a
 //! short one is not run; from the next request on the run has its full
-//! definition. All 37 definitions are about 90% of what such a run starts
+//! definition. All definitions are about 90% of what such a run starts
 //! with, and few runs use more than the ones kept in full.
 //!
 //! Which tools are in full is read from the history, so a run that goes on

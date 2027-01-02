@@ -3,7 +3,7 @@
 //! Actions: `create` a group, `invite` an actor into one, `leave` it, set
 //! its own `wake` policy there, choose the `role` its turns run in a
 //! channel (ADR-087), `register` it on PekoHub
-//! and make invite `link`s (ADR-092), change its `board` (ADR-101), and
+//! change its `board` (ADR-101), and
 //! read a channel's `info`. DMs are opened
 //! by `ChannelSend` and keep their members and wake policy: only `info`
 //! and `role` accept one.
@@ -67,7 +67,7 @@ impl ChannelTool {
         let channel = json!({"type":"string", "minLength":1,
             "description":"The conversation's id: group:<slug> or chan_…; dm_… for info, role and sit."});
         let actor = json!({"type":"string", "minLength":1,
-            "description":"invite: who to add (your owner, or a peko in Contacts); remove: the member to take out; introduce: the person to put in touch with your owner. An address or a name."});
+            "description":"invite: who to add (your owner, or a peko in Contacts); remove: the member to take out. An address or a name."});
         let members = json!({"type":"array", "items":{"type":"string", "minLength":1},
             "description":"create, invite: who to add, as in `actor`; `owner` is your owner."});
         peko_tools_core::schema::action_schema(&[
@@ -79,7 +79,7 @@ impl ChannelTool {
                         "description":"Optional id slug: the group becomes group:<slug>."},
                     "members": members,
                     "text":{"type":"string", "minLength":1,
-                        "description":"Your message to the person. create: needed with one other person, sent once they are in the group; introduce: sent with your owner's address."}
+                        "description":"Needed with one other person: your message to them, sent once they are in the group."}
                 }, "required":["name"], "additionalProperties":false}),
             ),
             (
@@ -117,13 +117,6 @@ impl ChannelTool {
                     "channel": channel,
                     "actor": actor
                 }, "required":["channel", "actor"], "additionalProperties":false}),
-            ),
-            (
-                "introduce",
-                json!({"type":"object", "properties":{
-                    "actor": actor,
-                    "text":{"type":"string", "minLength":1}
-                }, "required":["actor", "text"], "additionalProperties":false}),
             ),
             (
                 "board",
@@ -716,15 +709,11 @@ impl Tool for ChannelTool {
          allows the group and your message to that person. `invite`: adds your owner or a peko from Contacts (a group you own). \
          `leave`: takes you out. `remove`: takes a member out (a group you own; it does not \
          stop them, see `Access`).\n\
-         - `introduce`: puts a person you already have a direct conversation with in touch with \
-         your owner, just the two of them. On your owner's yes, that person is sent your `text` \
-         with your owner's address, to write to them directly. For a group of the three of you, \
-         `create` one with that person in `members`.\n\
-         - With `introduce`, or `create` with one other person, your owner sees who it is, what \
-         they would get and your exact words, also when they have just asked you for it. The \
-         call returns before they decide: until then nothing is made and the person is told \
-         nothing. You are told in your conversation with your owner what came of it; it lapses \
-         after 24 hours.\n\
+         - With `create` and one other person, your owner sees who it is, what they would get and \
+         your exact words, also when they have just asked you for it. The call returns before \
+         they decide: until then nothing is made and the person is told nothing. You are told in \
+         your conversation with your owner what came of it; it lapses after 24 hours. To put the \
+         two of them in touch without a group, use `Introduce`.\n\
          - `wake`: sets what starts a turn for you in a group.\n\
          - `role`: the role your turns run in a DM or group.\n\
          - `board`: changes a group's board of work.\n\
@@ -744,7 +733,7 @@ impl Tool for ChannelTool {
          it. Only in a turn acting for your owner. Each message costs one turn of your budget.\n\
          In a turn that does not act for your owner, create, invite, join, role and \
          wake `human` are refused, or wait for your owner where your access rules say \
-         to ask; remove and introduce are always refused."
+         to ask; remove is always refused."
             .into()
     }
 
@@ -760,8 +749,7 @@ impl Tool for ChannelTool {
         ctx: &ToolContext,
     ) -> anyhow::Result<Option<Value>> {
         let action = params["action"].as_str().unwrap_or_default();
-        let (Some(id), "create" | "invite" | "remove" | "introduce") =
-            (ctx.principal_id.as_deref(), action)
+        let (Some(id), "create" | "invite" | "remove") = (ctx.principal_id.as_deref(), action)
         else {
             return Ok(None);
         };
@@ -896,27 +884,6 @@ impl Tool for ChannelTool {
                     .await
                     .map_err(|e| anyhow::anyhow!("Channel: remove: {e}"))?;
                 Ok(json!({"channel": channel.as_str(), "removed": removal.address()}))
-            }
-            Some("introduce") => {
-                anyhow::ensure!(
-                    stamp.is_owner(),
-                    "Channel: introduce: only a turn acting for your owner introduces someone to \
-                     them; this turn acts for {}. A note to your owner tells them about this \
-                     person",
-                    crate::security::floor::shown_actor(&stamp.actor)
-                );
-                let principal = self.principal(&id).await?;
-                let owner = principal.config.read().await.owner.clone();
-                let wanted = Wanted {
-                    with: params["actor"].as_str().unwrap_or_default(),
-                    meet: Meet::Chat,
-                    group: "",
-                    text: params["text"].as_str().unwrap_or_default(),
-                };
-                let requests = crate::principal::policy_gate::approvals_dir(&principal);
-                ask_owner(self.port.as_ref(), &requests, &owner, wanted, ctx)
-                    .await
-                    .map_err(|e| anyhow::anyhow!("Channel: introduce: {e:#}"))
             }
             Some("board") => {
                 let channel = self.channel_arg(&params, &stamp).await?;
