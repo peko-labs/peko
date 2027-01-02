@@ -4,10 +4,10 @@
 
 use crate::common::paths::PathResolver;
 use crate::tools::builtin::{
-    channel, messaging, AgentCatalogTool, AnnotateTool, AskTool, AsyncTool, AttachTool, BashTool,
+    channel, messaging, AnnotateTool, AskTool, AsyncTool, AttachTool, BashTool,
     CallerAwareSessionTool, ChannelReadTool, EditTool, FetchTool, GlobTool, GrepTool,
-    ModelCallTool, ModelListTool, PlanTool, ReadTool, SecretTool, SkillTool, SuggestTool, TaskTool,
-    ToolLogTool, WebSearchTool, WorkflowTool, WriteTool,
+    ModelCallTool, ModelListTool, PlanTool, ReadTool, SecretTool, SkillTool, TaskTool, ToolLogTool,
+    WebSearchTool, WorkflowTool, WriteTool,
 };
 use crate::tools::catalog::ToolCatalog;
 use crate::tools::metadata::ToolSource;
@@ -55,15 +55,15 @@ macro_rules! builtin_manifest {
 builtin_manifest! {
     RUNTIME_TOOL_NAMES: Runtime, Runtime, false => [
         "Bash", "Read", "Write", "Edit", "Glob", "Grep",
-        "Cron", "ChannelRead", "Attach", "Suggest", "Ask", "Annotate", "Fetch", "Secret",
+        "Cron", "ChannelRead", "Attach", "Ask", "Annotate", "Fetch", "Secret",
         "Browser", "Computer", "Machines", "Hub", "Page"
     ];
     DAEMON_TOOL_NAMES: Runtime, Daemon, false => ["ModelCall", "WebSearch", "Workflow"];
     DAEMON_CALLER_TOOL_NAMES: Runtime, Daemon, true => ["Session", "Agent"];
-    WORKSPACE_TOOL_NAMES: Principal, Workspace, false => ["Skill", "RoleCatalog"];
+    WORKSPACE_TOOL_NAMES: Principal, Workspace, false => ["Skill"];
     PRINCIPAL_SERVICE_TOOL_NAMES: Principal, PrincipalServices, false => [
         "Task", "Plan", "ChannelSend", "Channel", "Contacts", "ModelList", "MCP", "ToolLog",
-        "Changes", "Access", "Draft", "Introduce"
+        "Changes", "Access", "Draft"
     ];
     ASYNC_TOOL_NAMES: Principal, Async, false => ["Async"];
 }
@@ -158,7 +158,6 @@ pub async fn install_runtime(
         // ADR-088 D7 — the peko sends files in its conversation.
         Arc::new(AttachTool::new(channel_port.clone())),
         // ADR-093 D3 — suggested replies go with the conversation's reply.
-        Arc::new(SuggestTool::new(channel_port.clone())),
         // ADR-114 D2 — questions that wait for an answer.
         Arc::new(AskTool::new(channel_port.clone())),
         // ADR-155 D2 — a note on one message, for the owner.
@@ -238,14 +237,9 @@ pub(crate) async fn install_workspace(
         catalog,
         principal,
         InstallationPhase::Workspace,
-        vec![
-            Arc::new(SkillTool::new(Arc::new(
-                crate::extensions::skill::WorkspaceSkillRuntime::with_bundled(
-                    workspace.join("skills"),
-                ),
-            ))),
-            Arc::new(AgentCatalogTool::from_workspace(workspace.to_path_buf())),
-        ],
+        vec![Arc::new(SkillTool::new(Arc::new(
+            crate::extensions::skill::WorkspaceSkillRuntime::with_bundled(workspace.join("skills")),
+        )))],
     )
     .await
 }
@@ -306,10 +300,6 @@ pub(crate) async fn install_principal_services(
             // approval requests are.
             if let Some(local) = dir.parent() {
                 tools.push(Arc::new(crate::tools::builtin::DraftTool::new(
-                    Arc::clone(&port),
-                    local,
-                )));
-                tools.push(Arc::new(crate::tools::builtin::IntroduceTool::new(
                     Arc::clone(&port),
                     local,
                 )));
@@ -465,62 +455,25 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn principal_services_are_stable_and_role_catalog_refreshes_without_registration() {
+    async fn workspace_tools_are_installed_once_per_principal() {
         let workspace = tempfile::tempdir().unwrap();
-        std::fs::create_dir(workspace.path().join("roles")).unwrap();
         let tooling = ToolingRuntime::standalone();
+        let catalog = tooling.catalog();
         let principal = PrincipalId::generate();
-        install_workspace(tooling.catalog(), workspace.path(), &principal)
+        install_workspace(catalog, workspace.path(), &principal)
             .await
             .unwrap();
-        let roles = tooling
-            .catalog()
-            .get("RoleCatalog", &principal)
-            .await
-            .unwrap()
-            .0;
-        assert_eq!(
-            roles.execute(serde_json::json!({})).await.unwrap()["total"],
-            0
-        );
-        let file = workspace.path().join("roles/worker.md");
-        std::fs::write(&file, "---\nname: Worker\ndescription: Original\n---\nWork").unwrap();
-        assert_eq!(
-            roles.execute(serde_json::json!({})).await.unwrap()["roles"][0]["description"],
-            "Original"
-        );
-        std::fs::write(&file, "---\nname: Worker\ndescription: Updated\n---\nWork").unwrap();
-        assert_eq!(
-            roles.execute(serde_json::json!({})).await.unwrap()["roles"][0]["description"],
-            "Updated"
-        );
-        std::fs::remove_file(file).unwrap();
-        assert_eq!(
-            roles.execute(serde_json::json!({})).await.unwrap()["total"],
-            0
-        );
-        install_workspace(tooling.catalog(), workspace.path(), &principal)
+        let skill = catalog.get("Skill", &principal).await.unwrap().0;
+        install_workspace(catalog, workspace.path(), &principal)
             .await
             .unwrap();
         assert!(Arc::ptr_eq(
-            &roles,
-            &tooling
-                .catalog()
-                .get("RoleCatalog", &principal)
-                .await
-                .unwrap()
-                .0
+            &skill,
+            &catalog.get("Skill", &principal).await.unwrap().0
         ));
-        assert!(tooling
-            .catalog()
-            .get("Skill", PrincipalId::system())
-            .await
-            .is_none());
-        assert!(tooling
-            .catalog()
-            .get("RoleCatalog", &PrincipalId::generate())
-            .await
-            .is_none());
+        for other in [PrincipalId::system(), &PrincipalId::generate()] {
+            assert!(catalog.get("Skill", other).await.is_none());
+        }
     }
 
     #[tokio::test]

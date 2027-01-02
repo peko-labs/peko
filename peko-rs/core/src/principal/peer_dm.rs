@@ -496,7 +496,7 @@ pub(crate) async fn post_peer_dm_reply(
     // ADR-095 D7: a turn keeps the id its DM had when it began. Signing
     // in or out meanwhile moved the DM; the reply follows it.
     let channel = &port.forwarded(channel).await;
-    // Suggested replies the run staged with `Suggest` (ADR-093 D3) and
+    // Suggested replies the run staged with `Ask` (ADR-093 D3) and
     // questions it staged with `Ask` (ADR-114 D2) go on this post; a run
     // without a reply drops them.
     let extras = super::reply_options::take(port.as_ref(), channel, principal).await;
@@ -1088,7 +1088,7 @@ mod tests {
         );
     }
 
-    /// ADR-093 D3: the reply carries what the run staged with `Suggest`
+    /// ADR-093 D3: the reply carries what the run staged with `Ask`
     /// (after the person's message), and returns it; an empty reply
     /// drops the staged options instead of saving them for later.
     #[tokio::test]

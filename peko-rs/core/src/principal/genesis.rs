@@ -1041,14 +1041,15 @@ pub fn seed_default_roles(workspace: &std::path::Path) -> Result<Vec<&'static st
 /// old hash, every peko seeded with it keeps that role for good
 /// (2026-11-09: four `conversation` seeds were missed this way).
 #[cfg(test)]
-const CURRENT_ROOT_SEED: &str = "f46e9ee76a7288c63055fd4682b44b1420543d358515e758f7e40ccf2e70e21f";
+const CURRENT_ROOT_SEED: &str = "0df5a4c753d0c662ac2fcad605ddc6edb90db54d880f29abf7137b317291ebea";
 #[cfg(test)]
 const CURRENT_CONVERSATION_SEED: &str =
-    "1b1b276c9524898a984e8082fef03fae2d8a5eef51f84379d2b54bff4d0eaec8";
+    "e83691a89a5d4ba9db8d948344820abc8935b1498948f72790714d1c81ac0df6";
 #[cfg(test)]
-const CURRENT_GROUP_SEED: &str = "44f787ffb154ded8b563aa64f564a89d68fa61d8aa7a6596b0cbe3682c279536";
+const CURRENT_GROUP_SEED: &str = "4938284145c6564c626efe2cea10a1311954b64c1b1230bca090c75dde03681b";
 /// Earlier `group` seeds (see [`PREVIOUS_ROOT_SEEDS`]).
 const PREVIOUS_GROUP_SEEDS: &[&str] = &[
+    "44f787ffb154ded8b563aa64f564a89d68fa61d8aa7a6596b0cbe3682c279536",
     "1717986508f49b01ea7df88804f2d4d7e3ad21123cd7a5fd766fae4b3a08e74c",
     "72a20a6fc3415014c03f41ebfbc8201ae302814ee22b20bfe121e484886a52de",
     "5a38093cb0bf6efe5fd4096e63832372f322a6de49f91261cd1e2b4f48be7146",
@@ -1061,9 +1062,10 @@ const PREVIOUS_GROUP_SEEDS: &[&str] = &[
     "90d5b5a0f56104b818099f03878cb2181dfc58c2c1d4834652432561f8d90073",
 ];
 #[cfg(test)]
-const CURRENT_CHAIR_SEED: &str = "3b2c172d5500b6d46bf61b9782bd5a0e997f06d5aaad5109db5eee668ddbb374";
+const CURRENT_CHAIR_SEED: &str = "8354441d4152121940c3fa61b56c5dd32620f4981b0e53d8446b885e6c010b06";
 /// Earlier `chair` seeds (see [`PREVIOUS_ROOT_SEEDS`]).
 const PREVIOUS_CHAIR_SEEDS: &[&str] = &[
+    "3b2c172d5500b6d46bf61b9782bd5a0e997f06d5aaad5109db5eee668ddbb374",
     "2e7c3b28d918628283f44cb45cbf6d77019f1ddc5acf0ad1b4e706b57be5a58d",
     "095e6d93ec27f045d1ec24504d8ab25dbe35ee312ecd3f4c695a0576f449d243",
     "0aca15aed4869e129e1852a5f80ca12c4fe90ef7f51a117451fc9bdcb2f92782",
@@ -1081,6 +1083,7 @@ const PREVIOUS_CHAIR_SEEDS: &[&str] = &[
 const CURRENT_WORKER_SEED: &str =
     "209522cf710db1c4e26ab88992fe7e7459c0cfa63e49cac7c6721d9565dd6225";
 const PREVIOUS_ROOT_SEEDS: &[&str] = &[
+    "f46e9ee76a7288c63055fd4682b44b1420543d358515e758f7e40ccf2e70e21f",
     "fbc29e3300b13e7b08b84046f24cf2c08399a87b22e1af6e3d123377f2e33d11",
     "c988954afb2709ba8c0962d4beba1ec86f9deb62d35a81290d2d0c0b8f184ade",
     "bf61b28be004aaa9cacccbd3a38658cfe4558b8bb83bab60d1dc0265c9111639",
@@ -1112,6 +1115,7 @@ const PREVIOUS_ROOT_SEEDS: &[&str] = &[
     "f9521c330b366a6346d1bb7f7dbcd5a1dc0fdd4fd532800d796553ab9cd89f1e",
 ];
 const PREVIOUS_CONVERSATION_SEEDS: &[&str] = &[
+    "1b1b276c9524898a984e8082fef03fae2d8a5eef51f84379d2b54bff4d0eaec8",
     "a31c2b0c4df72c0fd195dfb1423e2c85765f9c5e80357cc8ea38232e2738dcaf",
     "288139008d6b1c67895180de075e39a4e3b4d56444465e53b9b0d24d2fa70f6c",
     "e0a45963069786fa29b5121c920a8a94ff69ce5504781fc36969e41fadb067c7",

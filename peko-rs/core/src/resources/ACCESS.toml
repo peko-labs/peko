@@ -13,8 +13,8 @@
 # Built-in tools a visitor's conversation may use.
 tools = [
   "Read", "Write", "Edit", "Glob", "Grep", "Fetch",
-  "Agent", "RoleCatalog", "Skill", "Session", "Task", "Async",
-  "Contacts", "ChannelSend", "ChannelRead", "Channel", "Attach", "Suggest", "Ask",
+  "Agent", "Skill", "Session", "Task", "Async",
+  "Contacts", "ChannelSend", "ChannelRead", "Channel", "Attach", "Ask",
   "ModelList", "ModelCall", "Cron", "ToolLog",
 ]
 # `Workflow` is left out: a workflow is a script that runs as you, so it can

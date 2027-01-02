@@ -48,12 +48,10 @@ fn parallel_safety_matches_each_tools_side_effects() {
         ("ChannelSend", false),
         ("ChannelRead", true),
         ("Attach", false),
-        ("Suggest", false),
         ("Access", false),
         ("Ask", false),
         ("Annotate", false),
         ("Draft", false),
-        ("Introduce", false),
         ("Channel", false),
         ("Contacts", true),
         ("Task", false),
@@ -63,7 +61,6 @@ fn parallel_safety_matches_each_tools_side_effects() {
         ("Agent", true),
         ("Session", true),
         ("Skill", true),
-        ("RoleCatalog", true),
         ("ModelList", true),
         ("ToolLog", true),
         ("MCP", false),
@@ -100,7 +97,7 @@ fn inventory_matches_implementations_and_schemas_compile() {
         .into_iter()
         .collect();
     assert_eq!(actual, declared);
-    assert_eq!(actual.len(), 39);
+    assert_eq!(actual.len(), 36);
     for retired in [
         "TaskCreate",
         "TaskGet",
@@ -124,6 +121,9 @@ fn inventory_matches_implementations_and_schemas_compile() {
         "AsyncStatus",
         "AsyncList",
         "AsyncStop",
+        "Suggest",
+        "Introduce",
+        "RoleCatalog",
     ] {
         assert!(
             !actual.contains(retired),

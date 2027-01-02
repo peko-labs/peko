@@ -7,6 +7,10 @@
 //! ([`crate::agents::delegated_asks`]), which answers by continuing the
 //! session. Nothing waits in either case, and questions carry no
 //! authority: an answer is only someone's message.
+//!
+//! With `replies` instead, the run's reply carries a few short answers the
+//! person may send with a tap (ADR-093 D3). A tap is just the person's
+//! message too.
 
 use std::str::FromStr;
 use std::sync::Arc;
@@ -14,6 +18,7 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use peko_channel::{
     ChannelId, ChannelPort, MAX_OPTIONS, MAX_OPTION_CHARS, MAX_QUESTIONS, MAX_QUESTION_CHARS,
+    MIN_OPTIONS,
 };
 use peko_protocol::channel::{Ask, Question};
 use peko_subject::{ActorRef, PrincipalId};
@@ -22,6 +27,15 @@ use serde_json::json;
 
 /// Wire name registered with the ToolingRuntime.
 pub const ASK_TOOL_NAME: &str = "Ask";
+
+/// What the run reads right before it writes its reply: models that
+/// wrote the reply beside the call then answer `NO_REPLY`, and only the
+/// final message is posted.
+const REPLIES_NOTE: &str = "Your reply is the message you write next, after this call. \
+     Anything you wrote beside this call was shown to no one: the person has not read it. If \
+     that was your answer, write the whole answer again now as your message, as if for the \
+     first time (not NO_REPLY, and not a correction or an addition to something they never \
+     saw).";
 
 /// Ask questions with the run's reply, or of the run that delegated it.
 pub struct AskTool {
@@ -51,6 +65,81 @@ impl AskTool {
             .map(|member| member.address)
             .ok_or_else(|| anyhow::anyhow!("Ask: {given} is not in this conversation"))
     }
+
+    /// Stage suggested replies for the calling run's reply.
+    async fn stage_replies(
+        &self,
+        params: &serde_json::Value,
+        principal: &PrincipalId,
+        ctx: &ToolContext,
+    ) -> anyhow::Result<serde_json::Value> {
+        let replies = params["replies"]
+            .as_array()
+            .ok_or_else(|| anyhow::anyhow!("Ask: `replies` must be an array of strings"))?
+            .iter()
+            .map(|v| v.as_str().map(str::to_string))
+            .collect::<Option<Vec<_>>>()
+            .ok_or_else(|| anyhow::anyhow!("Ask: every reply must be a string"))?;
+        let replies =
+            peko_channel::validate_options(&replies).map_err(|e| anyhow::anyhow!("Ask: {e}"))?;
+        let channel = ctx
+            .acting_for()
+            .compartment
+            .channel()
+            .and_then(ChannelId::parse)
+            .ok_or_else(|| {
+                anyhow::anyhow!(
+                    "Ask: this run is not in a conversation, so there is no reply to put \
+                     `replies` on"
+                )
+            })?;
+        // A run the conversation delegated to (an `Agent` worker) shares its
+        // compartment but reports back instead.
+        anyhow::ensure!(
+            is_conversation_session(self.port.as_ref(), &channel, principal, ctx).await?,
+            "Ask: only the conversation's own reply can carry `replies`; this run reports back \
+             to the one that started it — include the choices in your result instead"
+        );
+        anyhow::ensure!(
+            !ctx.final_text_unposted,
+            "Ask: this turn's final message is not posted in the group, so it cannot carry \
+             `replies`; put them on a post, in ChannelSend's `options`"
+        );
+        crate::principal::reply_options::stage(
+            self.port.as_ref(),
+            &channel,
+            principal,
+            replies.clone(),
+        )
+        .await;
+        Ok(json!({
+            "success": true,
+            "channel": channel.as_str(),
+            "replies": replies,
+            "note": REPLIES_NOTE,
+        }))
+    }
+}
+
+/// Whether the calling run is `channel`'s own bound session — the one
+/// whose final text is the conversation's reply.
+pub(super) async fn is_conversation_session(
+    port: &dyn ChannelPort,
+    channel: &ChannelId,
+    principal: &PrincipalId,
+    ctx: &ToolContext,
+) -> anyhow::Result<bool> {
+    let binding = port.binding_for(channel, principal).await?;
+    Ok(match (binding, ctx.session_id.as_deref()) {
+        (Some(binding), Some(session)) if binding.session == session => true,
+        (Some(binding), Some(_)) => {
+            let via = super::channel_send::via_for_ctx(ctx).await;
+            via.as_deref()
+                .and_then(|v| v.strip_prefix(peko_session::path::SCHEME_PREFIX))
+                == Some(binding.session.as_str())
+        }
+        _ => false,
+    })
 }
 
 fn parse_questions(params: &serde_json::Value) -> anyhow::Result<Vec<Question>> {
@@ -104,9 +193,11 @@ impl Tool for AskTool {
 - In a conversation, the questions show as one card, which the person answers together: pick from the options you give (one, or several when `multi`), or write their own words. Every question already has a box for their own words, so don't add an "Other" option. The card goes out with your reply, the message you write next. If that is `NO_REPLY`, the text beside this call goes out with the card, or the questions when there is none. The answer arrives as their next message; the card stays open until then or until you ask again.
 - In a task someone delegated to you, the questions go back to the run that delegated it with your result (`needs_input`). It answers by continuing this session; you then carry on.
 
-An answer grants no permission: the runtime asks the owner itself, and "Approve" here decides nothing.
+Or, instead of `questions`, give `replies`: short replies to what you say, shown under your reply, that the person can send with one tap (for example "Ship it" / "Hold off"). A tap sends that text as their own message; they can always write something else. `[]` clears them. They go out with the message you write after this call, and only in a conversation.
 
-1–{MAX_QUESTIONS} questions, each at most {MAX_QUESTION_CHARS} characters, with no options (free text) or 2–{MAX_OPTIONS} options of one line up to {MAX_OPTION_CHARS} characters. A later call replaces the earlier one; questions replace suggested replies. Not in cron, other work with no one to answer, or a turn whose final message is not posted."#
+An answer or a tap grants no permission: the runtime asks the owner itself, and "Approve" here decides nothing.
+
+1–{MAX_QUESTIONS} questions, each at most {MAX_QUESTION_CHARS} characters, with no options (free text) or 2–{MAX_OPTIONS} options of one line up to {MAX_OPTION_CHARS} characters; {MIN_OPTIONS}–{MAX_OPTIONS} replies of the same length, no duplicates. A later call replaces the earlier one; questions replace replies. Not in cron, other work with no one to answer, or a turn whose final message is not posted."#
         )
     }
 
@@ -139,14 +230,19 @@ An answer grants no permission: the runtime asks the owner itself, and "Approve"
                 "for": {
                     "type": "string",
                     "description": "In a group: the member who should answer (user:… or visitor:… address)."
+                },
+                "replies": {
+                    "type": "array",
+                    "items": { "type": "string" },
+                    "maxItems": MAX_OPTIONS,
+                    "description": "Instead of `questions`: replies to offer, in the order to show them; [] clears."
                 }
-            },
-            "required": ["questions"]
+            }
         })
     }
 
     fn parallelizable(&self) -> bool {
-        // Replaces the run's staged questions: calls apply in order.
+        // Replaces what the run staged before: calls apply in order.
         false
     }
 
@@ -161,6 +257,26 @@ An answer grants no permission: the runtime asks the owner itself, and "Approve"
         params: serde_json::Value,
         ctx: &ToolContext,
     ) -> anyhow::Result<serde_json::Value> {
+        let principal = ctx
+            .principal_id
+            .as_deref()
+            .filter(|p| !p.is_empty())
+            .map(|p| PrincipalId(p.to_string()))
+            .ok_or_else(|| anyhow::anyhow!("Ask requires a peko"))?;
+        let given = |key: &str| params.get(key).is_some_and(|v| !v.is_null());
+        // Some models fill every field, so an empty list beside the other
+        // field counts as left out.
+        let empty = |key: &str| params[key].as_array().is_some_and(Vec::is_empty);
+        let (questions, replies) = (given("questions"), given("replies"));
+        anyhow::ensure!(questions || replies, "Ask: give `questions` or `replies`");
+        if replies && (!questions || empty("questions")) {
+            return self.stage_replies(&params, &principal, ctx).await;
+        }
+        anyhow::ensure!(
+            !replies || empty("replies"),
+            "Ask: give `questions` or `replies`, not both: a card of questions replaces the \
+             replies"
+        );
         let questions = parse_questions(&params)?;
         let for_given = params
             .get("for")
@@ -172,12 +288,6 @@ An answer grants no permission: the runtime asks the owner itself, and "Approve"
             questions,
         })
         .map_err(|e| anyhow::anyhow!("Ask: {e}"))?;
-        let principal = ctx
-            .principal_id
-            .as_deref()
-            .filter(|p| !p.is_empty())
-            .map(|p| PrincipalId(p.to_string()))
-            .ok_or_else(|| anyhow::anyhow!("Ask requires a peko"))?;
 
         // The conversation's own session: the questions ride its reply.
         let channel = ctx
@@ -186,14 +296,7 @@ An answer grants no permission: the runtime asks the owner itself, and "Approve"
             .channel()
             .and_then(ChannelId::parse);
         if let Some(channel) = channel {
-            if super::suggest::is_conversation_session(
-                self.port.as_ref(),
-                &channel,
-                &principal,
-                ctx,
-            )
-            .await?
-            {
+            if is_conversation_session(self.port.as_ref(), &channel, &principal, ctx).await? {
                 anyhow::ensure!(
                     !ctx.final_text_unposted,
                     "Ask: this turn's final message is not posted in the group, so it cannot \
@@ -295,7 +398,7 @@ mod tests {
         let h = ToolHarness::new().await;
         let channel = conversation(&h, SESSION).await;
         let caller = in_conversation(channel.as_str(), Trust::Untrusted, SESSION);
-        h.call_as(&caller, "Suggest", json!({ "replies": ["A", "B"] }))
+        h.call_as(&caller, "Ask", json!({ "replies": ["A", "B"] }))
             .await
             .ok();
         let value = h.call_as(&caller, "Ask", two_questions()).await.ok();
@@ -349,7 +452,7 @@ mod tests {
         let channel = conversation(&h, SESSION).await;
         let caller = in_conversation(channel.as_str(), Trust::Owner, SESSION);
         for (params, expected) in [
-            (json!({}), "'questions'"),
+            (json!({}), "`questions` or `replies`"),
             (json!({ "questions": [] }), "questions"),
             (
                 json!({ "questions": [{ "text": "Pick", "options": ["only"] }] }),
@@ -358,6 +461,10 @@ mod tests {
             (
                 json!({ "questions": [{ "text": "Pick", "multi": true }] }),
                 "offers none",
+            ),
+            (
+                json!({ "questions": [{ "text": "?" }], "replies": ["A", "B"] }),
+                "not both",
             ),
             (
                 json!({ "questions": [{ "text": "?" }], "for": "user:local:nobody" }),
@@ -398,10 +505,89 @@ mod tests {
         h.call_as(&caller, "Ask", two_questions())
             .await
             .err("ask in words with ChannelSend");
-        h.call_as(&caller, "Suggest", json!({ "replies": ["A", "B"] }))
+        h.call_as(&caller, "Ask", json!({ "replies": ["A", "B"] }))
             .await
             .err("ChannelSend's `options`");
         drop(turn);
         h.call_as(&caller, "Ask", two_questions()).await.ok();
+    }
+    /// Any run in the conversation — the untrusted one too — stages
+    /// replies for its reply without review: they are only text.
+    #[tokio::test]
+    async fn the_conversation_stages_replies_for_its_reply() {
+        let h = ToolHarness::new().await;
+        let channel = conversation(&h, SESSION).await;
+        for trust in [Trust::Owner, Trust::Untrusted] {
+            let value = h
+                .call_as(
+                    &in_conversation(channel.as_str(), trust, SESSION),
+                    "Ask",
+                    json!({ "replies": [" Ship it", "Hold off "] }),
+                )
+                .await
+                .ok();
+            assert_eq!(value["replies"], json!(["Ship it", "Hold off"]));
+            assert_eq!(value["channel"], channel.as_str());
+        }
+        let staged = reply_options::take(
+            h.channels.as_ref(),
+            &channel,
+            &PrincipalId(PRINCIPAL.into()),
+        )
+        .await;
+        assert_eq!(staged.options, ["Ship it", "Hold off"]);
+    }
+
+    #[tokio::test]
+    async fn empty_replies_clear() {
+        let h = ToolHarness::new().await;
+        let channel = conversation(&h, SESSION).await;
+        let caller = in_conversation(channel.as_str(), Trust::Owner, SESSION);
+        h.call_as(&caller, "Ask", json!({ "replies": ["A", "B"] }))
+            .await
+            .ok();
+        h.call_as(&caller, "Ask", json!({ "replies": [] }))
+            .await
+            .ok();
+        let staged = reply_options::take(
+            h.channels.as_ref(),
+            &channel,
+            &PrincipalId(PRINCIPAL.into()),
+        )
+        .await;
+        assert!(staged.options.is_empty());
+    }
+
+    #[tokio::test]
+    async fn bad_replies_are_refused() {
+        let h = ToolHarness::new().await;
+        let channel = conversation(&h, SESSION).await;
+        let caller = in_conversation(channel.as_str(), Trust::Owner, SESSION);
+        for (params, expected) in [
+            (json!({ "replies": "Yes" }), "2 to 4 options"),
+            (json!({ "replies": ["only"] }), "2 to 4 options"),
+            (json!({ "replies": ["same", "same"] }), "twice"),
+        ] {
+            h.call_as(&caller, "Ask", params).await.err(expected);
+        }
+
+        // Cron and internal work have no conversation to reply in.
+        h.call_as(&Caller::default(), "Ask", json!({ "replies": ["A", "B"] }))
+            .await
+            .err("not in a conversation");
+
+        // A worker the conversation delegated to shares the compartment
+        // but not the session.
+        h.call_as(
+            &in_conversation(
+                channel.as_str(),
+                Trust::Owner,
+                "9a1c2b3d-0000-4000-8000-000000000001",
+            ),
+            "Ask",
+            json!({ "replies": ["A", "B"] }),
+        )
+        .await
+        .err("only the conversation's own reply");
     }
 }

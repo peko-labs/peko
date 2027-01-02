@@ -96,7 +96,7 @@ pub(crate) const OFFERED: [&str; 4] = ["ChannelRead", "Annotate", "ChannelSend",
 
 /// The tools a sit-in turn is never offered: each of them posts into the
 /// conversation, and the peko is not a member of it ([`allowance`]).
-pub(crate) const NEVER_OFFERED: [&str; 3] = ["Attach", "Suggest", "Ask"];
+pub(crate) const NEVER_OFFERED: [&str; 2] = ["Attach", "Ask"];
 
 /// Whether `principal` sits in on `channel`. A peko that sits in on a
 /// conversation is never a member of it, so every turn of it stamped in
@@ -184,7 +184,7 @@ pub(crate) fn allowance(
             }
         }
         // Attaching a file or staging replies and questions is posting too.
-        "Attach" | "Suggest" | "Ask" => Allowance::NotAMember,
+        "Attach" | "Ask" => Allowance::NotAMember,
         _ => Allowance::Rules,
     }
 }
@@ -546,7 +546,7 @@ mod tests {
             ("ChannelSend", json!({"text": "hello everyone"})),
             ("ChannelSend", json!({"to": here, "text": "hello"})),
             ("Attach", json!({"paths": ["a.txt"]})),
-            ("Suggest", json!({"replies": ["a", "b"]})),
+            ("Ask", json!({"replies": ["a", "b"]})),
             ("Ask", json!({"questions": []})),
         ] {
             assert_eq!(

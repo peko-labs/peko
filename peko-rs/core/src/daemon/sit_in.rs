@@ -518,7 +518,7 @@ mod tests {
         for tool in ["ChannelRead", "Annotate", "ChannelSend"] {
             assert!(offered.contains(&tool), "{tool} is offered: {offered:?}");
         }
-        for tool in ["Attach", "Suggest", "Ask", "Bash", "Hub"] {
+        for tool in ["Attach", "Ask", "Bash", "Hub"] {
             assert!(
                 !offered.contains(&tool),
                 "{tool} is not offered: {offered:?}"

@@ -1241,7 +1241,7 @@ registered to, while the computer is on their device list; the answer is
   themself. `channel_drafts {channel_id}` → `channel_drafts_result {drafts:
   [{peko, request}]}` lists those of one conversation (local callers only).
   `kind: "introduction"` (ADR-165 D6) introduces someone who wrote to the peko
-  to its owner (`Introduce`, id `apr_intro<12 hex>`): its `params` are `{with,
+  to its owner (`Channel` `introduce` or `create`; tool name `Introduce`, id `apr_intro<12 hex>`): its `params` are `{with,
   name, channel, meet: chat|group, group, owner, text}`, which the row carries
   as `introduction`, and once carried out `came` (`"sent"` or `{failed}`). It
   is marked approved before anything is made or sent, so it is done at most
@@ -1472,8 +1472,7 @@ snapshots for up to ten minutes each. No upload URL travels over IPC.
 
 ## Built-in tool names and availability
 
-Native tools use exact PascalCase names, including Session, ModelList, and
-RoleCatalog. Old spellings are not dispatch aliases; historical JSONL records
+Native tools use exact PascalCase names, including Session and ModelList. Old spellings are not dispatch aliases; historical JSONL records
 are unchanged. Persisted cron/workflow calls must use the canonical names.
 Agent uses role; Session uses agent_name and title. IPC operation tags, actions,
 parameter names, and Rust configuration keys retain their own spelling.
@@ -3386,7 +3385,7 @@ cross-runtime envelopes and served DM history. `PrincipalLogMessage` rows
 and the `principal_sent_done` stream packet carry the same list.
 
 Suggested replies for a conversation's reply are staged in memory by the
-`Suggest` tool (per channel and principal, never persisted) and consumed by
+`Ask` tool's `replies` (per channel and principal, never persisted) and consumed by
 the reply post.
 
 ### 5¾.2⅞⁻⁻ `posted` event `ask` and `answers` (2026-11-21, ADR-114)

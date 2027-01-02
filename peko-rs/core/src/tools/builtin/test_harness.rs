@@ -11,7 +11,7 @@
 //!
 //! | Backend | Tools |
 //! |---|---|
-//! | temp workspace | Bash, Read, Write, Edit, Glob, Grep, Skill, RoleCatalog |
+//! | temp workspace | Bash, Read, Write, Edit, Glob, Grep, Skill |
 //! | real `AsyncExecutor` over this catalog | Async, Bash `run_in_background` |
 //! | real `ChannelStore` | ChannelRead, ChannelSend (local branches), Attach |
 //! | real `CronScheduler` files (`peko_cron::testing`) | Cron |
@@ -178,7 +178,6 @@ pub(crate) fn builtin_tools(backends: &Backends, fakes: &Fakes) -> Vec<Arc<dyn T
         Arc::new(GrepTool::new().with_workspace(workspace.clone())),
         Arc::new(SessionTool::new(backends.sessions.clone())),
         Arc::new(AgentTool::new(fakes.subagents.clone())),
-        Arc::new(AgentCatalogTool::from_workspace(workspace.clone())),
         Arc::new(SkillTool::new(Arc::new(
             crate::extensions::skill::WorkspaceSkillRuntime::with_bundled(workspace.join("skills")),
         ))),
@@ -202,17 +201,12 @@ pub(crate) fn builtin_tools(backends: &Backends, fakes: &Fakes) -> Vec<Arc<dyn T
         )),
         Arc::new(ChannelReadTool::new(backends.channels.clone())),
         Arc::new(AttachTool::new(backends.channels.clone())),
-        Arc::new(SuggestTool::new(backends.channels.clone())),
         Arc::new(crate::tools::builtin::AccessTool::new(
             backends.channels.clone(),
             backends.workspace.clone(),
             backends.sessions_dir.clone(),
         )),
         Arc::new(crate::tools::builtin::DraftTool::new(
-            backends.channels.clone(),
-            backends.sessions_dir.parent().expect("harness root"),
-        )),
-        Arc::new(crate::tools::builtin::IntroduceTool::new(
             backends.channels.clone(),
             backends.sessions_dir.parent().expect("harness root"),
         )),
@@ -594,7 +588,6 @@ mod tests {
                 json!({"name":"greet", "args":["world"]}),
                 "Hello world",
             ),
-            ("RoleCatalog", json!({}), "writer"),
             (
                 "Agent",
                 json!({"prompt":"draft", "role":"writer", "path":"drafts", "wait": true}),
@@ -648,7 +641,7 @@ mod tests {
         ];
         // Unbound in the harness: ModelCall and Workflow need a
         // PrincipalManager and must fail closed rather than run
-        // unattributed; Attach and Suggest need a conversation, and the default
+        // unattributed; Attach needs a conversation, and the default
         // caller works in the internal tree (its success path is covered
         // in `channel::attach`). Fetch reaches no local address, and tests
         // use no other (its success path is covered in `fetch`).
@@ -658,11 +651,6 @@ mod tests {
             (
                 "Attach",
                 json!({"paths":["notes/hello.txt"]}),
-                "not in a conversation",
-            ),
-            (
-                "Suggest",
-                json!({"replies":["Yes", "Not yet"]}),
                 "not in a conversation",
             ),
             // The default caller is the owner, who has no one to stop
@@ -687,12 +675,6 @@ mod tests {
             ),
             // Likewise (its success path is covered in `channel::draft`).
             ("Draft", json!({"text":"hello"}), "name the conversation"),
-            // Its success path is covered in `channel::introduce`.
-            (
-                "Introduce",
-                json!({"with":"user:hub:nobody", "meet":"chat", "text":"hello"}),
-                "Introduce: ",
-            ),
             // Its success path needs a provider (covered in `web_search`).
             ("WebSearch", json!({"query":"news"}), "names none"),
             (

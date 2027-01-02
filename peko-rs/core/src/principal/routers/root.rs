@@ -397,8 +397,8 @@ mod tests {
         let prompt = default_root_prompt();
         assert_eq!(prompt.name, "root");
         assert!(
-            prompt.body.contains("RoleCatalog"),
-            "root agent prompt should mention role_catalog"
+            prompt.body.contains("Available Roles"),
+            "root agent prompt should say where its roles are listed"
         );
     }
 

@@ -243,6 +243,9 @@ const SEED: &str = include_str!("../resources/ACCESS.toml");
 /// this was not changed by its owner ([`for_seed`]).
 const SEED_0_20_0: &str = include_str!("access_0_20_0.toml");
 
+/// What was seeded up to 0.22.3, with the tools `Suggest` and `RoleCatalog`.
+const SEED_0_22_3: &str = include_str!("access_0_22_3.toml");
+
 /// Tools a broken file leaves a visitor: the conversation itself and its
 /// own folder.
 const MINIMUM_TOOLS: &[&str] = &[
@@ -2217,7 +2220,7 @@ pub fn for_seed(text: &str) -> Option<String> {
     doc.remove("contact");
     let exported = doc.to_string();
     let parsed = Access::parse(&exported).ok()?;
-    let defaults = [SEED, SEED_0_20_0].map(Access::parse);
+    let defaults = [SEED, SEED_0_20_0, SEED_0_22_3].map(Access::parse);
     (!defaults.contains(&Ok(parsed))).then_some(exported)
 }
 
@@ -2284,7 +2287,7 @@ mod tests {
     /// too, and carries the ones its owner changed.
     #[test]
     fn a_seed_leaves_out_the_rules_a_peko_started_with() {
-        for started in [SEED, SEED_0_20_0] {
+        for started in [SEED, SEED_0_20_0, SEED_0_22_3] {
             let person = "\n[contact.\"user:hub:ana\"]\ntools = [\"Read\"]\n";
             assert_eq!(for_seed(started), None);
             assert_eq!(for_seed(&format!("{started}{person}")), None);

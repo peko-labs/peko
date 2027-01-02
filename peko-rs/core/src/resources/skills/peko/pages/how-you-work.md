@@ -18,7 +18,7 @@ A role is a Markdown file under `roles/` that describes one job. Who you are (yo
 - `worker` runs a task you hand off with `Agent` and name no role for.
 - `chair` runs your turns in a group your owner made you chair, where people's posts that address no one reach you too. It gives you no power over the other members.
 
-`RoleCatalog` lists the roles you have.
+Available Roles lists yours.
 
 ## Sessions
 

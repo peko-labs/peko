@@ -67,21 +67,21 @@ unknown skill, refused run) is a tool error, never a success carrying an
 ## Naming
 
 Built-in wire names are exact PascalCase names: `Session`, `ModelList`,
-`RoleCatalog`, etc. Old spellings are not aliases. MCP and workspace tool names
+`ChannelSend`, etc. Old spellings are not aliases. MCP and workspace tool names
 remain exactly as registered. Rust module names, IPC operation tags, action
 values, and parameter names retain their existing spelling.
 
 ## Registration and lifetimes
 
 [installation.rs](../../peko-rs/core/src/tools/installation.rs) owns the factories,
-installation phases, and the 38-name inventory. The complete inventory derives from its manifest.
+installation phases, and the 36-name inventory. The complete inventory derives from its manifest.
 
 | Lifetime | Tools | Installation |
 |---|---|---|
-| Runtime defaults | Read/Write/Edit/Glob/Grep/Bash, Cron, ChannelRead, Attach, Suggest, Ask, Annotate, Fetch, Secret, Browser, Computer, Machines, Hub, Page | Runtime startup; fill missing defaults without replacing configured instances |
+| Runtime defaults | Read/Write/Edit/Glob/Grep/Bash, Cron, ChannelRead, Attach, Ask, Annotate, Fetch, Secret, Browser, Computer, Machines, Hub, Page | Runtime startup; fill missing defaults without replacing configured instances |
 | Daemon services | ModelCall, WebSearch, Workflow, caller-aware Session and Agent | After PrincipalManager and daemon services exist |
-| Principal workspace | Skill, RoleCatalog | Once per principal; RoleCatalog scans current role files on invocation |
-| Principal services | Task, Plan, ChannelSend, Draft, Introduce, Contacts, ModelList, Async, MCP, ToolLog | When their session storage, plan, caller identity/channel, or inbox bindings become available |
+| Principal workspace | Skill | Once per principal |
+| Principal services | Task, Plan, ChannelSend, Draft, Contacts, ModelList, Async, MCP, ToolLog | When their session storage, plan, caller identity/channel, or inbox bindings become available |
 | Run bindings | Agent, Session | Private catalog overlay for caller execution dependencies |
 
 Each run inherits live runtime/principal registrations through its overlay.
@@ -284,21 +284,9 @@ Run work in a new, resumed, compacted, or branched session.
 
 A call starts its run in the background and returns `{status: "running", task_id, tool_name, path, note}` at once: the tool re-enters itself as a task of the caller's principal (the path Bash `run_in_background` takes), and the run's result reaches the calling session as that task's completion, starting a turn when the session is idle. The result is `{status, path, run_id, role, output}`, without `role` for compact and branch; a run that fails is an error. `wait: true` keeps the call waiting and returns the result itself. Stopping the task with Async `stop` ends the run. A call that is already a task's body (an `Async` spawn, a cron tool job, an approved call) runs inline, as does a call with no task runtime. A role that does not exist is refused by the call, naming the roles there are; other refusals (the run limit, `compact` or `overwrite` on a session with an active run) are the background run's result. `new` and `resume` on a session with an active run return `{status: "queued", …}` instead: the run starts when that one ends, in the order the calls came. A cron job's own call is skipped then, as before.
 
-A run that called `Ask` (ADR-114 D4) returns `needs_input: true` and its `questions` beside its `output`, on the foreground result and on the background completion; continue it with `new` on the same `path` and the answers as `prompt`. All four actions require nonempty prompt and path. A run in a session that exists (new, resume, compact, branch) has that session's messages since its last compaction in its context, also when its last run was stopped. role names the template a new or resumed run follows (a RoleCatalog id); omitted, it is `worker`, the seeded role for a delegated task. compact and branch run with the caller's role and refuse the field. new is create-or-resume; new/branch accept a single relative slug, a session directly under the caller's, or an absolute session address; one that does not exist is created only as a relative slug (or the caller's own path plus one segment) or one segment at the top, while resume/compact use absolute addresses such as sess:/worker. The nightly memory pass may not compact: the session would keep its prompt as the words of whoever it is with. source and overwrite are branch-only; source defaults to the calling session and overwrite defaults false. page_limit is new/branch-only, 0–10000 (0 clears the cap), omission preserves an existing cap (new sessions are unlimited); exceeding it permanently deletes the oldest closed pages. model is new/resume/branch-only and refused for compact, which runs on the caller's model; a peko's `cost_per_call_max` is checked against the picked model. title is new-only and names the session the call creates, in a few words, for Session `list` and `find`; it is stored as one line of at most 80 characters, and a session that already exists keeps the title it has. A session created without one is named after the first line of its prompt (at most 60 characters); a branch with no title of its own is named the same way. All live runs share the principal’s concurrency pool (default 20); delegation depth is unrestricted.
+A run that called `Ask` (ADR-114 D4) returns `needs_input: true` and its `questions` beside its `output`, on the foreground result and on the background completion; continue it with `new` on the same `path` and the answers as `prompt`. All four actions require nonempty prompt and path. A run in a session that exists (new, resume, compact, branch) has that session's messages since its last compaction in its context, also when its last run was stopped. role names the template a new or resumed run follows (an id from Available Roles in the prompt); omitted, it is `worker`, the seeded role for a delegated task. compact and branch run with the caller's role and refuse the field. new is create-or-resume; new/branch accept a single relative slug, a session directly under the caller's, or an absolute session address; one that does not exist is created only as a relative slug (or the caller's own path plus one segment) or one segment at the top, while resume/compact use absolute addresses such as sess:/worker. The nightly memory pass may not compact: the session would keep its prompt as the words of whoever it is with. source and overwrite are branch-only; source defaults to the calling session and overwrite defaults false. page_limit is new/branch-only, 0–10000 (0 clears the cap), omission preserves an existing cap (new sessions are unlimited); exceeding it permanently deletes the oldest closed pages. model is new/resume/branch-only and refused for compact, which runs on the caller's model; a peko's `cost_per_call_max` is checked against the picked model. title is new-only and names the session the call creates, in a few words, for Session `list` and `find`; it is stored as one line of at most 80 characters, and a session that already exists keeps the title it has. A session created without one is named after the first line of its prompt (at most 60 characters); a branch with no title of its own is named the same way. All live runs share the principal’s concurrency pool (default 20); delegation depth is unrestricted.
 
 `as_owner: true` (ADR-100) hands the task to the owner. Only a run the owner's own post started in a conversation others share may use it (its stamp carries `owner_request`), and only with action new, a bare-slug `path`, and a `prompt` of at most 4,000 characters: the whole brief, since the run sees nothing else. The dispatcher refuses it to every other run. It never goes to the policy reviewer: it waits as an `owner_task` approval, which the owner approves once (never *always*). On approval the brief runs as the owner (owner trust, internal compartment, origin `approval`) at `sess:/<slug>` at the top of the owner's tree, outside the conversation's reach, and its report wakes the session that asked. In a group it first checks the board item it serves (`item`, else the one item the peko is working on): when someone else has done or is doing that work, or a twin waiting on its own approval was added first, it does not run, and the owner's reply, the peko's inbox and the item's note say why; otherwise the item turns `doing` (ADR-100 D6).
-
-### RoleCatalog
-
-Discover role templates available in the principal.
-
-[Implementation](../../peko-rs/core/src/tools/builtin/role_catalog.rs)
-
-| Parameter | Type | Required | Schema default / bounds |
-|---|---|---|---|
-| — | — | — | No parameters |
-
-Returns {total, roles}. Each role exposes id, name, and description; use its id as Agent.role.
 
 ### Skill
 
@@ -554,8 +542,9 @@ A principal manages its groups (ADR-082, ADR-092) and the role it runs in each c
 | `invite` | `channel`; `actor` or `members` | The peko that owns a group adds its owner or known contacts, by address, name or `owner`. A name is looked up only once the floor and the owner's rules let the call through, so a refused call saves no contact and asks PekoHub nothing; the ledger's `start` keeps the names as written, and an approval request shows the addresses. A name that several share is refused with the candidates. A shared group records the addition on its signed roster. |
 | `leave` | `channel` | Removes the caller from a group and deletes its binding; the session stays as history. |
 | `wake` | `channel`, `policy` | Sets the caller's policy on a group: `mention` (a post that addresses the caller starts a turn, whoever wrote it: a mention, a reply to one of its posts, or a board item for it; the default), `human` (so does a person's post that addresses no one; the owner's decision), or `off` (ADR-120, ADR-128). |
-| `role` | `channel`; optional `role` | Sets the role (a `RoleCatalog` id) the caller's turns run in a DM or group; omitting `role` returns it to the default role (`routing.peer_agent`, else `group` in a group, else `conversation`). Refuses a role the principal does not have. |
+| `role` | `channel`; optional `role` | Sets the role (an id from Available Roles in the prompt) the caller's turns run in a DM or group; omitting `role` returns it to the default role (`routing.peer_agent`, else `group` in a group, else `conversation`). Refuses a role the principal does not have. |
 | `remove` | `channel`, `actor` | The group's owner takes a member out of the group (ADR-133 D11); a name is looked up among its members only. The owner is never removed, and the caller leaves rather than removing itself. It is a `remove` link on the group's roster chain, signed on any computer of the caller's; every member's computer and the removed member's own are handed it, and the removed member's copy keeps what it had and gets nothing new (ADR-150 D2). It does not stop them (see `Access` `stop`). Returns `removed` (the address). |
+| `introduce` | `actor`, `text` (at most 2,000 characters) | Owner runs only: asks the owner to let a person be sent their address, see **Introductions** below. |
 | `board` | `channel`, `op`; per op `title` / `for` (add), `item` (claim, update, release, drop), `state` / `note` (update), `check_at` (add, claim, update) | Changes the group's board (ADR-101) by posting the change in the group; the runtime writes the post's readable line. `add` makes an item (`for` asks a member, by address or name, and wakes it like a mention; `state` `doing` or a `check_at` takes it for the caller at once); `claim` takes one for the caller (refused while someone else holds it); `update` moves one the caller holds or added (the group's owner may too) to `doing` / `blocked` / `done` with a `note`; `release` lets go; `drop` removes one the caller added. `check_at` (10 minutes to 30 days ahead) brings an item the caller holds back to it once; `blocked` without one gets 24 hours. Returns the item with its short `id` and a `note`; an `add` or `claim` also returns `similar`, the open items whose titles look like the same work (they share at least half the longer title's words). Groups only; open to any run that may post there. |
 | `register` | `channel` | The group's owner registers it as invite-only on PekoHub to issue signed links. The ID alone grants no access. |
 | `link` | `channel`; optional `days`, `revoke` | The group's owner makes an invite link to a registered group, good for `days` (1–30, default 7): `link` and `expires`. With `revoke: true`, stops every link instead and returns how many were live. On any computer of the owner's (ADR-150 D6). |
@@ -565,23 +554,24 @@ A principal manages its groups (ADR-082, ADR-092) and the role it runs in each c
 | `sit` | `channel`; optional `on` (`others` \| `all` \| `off`), `brief` (at most 4,000 characters) | Owner runs only (ADR-155 D4): the caller sits in on a conversation its owner (this computer's person) is a member of and the caller is not. `off` ends it; `on` left out is `others`, or what it was. `brief` is the owner's words for those turns; left out, the words kept stay. Another peko of the owner's replaces the one sitting in. Returns `{channel, sitting_in, peko, on, brief}`. |
 
 In an owner run, `create` whose `members` are one person and no one else besides
-the owner makes nothing: it files the same request as [`Introduce`](#introduce)
-with `meet: group` (ADR-165 D6), with `text` (needed then) as the
-message to that person, and returns `{created: false, introduction, waits_for,
+the owner makes nothing: it asks the owner for an introduction, with `text`
+(needed then) as the message to that person, and returns `{created: false, introduction, waits_for,
 with, name, expires_at, note}`. `slug` is not used then. The peko must already
 have a direct conversation with that person.
+
+**Introductions** (ADR-165 D6; [introduce.rs](../../peko-rs/core/src/tools/builtin/channel/introduce.rs), [introductions](../../peko-rs/core/src/principal/introductions.rs)). `introduce`, and `create` with one person, put someone the peko has a direct conversation with in touch with its owner. Each files an approval request of kind `introduction` and returns at once: `{introduction, made: false, waits_for, with, name, expires_at}`. The owner approves or denies it like any request, never *always*. On a yes the runtime does the rest, with no model: for `create` it makes the group with the owner and the peko in it, registers it and makes an invite link; for `introduce` it takes the owner's PekoHub address. It then posts `text` and the link or address as the peko in its direct conversation with the person. The request is marked decided before any of this, so it is done at most once; the owner's conversation is told whether the message was sent, failed (and why), or is unknown because the engine stopped in between. A second request for the same person replaces the one waiting.
 
 DMs are opened by `ChannelSend` and keep their members and wake policy, and have
 no board: only `info` and `role` accept one. Authority follows the run's stamp (ADR-082 D6,
 ADR-087 D6): an owner run may use every action on its channels; any other run
 reaches only its own conversation's channel. The floor refuses `create`,
-`invite`, `remove`, `register`, `link`, `join`, and `role` to untrusted runs.
+`invite`, `remove`, `register`, `link`, `join`, `introduce`, and `role` to untrusted runs.
 With `ask_owner` in `ACCESS.toml` (or an `ask` cell), an untrusted run's call
 goes to the owner instead (`peko approve` or the desktop's Approve), except
-`remove`, which a visitor's run never asks for.
+`remove` and `introduce`, which a visitor's run never asks for.
 Calls run alone (not parallel).
 
-**Sitting in** (ADR-155 D4; [sit_in.rs](../../peko-rs/core/src/principal/sit_in.rs), [watcher](../../peko-rs/core/src/daemon/sit_in.rs), state [`sit_in.json`](../../peko-rs/channel/src/sit_in.rs)). The peko is not a member: the state is a file beside the conversation's log on this computer, not on the roster, the roster chain, `members.json` or `meta.json`, and no tunnel frame carries it. A watcher per conversation reads the log from the state's `cursor` and, when messages that start a turn arrived (a message, never a reaction; not the sitting peko's own; under `others` not the owner's), drives one turn with all of them, so what arrives during a turn is given to the next together. The turn runs through `PeerChildTurns::drive_turn_streaming` in the peko's session for that conversation (`/sit-in-<channel>`, in the conversation's compartment), stamped as acting for the newest message's author: untrusted, `origin_actor: "visitor"`, whoever wrote. It runs no role (a fixed frame says so) and starts with a `<sitting-in>` block: the conversation, that the peko is not a member, what reaches whom, the four things below, the owner's `brief`, then the messages with their ids. The dispatcher gives such a turn four things on that conversation whatever `ACCESS.toml` says for the author: `ChannelRead` it, `Annotate` it, `Draft` a message for the owner to send there (text only), `ChannelSend` `to: "owner"`; a `ChannelSend` into the conversation (`to` left out or the conversation), `Attach`, `Suggest` and `Ask` are refused ("you sit in on this conversation and are not a member of it"); everything else follows the access rules for the author, so `Bash` and the other owner-only tools are refused by the floor. The turn's final text is posted nowhere, the "you wrote them nothing" check is not asked, no reply review runs, and no "is answering" entry is kept for it (ADR-140), so no `tunnel_channel_activity` frame is sent. Usage is recorded like any turn.
+**Sitting in** (ADR-155 D4; [sit_in.rs](../../peko-rs/core/src/principal/sit_in.rs), [watcher](../../peko-rs/core/src/daemon/sit_in.rs), state [`sit_in.json`](../../peko-rs/channel/src/sit_in.rs)). The peko is not a member: the state is a file beside the conversation's log on this computer, not on the roster, the roster chain, `members.json` or `meta.json`, and no tunnel frame carries it. A watcher per conversation reads the log from the state's `cursor` and, when messages that start a turn arrived (a message, never a reaction; not the sitting peko's own; under `others` not the owner's), drives one turn with all of them, so what arrives during a turn is given to the next together. The turn runs through `PeerChildTurns::drive_turn_streaming` in the peko's session for that conversation (`/sit-in-<channel>`, in the conversation's compartment), stamped as acting for the newest message's author: untrusted, `origin_actor: "visitor"`, whoever wrote. It runs no role (a fixed frame says so) and starts with a `<sitting-in>` block: the conversation, that the peko is not a member, what reaches whom, the four things below, the owner's `brief`, then the messages with their ids. The dispatcher gives such a turn four things on that conversation whatever `ACCESS.toml` says for the author: `ChannelRead` it, `Annotate` it, `Draft` a message for the owner to send there (text only), `ChannelSend` `to: "owner"`; a `ChannelSend` into the conversation (`to` left out or the conversation), `Attach` and `Ask` are refused ("you sit in on this conversation and are not a member of it"); everything else follows the access rules for the author, so `Bash` and the other owner-only tools are refused by the floor. The turn's final text is posted nowhere, the "you wrote them nothing" check is not asked, no reply review runs, and no "is answering" entry is kept for it (ADR-140), so no `tunnel_channel_activity` frame is sent. Usage is recorded like any turn.
 
 ### Attach
 
@@ -609,20 +599,6 @@ An `.html` attachment is a **page** (ADR-118): Peko Chat shows it inline, served
 
 A page's marked elements send a message (ADR-149): `data-peko-send="text"` on an element sends that text, at most 500 characters, as the reader's own message in reply to the post that carries the page. Peko Chat puts a script of its own ahead of the page's, which reports the marked element the reader points at; the app shows that text in a strip under the page and sends on a click only what the strip had shown for 300 ms, from the frame that has focus, at most once a second. Nothing changes on the wire: the send is an ordinary reply. Only pages in a peko's post send, and only where the reader can post.
 
-### Suggest
-
-Offer suggested replies with the run's reply (ADR-093 D3) — a few short answers the person can send with one tap.
-
-[Implementation](../../peko-rs/core/src/tools/builtin/channel/suggest.rs)
-
-| Parameter | Type | Required | Schema default / bounds |
-|---|---|---|---|
-| `replies` | string[] | yes | at most 4; `[]` clears |
-
-A conversation's reply is the run's final text, posted after the run, so `Suggest` posts nothing: it stages 2–4 replies (one line, at most 60 characters each, no duplicates, trimmed) for the run's conversation ([reply_options.rs](../../peko-rs/core/src/principal/reply_options.rs)), and the reply post carries them as `options`. A later call replaces the earlier one. The staged replies are dropped when the reply is empty or withheld by the policy reviewer, and when anyone else posted in the conversation after the call, so a run that never replied cannot hand them to a later reply. Refused in a turn whose final text is not posted (a group turn another peko's post started): there they go on a post, as `ChannelSend` `options`. Returns `{success, channel, replies}`.
-
-Refused outside a conversation (cron, internal work) and for a run that is not the conversation's bound session (an `Agent` worker shares the compartment but reports back). Exempt from the policy reviewer: the replies are text the person may choose to send, and a tap carries no authority — no message decides an approval (ADR-078).
-
 ### Access
 
 Read and change the peko's access matrix (ADR-134), and stop the visitor a run acts for (ADR-133; the `Block` tool before).
@@ -649,22 +625,25 @@ Every run has it, whatever `ACCESS.toml` lists, and the policy reviewer never re
 
 ### Ask
 
-Ask questions that wait for an answer (ADR-114 D2, D4) — in a conversation, a card the person answers together; in a delegated task, questions back to the run that delegated it.
+Ask questions that wait for an answer (ADR-114 D2, D4) — in a conversation, a card the person answers together; in a delegated task, questions back to the run that delegated it. Or offer suggested replies with the run's reply (ADR-093 D3): a few short answers the person can send with one tap.
 
 [Implementation](../../peko-rs/core/src/tools/builtin/channel/ask.rs)
 
 | Parameter | Type | Required | Schema default / bounds |
 |---|---|---|---|
-| `questions` | {text, options?, multi?}[] | yes | 1–4 items |
-| `for` | string | no | groups: a `user:` or `visitor:` member |
+| `questions` | {text, options?, multi?}[] | this or `replies` | 1–4 items |
+| `for` | string | no | with `questions`, in groups: a `user:` or `visitor:` member |
+| `replies` | string[] | this or `questions` | at most 4; `[]` clears |
 
-Each question is at most 300 characters, with no options (free text) or 2–4 options checked like `Suggest` replies; `multi` allows several choices and needs options. Like `Suggest`, `Ask` posts nothing. The run's caller decides where the questions go:
+Each question is at most 300 characters, with no options (free text) or 2–4 options (one line, at most 60 characters each, no duplicates, trimmed); `multi` allows several choices and needs options. `Ask` posts nothing. The run's caller decides where the questions go:
 
-- **The conversation's bound session:** they are staged for the run's reply ([reply_options.rs](../../peko-rs/core/src/principal/reply_options.rs)) and the reply post carries them as `ask`, replacing any staged suggested replies. They are dropped with the reply the same way `Suggest` replies are. `for` names who should answer; it must be a person on the conversation's roster and is stored as their canonical address. The person's answer is a root post carrying `answers` (ADR-114 D1, D5); in a group, a plain root post by whom the open card is for (anyone, without `for`) also wakes the peko under `mention` and closes the card.
+- **The conversation's bound session:** they are staged for the run's reply ([reply_options.rs](../../peko-rs/core/src/principal/reply_options.rs)) and the reply post carries them as `ask`, replacing any staged suggested replies. They are dropped with the reply the same way `replies` are. `for` names who should answer; it must be a person on the conversation's roster and is stored as their canonical address. The person's answer is a root post carrying `answers` (ADR-114 D1, D5); in a group, a plain root post by whom the open card is for (anyone, without `for`) also wakes the peko under `mention` and closes the card.
 - **A delegated run** (an `Agent` spawn that is not a conversation turn): they are staged for its result ([delegated_asks.rs](../../peko-rs/core/src/agents/delegated_asks.rs)). When the run ends, the `Agent` result — foreground, or the background completion after the 10-minute receipt — carries `needs_input: true` and `questions`. `for` is refused.
 - **Anything else** (the trunk, cron work): refused, as is a conversation turn whose final text is not posted (a group turn another peko's post started).
 
 A later call replaces the earlier one. A conversation turn that asked and then ends quietly (`NO_REPLY` or nothing) replies with the text it wrote beside the call; with none, the card is posted with text listing the questions. Returns `{success, to: "conversation" | "delegator", questions, note}`, plus `channel` in a conversation.
+
+**`replies`:** a conversation's reply is the run's final text, posted after the run, so `Ask` stages 2–4 replies, checked like options, and the reply post carries them as `options`. A later call replaces the earlier one. They are dropped when the reply is empty or withheld by the policy reviewer, and when anyone else posted in the conversation after the call, so a run that never replied cannot hand them to a later reply. Only the conversation's bound session may give them: refused in cron and internal work, and for an `Agent` worker, which shares the compartment but reports back. Refused too in a turn whose final text is not posted: there they go on a post, as `ChannelSend` `options`. Returns `{success, channel, replies, note}`. A tap carries no authority: no message decides an approval (ADR-078).
 
 Exempt from the policy reviewer: the questions ride a reply that is already reviewed, and an answer carries no authority. Visitors reach it when `ACCESS.toml` lists it (the seeded file does). Calls run alone (not parallel).
 
@@ -702,23 +681,6 @@ Write a message for the owner to send as themself, in one of their conversations
 Files an approval request of kind `draft` and returns at once: `{draft, sent: false, waits_for, channel, recipients, files, expires_at}`. Nothing is posted. The files are copied into the conversation's file store under their digest, so a later change to a file does not change the draft. The owner approves (sends) or denies (dismisses) it like any request (`approval_decide`, `peko approve` / `peko deny`, the phone); *always* is refused. A yes replays no call and runs no model: the runtime posts the message as the owner, checks each file's digest first, and derives the post's id from the draft's, so it is sent once. A post that fails leaves the draft waiting. The peko reads the decision in its conversation with the owner, and a sit-in turn's session is told too. A draft lapses after 24 hours. At most 20 the owner asked for wait per conversation, and they do not count toward the 5 other requests that may.
 
 Who may call it is decided in the tool: an owner run of a peko that belongs to this computer's person, to a direct message with a person or a group that person is in (never a DM with a peko); and a turn sitting in on a conversation, to that conversation, without files, where a new draft takes the place of the one waiting. Exempt from the policy reviewer: the owner reads all of it. Each file is checked as a `Read` of it. Calls run alone (not parallel).
-
-### Introduce
-
-Put a person who wrote to the peko in touch with its owner (ADR-165 D6).
-
-[Implementation](../../peko-rs/core/src/tools/builtin/channel/introduce.rs) · [introductions](../../peko-rs/core/src/principal/introductions.rs)
-
-| Parameter | Type | Required | Schema default / bounds |
-|---|---|---|---|
-| `with` | string | yes | the person's address; the peko has a direct conversation with them |
-| `meet` | `chat` \| `group` | yes | — |
-| `name` | string | `group` | the new group's name |
-| `text` | string | yes | at most 2,000 characters |
-
-Files an approval request of kind `introduction` and returns at once: `{introduction, made: false, waits_for, with, name, expires_at}`. The owner approves or denies it like any request, never *always*. On a yes the runtime does the rest, with no model: for `group` it makes the group with the owner and the peko in it, registers it and makes an invite link; for `chat` it takes the owner's PekoHub address. It then posts `text` and the link or address as the peko in its direct conversation with the person. The request is marked decided before any of this, so it is done at most once; the owner's conversation is told whether the message was sent, failed (and why), or is unknown because the engine stopped in between. A second request for the same person replaces the one waiting.
-
-Owner runs only, held in the tool. Exempt from the policy reviewer: the owner reads all of it.
 
 ### Secret
 

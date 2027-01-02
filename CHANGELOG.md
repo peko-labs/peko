@@ -43,6 +43,11 @@ All notable changes to Peko.
 - **A peko cannot write to people as you from its shell.** With `peko send` or
   `peko channel post` it could, without the card that shows you the message
   first. The engine now refuses, and the peko drafts it for you to send.
+- **Pekos have 36 built-in tools instead of 39.** `Suggest` is now part of `Ask`
+  and `Introduce` part of `Channel`; you still approve every introduction, and
+  requests already waiting still work. `RoleCatalog` is gone, since a peko sees
+  its roles anyway. If you listed tools for visitors yourself in `ACCESS.toml`
+  and had `Suggest` there, add `Ask` to keep replies they can tap.
 
 ### Fixed
 
