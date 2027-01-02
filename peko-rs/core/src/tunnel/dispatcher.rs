@@ -14281,6 +14281,62 @@ mod tests {
         assert_eq!(texts(&a, &channel).await, ["nobody asked me"]);
     }
 
+    /// ADR-169 D1, D4: a peko this person chats with adds them to a group
+    /// without an answer, which is how an introduction does it; one they
+    /// never talked to waits, whatever the group's chain says of it.
+    #[tokio::test]
+    async fn a_peko_one_chats_with_adds_by_itself_and_an_unknown_one_waits() {
+        use peko_channel::ChannelPort;
+        let directory = Arc::new(crate::tunnel::hub_directory::FakeAgentDirectory::new());
+        let mut host = DmRuntime::new(Arc::clone(&directory)).await;
+        let (peko, hub_id) = hub_peko(&host, &directory, "kai", peko_auth::Exposure::Public).await;
+        let accounts = [(); 2].map(|()| uuid::Uuid::new_v4().to_string());
+        let mut people = Vec::new();
+        for account in &accounts {
+            let rt = DmRuntime::new(Arc::clone(&directory)).await;
+            rt.app
+                .tunnel_channel_port()
+                .local()
+                .link_local_user(&rt.app.runtime_did(), account)
+                .await
+                .unwrap();
+            people.push(rt);
+        }
+        for (rt, account) in people.iter().zip(&accounts) {
+            holds_device_list(&host, account, &[rt]);
+            holds_device_list(rt, account, &[rt]);
+        }
+        let opened = people[0]
+            .ipc(RequestPacket::ChannelOpenRemoteDm {
+                request_id: 1,
+                hub_id,
+                token: None,
+            })
+            .await;
+        assert!(
+            matches!(opened, ResponsePacket::ChannelRemoteDmOpened { .. }),
+            "{opened:?}"
+        );
+        relay(&mut people[0], &mut host).await;
+
+        for (rt, (account, chats)) in people.iter_mut().zip(accounts.iter().zip([true, false])) {
+            let host_port = host.app.tunnel_channel_port();
+            let channel = host_port
+                .create(&peko.id, peko_channel::CreateOpts::runtime("lessons"))
+                .await
+                .unwrap();
+            let person = ActorRef::User(peko_subject::Route::hub(account.clone()));
+            host_port.invite(&channel, &peko.id, &person).await.unwrap();
+            relay(&mut host, rt).await;
+            let port = rt.app.tunnel_channel_port();
+            let waiting = port.group_invitations().await.unwrap();
+            assert_eq!(waiting.len(), 1);
+            port.take_invitation_through(&friends_hub(&[]), waiting[0].clone())
+                .await;
+            assert_eq!(joins_by_itself(rt, &channel).await, chats);
+        }
+    }
+
     /// ADR-169 D1: a blocked person's group is not joined even when PekoHub
     /// still lists them as a friend.
     #[tokio::test]

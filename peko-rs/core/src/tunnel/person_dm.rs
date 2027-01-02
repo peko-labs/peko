@@ -236,7 +236,7 @@ impl TunnelChannelPort {
         let Some(hub_id) = named.and_then(|m| m.hub_id.clone()) else {
             return Ok(false);
         };
-        if self.chats_with_peko(&me, &by).await {
+        if self.chats_with_peko(&invitation.account, &by).await {
             return Ok(true);
         }
         let ctx = self.ctx.read().await.clone();
@@ -254,18 +254,17 @@ impl TunnelChannelPort {
         Ok(owner == me || self.is_friend_through(door, &owner).await?)
     }
 
-    /// Whether `me`, this runtime's person, has a chat with the peko whose
-    /// signing key is `did`.
-    async fn chats_with_peko(&self, me: &str, did: &str) -> bool {
-        let Ok(peko) = self.local.resolve_actor(did).await else {
-            return false;
-        };
-        let dm = peko_channel::dm_channel_id(me, &peko.dm_key());
-        let dm = self.local.forwarded(&dm).await;
-        matches!(
-            self.local.conversation_kind(&dm).await,
-            Ok(peko_channel::ConversationKind::Dm)
-        )
+    /// Whether `account`, this runtime's person, has a chat with the peko
+    /// whose signing key is `did`. The chat keeps that key beside the peko;
+    /// its address would be only the chain's word for who signed.
+    async fn chats_with_peko(&self, account: &str, did: &str) -> bool {
+        for dm in self.local.remote_dms(account).await.unwrap_or_default() {
+            let members = self.local.list_remote_members(&dm).await;
+            if members.is_ok_and(|members| members.iter().any(|m| m.principal_id == did)) {
+                return true;
+            }
+        }
+        false
     }
 
     /// The people this runtime's person blocked, with the name each is
