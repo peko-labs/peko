@@ -31,6 +31,9 @@ All notable changes to Peko.
   example. `peko channel ls` shows your own conversations and what is unread,
   `peko send --at` and `peko scheduled` send later, and `peko channel friend`
   adds a friend. `peko call` sends the engine any other request Peko Chat makes.
+- **Make a new peko from your phone.** You give it a name, and it starts on your
+  computer or your cloud computer with a model that is set up there. Needs the
+  next version of the phone app.
 
 ### Changed
 
