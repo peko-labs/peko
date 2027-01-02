@@ -813,6 +813,10 @@ pub fn drop_carried_project_instructions(messages: &mut Vec<peko_message::LlmMes
 /// again whatever it holds.
 const LONG_PAUSE_MINUTES: i64 = 60;
 
+/// What the time line of a turn before the pause starts with. Only the turn
+/// at hand has a "current" time.
+const PAST_TIME_HEAD: &str = "Time then: ";
+
 /// Takes the runtime's own context out of the part of `messages`, the
 /// history a run starts from, that came before its last long pause. Each
 /// turn left its copy of the memory, skills and the rest there, and they
@@ -862,9 +866,11 @@ pub fn drop_context_before_last_pause(messages: &mut Vec<peko_message::LlmMessag
             };
             let clock = section_starts(body)
                 .map(|start| &body[start..])
-                .find(|section| section.starts_with(SectionSlot::CurrentTime.head()))
-                .and_then(|section| section.lines().next())
-                .map(|line| format!("{RUNTIME_CONTEXT_OPEN}{line}{RUNTIME_CONTEXT_CLOSE}"));
+                .find_map(|section| section.strip_prefix(SectionSlot::CurrentTime.head()))
+                .and_then(|rest| rest.lines().next())
+                .map(|time| {
+                    format!("{RUNTIME_CONTEXT_OPEN}{PAST_TIME_HEAD}{time}{RUNTIME_CONTEXT_CLOSE}")
+                });
             let dated = clock.is_some();
             *text = clock.unwrap_or_default();
             dated
@@ -2596,7 +2602,7 @@ mod tests {
             (1, LlmMessage::user(tail("Iteration 2."))),
             (1, LlmMessage::assistant(full.clone())),
         ];
-        let kept = ["one".to_string(), tail("Current time: 1"), full.clone()];
+        let kept = ["one".to_string(), tail("Time then: 1"), full.clone()];
 
         let mut resumed = before.clone();
         resumed.push((61, LlmMessage::user("two")));
@@ -2605,7 +2611,7 @@ mod tests {
         assert_eq!(texts(&resumed)[..3], kept);
         assert_eq!(texts(&resumed)[3..], ["two"]);
         let state = RuntimeContextState::from_history(&resumed);
-        assert_eq!(state.carried, ["Current time: 1"]);
+        assert_eq!(state.carried, ["Time then: 1"]);
 
         // The next turn loads what was saved, and starts the same way.
         let mut next = before.clone();
