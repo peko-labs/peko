@@ -44,7 +44,7 @@ use peko_providers::ProviderView;
 use std::sync::Arc;
 use tracing::{debug, info, warn};
 
-use crate::compaction::summary_format::before_runtime_context;
+use crate::compaction::summary_format::{before_runtime_context, told_time};
 
 /// Approximate characters per token for estimation
 const CHARS_PER_TOKEN: usize = 4;
@@ -119,6 +119,8 @@ A conversation holds many subjects, and the last one is not the most important. 
 
 The conversation goes on after these messages, and the other AI sees that part itself. Call work open only as of these messages: it may be finished by now.
 
+It may go on days later. A time in brackets dates the user's message before it. Write the date of everything that has a day, with the weekday and the time if known. Never write \"today\", \"tomorrow\" or \"next week\".
+
 Keep the other sections concise. Preserve exact file paths, function names, and error messages.";
 
 /// Prompt for updating an existing summary
@@ -164,6 +166,8 @@ The other AI will not see these messages again, so never refer to them. Under Cr
 A conversation holds many subjects, and the last one is not the most important. Under Critical Context, also write one line for each earlier subject: what was asked, what the AI found, made, sent or promised, and how it ended. The user's own latest words are kept beside the summary; what the AI answered, and what it saw in pictures and files, is not, so write that down.
 
 The conversation goes on after these messages, and the other AI sees that part itself. Call work open only as of these messages: it may be finished by now.
+
+It may go on days later. A time in brackets dates the user's message before it. Write the date of everything that has a day, with the weekday and the time if known. Never write \"today\", \"tomorrow\" or \"next week\".
 
 Keep the other sections concise. Preserve exact file paths, function names, and error messages.";
 
@@ -279,7 +283,7 @@ pub(super) fn sent_tokens(messages: &[LlmMessage]) -> usize {
 /// for hand-rolled transcripts). Empty / whitespace-only user messages
 /// are skipped, and so is the runtime's own context
 /// (`before_runtime_context`), block by block: a message may hold it beside
-/// what the user said.
+/// what the user said. Only the time it gives is kept, before the message.
 ///
 /// Selection walks the region newest-first under `budget` tokens, so the most recent user
 /// intent always survives; the oldest message that would overflow the
@@ -289,11 +293,22 @@ pub(super) fn sent_tokens(messages: &[LlmMessage]) -> usize {
 /// oldest-first for rendering.
 fn collect_preserved_user_messages(region: &[LlmMessage], mut budget: usize) -> Vec<String> {
     let mut kept: Vec<String> = Vec::new();
+    // The context that gives a turn's time comes after what was said in it.
+    let mut time: Option<&str> = None;
 
     for msg in region.iter().rev() {
         if msg.role != MessageRole::User {
+            time = None;
             continue;
         }
+        time = msg
+            .content
+            .iter()
+            .find_map(|b| match b {
+                ContentBlock::Text { text } => told_time(text),
+                _ => None,
+            })
+            .or(time);
         let text = msg
             .content
             .iter()
@@ -318,6 +333,10 @@ fn collect_preserved_user_messages(region: &[LlmMessage], mut budget: usize) -> 
             format!("{truncated}... [truncated]")
         } else {
             text.to_string()
+        };
+        let capped = match time {
+            Some(time) => format!("[{time}] {capped}"),
+            None => capped,
         };
 
         // chars/4 with the same per-message framing overhead (+4) as
@@ -465,6 +484,7 @@ impl Compactor {
 
     /// Format messages for summarization prompt. The runtime's own context
     /// is left out: the summary would carry it to turns that may not read it.
+    /// Its time stays, or the summary could not date what was said.
     fn format_history_for_summary(&self, messages: &[LlmMessage]) -> String {
         let mut formatted = String::new();
 
@@ -482,8 +502,11 @@ impl Compactor {
                 .iter()
                 .filter_map(|b| match b {
                     ContentBlock::Text { text } if msg.role == MessageRole::User => {
-                        let text = before_runtime_context(text);
-                        (!text.is_empty()).then(|| text.to_string())
+                        let said = before_runtime_context(text);
+                        let time = told_time(text).map(|time| format!("[Said at: {time}]"));
+                        let parts = [(!said.is_empty()).then(|| said.to_string()), time];
+                        let shown = parts.into_iter().flatten().collect::<Vec<_>>().join(" ");
+                        (!shown.is_empty()).then_some(shown)
                     }
                     ContentBlock::Text { text } => Some(text.clone()),
                     ContentBlock::ToolCall {
@@ -1119,6 +1142,42 @@ mod tests {
         assert_eq!(
             Compactor::new().format_history_for_summary(&region),
             "User: fix the roof\n\nAssistant: on it\n\n"
+        );
+    }
+
+    /// The time of a turn comes in the context after what was said, and it is
+    /// all that stays of it: "tomorrow" means nothing without it.
+    #[test]
+    fn a_summary_is_told_when_things_were_said() {
+        let context = |time: &str| {
+            LlmMessage::user(format!(
+                "<runtime-context>\nCurrent time: {time}\n\n## Memory\nSECRET\n</runtime-context>"
+            ))
+        };
+        let region = [
+            LlmMessage::user("dentist tomorrow"),
+            context("Friday 2027-01-01T10:00"),
+            LlmMessage::assistant("noted"),
+            LlmMessage::user("same minute"),
+            LlmMessage::assistant("yes"),
+            LlmMessage::user("bye"),
+            context("Friday 2027-01-01T10:05"),
+        ];
+        assert_eq!(
+            collect_preserved_user_messages(&region, PRESERVED_USER_MESSAGES_TOKEN_BUDGET),
+            [
+                "[Friday 2027-01-01T10:00] dentist tomorrow",
+                "same minute",
+                "[Friday 2027-01-01T10:05] bye"
+            ]
+        );
+        let shown = Compactor::new().format_history_for_summary(&region);
+        assert!(!shown.contains("SECRET"), "{shown}");
+        assert!(
+            shown.starts_with(
+                "User: dentist tomorrow\n\nUser: [Said at: Friday 2027-01-01T10:00]\n\nAssistant: noted"
+            ),
+            "{shown}"
         );
     }
 
