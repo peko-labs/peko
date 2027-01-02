@@ -2630,6 +2630,8 @@ Compaction triggers when **any** condition is met:
 
 So by default a conversation is summarized at 100,000 tokens on a model with a window of about 118,000 or more, and at 85% of the window on a smaller one. The recent messages kept beside a summary lose their `<runtime-context>` blocks, in memory and when the session is loaded again: the next turn carries all of the context anyway.
 
+The same goes for what came before a long pause. When a conversation has been quiet for an hour or more, the next turn is sent the older messages without their `<runtime-context>` blocks, except the `Current time:` line that dates them, and carries the current context once. The pause is read from the saved times of the messages, so later turns leave out the same blocks. The session file keeps them.
+
 Settings, with their defaults, in the `[compaction]` table of `config.toml` in the config folder (`~/.peko/config.toml`):
 
 ```toml

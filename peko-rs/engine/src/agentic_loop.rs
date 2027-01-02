@@ -972,6 +972,10 @@ impl AgenticLoop {
             crate::prompt::renderer::drop_carried_project_instructions(&mut messages);
         }
 
+        // After a long pause the provider's cache is gone, so the whole
+        // history is paid for again: leave the old context out of it.
+        crate::prompt::renderer::drop_context_before_last_pause(&mut messages);
+
         // ADR-159 D2c: the message carries the channel as it stands now. The
         // stored turns may hold words that were deleted since.
         let community_frame = self.agent.community_frame(&session_id);

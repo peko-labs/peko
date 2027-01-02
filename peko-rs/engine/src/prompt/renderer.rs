@@ -803,6 +803,69 @@ pub fn drop_carried_project_instructions(messages: &mut Vec<peko_message::LlmMes
     });
 }
 
+/// How long a conversation is quiet before the next turn starts it lean
+/// ([`drop_context_before_last_pause`]). Providers keep a cached prompt for
+/// minutes, or about an hour, so after this the whole history is paid for
+/// again whatever it holds.
+const LONG_PAUSE_MINUTES: i64 = 60;
+
+/// Takes the runtime's own context out of the part of `messages`, the
+/// history a run starts from, that came before its last long pause. Each
+/// turn left its copy of the memory, skills and the rest there, and they
+/// add up. [`RuntimeContextState::from_history`], called after this, finds
+/// no copy and sends the current ones once. The line with the time stays:
+/// it dates what was said around it ("tomorrow").
+///
+/// The pause is found in the saved times of the messages, so the turns that
+/// follow make the same cut and keep the provider's cache. What is saved
+/// does not change.
+pub fn drop_context_before_last_pause(messages: &mut Vec<peko_message::LlmMessage>) {
+    use peko_message::{ContentBlock, MessageRole};
+    // Not the system prompt, a summary or a tool's result: those can be
+    // made while loading, and carry the time of that.
+    let times: Vec<_> = messages
+        .iter()
+        .enumerate()
+        .filter(|(_, m)| matches!(m.role, MessageRole::User | MessageRole::Assistant))
+        .map(|(at, m)| (at, m.timestamp))
+        .collect();
+    let Some(resumed) = times
+        .windows(2)
+        .rev()
+        .find(|pair| (pair[1].1 - pair[0].1).num_minutes() >= LONG_PAUSE_MINUTES)
+        .map(|pair| pair[1].0)
+    else {
+        return;
+    };
+    let mut at = 0;
+    messages.retain_mut(|message| {
+        at += 1;
+        if at > resumed || message.role != MessageRole::User || message.content.is_empty() {
+            return true;
+        }
+        message.content.retain_mut(|block| {
+            let ContentBlock::Text { text } = block else {
+                return true;
+            };
+            let Some(body) = text
+                .strip_prefix(RUNTIME_CONTEXT_OPEN)
+                .and_then(|body| body.strip_suffix(RUNTIME_CONTEXT_CLOSE))
+            else {
+                return true;
+            };
+            let clock = section_starts(body)
+                .map(|start| &body[start..])
+                .find(|section| section.starts_with(SectionSlot::CurrentTime.head()))
+                .and_then(|section| section.lines().next())
+                .map(|line| format!("{RUNTIME_CONTEXT_OPEN}{line}{RUNTIME_CONTEXT_CLOSE}"));
+            let dated = clock.is_some();
+            *text = clock.unwrap_or_default();
+            dated
+        });
+        !message.content.is_empty()
+    });
+}
+
 /// The cell value a section starts from when the run's history already
 /// carries copies of it: the newest carried message that holds the
 /// section decides. `Some(rendered)` when that copy is the current
@@ -2469,6 +2532,91 @@ mod tests {
             .collect();
         let kept = tail("Iteration 2.");
         assert_eq!(left, ["s", "hello", notes, notes, kept.as_str()]);
+    }
+
+    /// A history of `(minutes since the start, message)`.
+    fn told_at(turns: Vec<(i64, peko_message::LlmMessage)>) -> Vec<peko_message::LlmMessage> {
+        let start = chrono::Utc::now() - chrono::Duration::days(3);
+        turns
+            .into_iter()
+            .map(|(minutes, mut message)| {
+                message.timestamp = start + chrono::Duration::minutes(minutes);
+                message
+            })
+            .collect()
+    }
+
+    fn texts(messages: &[peko_message::LlmMessage]) -> Vec<String> {
+        let text = |block: &peko_message::ContentBlock| match block {
+            peko_message::ContentBlock::Text { text } => text.clone(),
+            other => panic!("{other:?}"),
+        };
+        messages.iter().flat_map(|m| &m.content).map(text).collect()
+    }
+
+    /// After a long pause the old context goes, but for its times. What
+    /// people and the peko said stays, and so does all after the pause.
+    #[test]
+    fn a_long_pause_drops_the_context_before_it() {
+        use peko_message::LlmMessage;
+        let tail = |body: &str| format!("{RUNTIME_CONTEXT_OPEN}{body}{RUNTIME_CONTEXT_CLOSE}");
+        let full = tail("<acting-for>\nx\n</acting-for>\n\nCurrent time: 1\n\n## Skills\nlong");
+        let before = vec![
+            (0, LlmMessage::user("one")),
+            (0, LlmMessage::user(full.clone())),
+            (1, LlmMessage::user(tail("Iteration 2."))),
+            (1, LlmMessage::assistant(full.clone())),
+        ];
+        let kept = ["one".to_string(), tail("Current time: 1"), full.clone()];
+
+        let mut resumed = before.clone();
+        resumed.push((61, LlmMessage::user("two")));
+        let mut resumed = told_at(resumed);
+        drop_context_before_last_pause(&mut resumed);
+        assert_eq!(texts(&resumed)[..3], kept);
+        assert_eq!(texts(&resumed)[3..], ["two"]);
+        let state = RuntimeContextState::from_history(&resumed);
+        assert_eq!(state.carried, ["Current time: 1"]);
+
+        // The next turn loads what was saved, and starts the same way.
+        let mut next = before.clone();
+        next.extend([
+            (61, LlmMessage::user("two")),
+            (61, LlmMessage::user(full.clone())),
+            (62, LlmMessage::assistant("ok")),
+            (70, LlmMessage::user("three")),
+        ]);
+        let mut next = told_at(next);
+        drop_context_before_last_pause(&mut next);
+        assert_eq!(texts(&next)[..4], texts(&resumed)[..]);
+        assert_eq!(texts(&next)[4..], [full.as_str(), "ok", "three"]);
+
+        // Without a long pause nothing changes.
+        let mut quick = before;
+        quick.push((60, LlmMessage::user("two")));
+        let mut quick = told_at(quick);
+        let unchanged = quick.clone();
+        drop_context_before_last_pause(&mut quick);
+        assert_eq!(quick, unchanged);
+    }
+
+    /// A summary or a tool's result can carry the time it was loaded, which
+    /// is no pause in the conversation.
+    #[test]
+    fn only_what_was_said_tells_a_pause() {
+        use peko_message::LlmMessage;
+        let context = format!("{RUNTIME_CONTEXT_OPEN}Iteration 1.{RUNTIME_CONTEXT_CLOSE}");
+        let mut result = LlmMessage::user("r");
+        result.role = peko_message::MessageRole::Tool;
+        let mut messages = told_at(vec![
+            (900, LlmMessage::system("summary")),
+            (0, LlmMessage::user(context)),
+            (900, result),
+            (1, LlmMessage::user("go on")),
+        ]);
+        let unchanged = messages.clone();
+        drop_context_before_last_pause(&mut messages);
+        assert_eq!(messages, unchanged);
     }
 
     /// ADR-113 D6: a run under a `kb_scope` gets only the hot files the
