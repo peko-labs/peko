@@ -4400,6 +4400,8 @@ mod tests {
         window: Option<u32>,
         /// Never finishes a summary.
         stuck: std::sync::atomic::AtomicBool,
+        /// How long a summary takes, in milliseconds.
+        summary_ms: std::sync::atomic::AtomicU64,
         replies: tokio::sync::watch::Sender<usize>,
         chats: Mutex<Vec<Vec<LlmMessage>>>,
         summary_prompts: Mutex<Vec<String>>,
@@ -4415,6 +4417,7 @@ mod tests {
                 slow_summaries,
                 window,
                 stuck: false.into(),
+                summary_ms: 0.into(),
                 replies: tokio::sync::watch::channel(0).0,
                 chats: Mutex::default(),
                 summary_prompts: Mutex::default(),
@@ -4476,6 +4479,8 @@ mod tests {
             if self.stuck.load(std::sync::atomic::Ordering::SeqCst) {
                 std::future::pending::<()>().await;
             }
+            let takes = self.summary_ms.load(std::sync::atomic::Ordering::SeqCst);
+            tokio::time::sleep(std::time::Duration::from_millis(takes)).await;
             if self.slow_summaries {
                 replies.changed().await?;
                 tokio::time::sleep(std::time::Duration::from_millis(50)).await;
@@ -4789,6 +4794,75 @@ mod tests {
         assert!(tokio::time::timeout(brief, &mut wait).await.is_err());
         stop.cancel();
         wait.await;
+    }
+
+    /// A chat of five turns, one message short of the size it is summarized
+    /// at, and the loop to go on with it. `paused` moves it a day back.
+    async fn almost_too_long(
+        home: &TempDir,
+        model: &Arc<ChattyModel>,
+        paused: bool,
+    ) -> (AgenticLoop, Arc<RwLock<Session>>) {
+        let loop_ = chatty_loop(model, home.path()).await;
+        let session = test_session("chatty", home.path()).await;
+        for turn in 1..=5 {
+            chat_turn(&loop_, &session, turn).await;
+        }
+        assert!(model.summary_prompts.lock().unwrap().is_empty());
+        if paused {
+            let now = chrono::Utc::now();
+            let day = |at: chrono::DateTime<chrono::Utc>| at.format("%Y-%m-%dT").to_string();
+            let (today, before) = (day(now), day(now - chrono::Duration::days(1)));
+            for file in std::fs::read_dir(home.path().join("data/sessions")).unwrap() {
+                let file = file.unwrap().path();
+                if file.extension().is_some_and(|e| e == "jsonl") {
+                    let saved = std::fs::read_to_string(&file).unwrap();
+                    assert!(saved.contains(&today));
+                    std::fs::write(&file, saved.replace(&today, &before)).unwrap();
+                }
+            }
+        }
+        (loop_, session)
+    }
+
+    /// After a long pause the whole history is paid for again, so a chat
+    /// that is too long is summarized before the first request.
+    #[tokio::test(flavor = "multi_thread")]
+    #[serial_test::serial(core)]
+    async fn a_long_chat_is_summarized_before_it_goes_on_after_a_pause() {
+        for paused in [false, true] {
+            let model = ChattyModel::new(false);
+            let home = TempDir::new().unwrap();
+            let (loop_, session) = almost_too_long(&home, &model, paused).await;
+            model
+                .summary_ms
+                .store(1_000, std::sync::atomic::Ordering::SeqCst);
+            let result = chat_turn(&loop_, &session, 6).await;
+            assert_eq!(result.final_answer, said("reply", 6));
+            let chats = model.chats.lock().unwrap();
+            assert_eq!(chats.len(), 6);
+            assert_eq!(summary_in(&chats[5]), usize::from(paused));
+            assert!(texts(&chats[5]).contains(&said("user", 6).as_str()));
+        }
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    #[serial_test::serial(core)]
+    async fn a_stop_while_summarizing_after_a_pause_starts_no_request() {
+        let model = ChattyModel::new(false);
+        let home = TempDir::new().unwrap();
+        let (loop_, session) = almost_too_long(&home, &model, true).await;
+        model.stuck.store(true, std::sync::atomic::Ordering::SeqCst);
+        let stop = tokio_util::sync::CancellationToken::new();
+        let loop_ = loop_.with_cancel_token(stop.clone());
+        let next = chat_turn(&loop_, &session, 6);
+        tokio::pin!(next);
+        let wait = std::time::Duration::from_secs(2);
+        assert!(tokio::time::timeout(wait, &mut next).await.is_err());
+        stop.cancel();
+        assert!(next.await.interrupted);
+        assert_eq!(model.summary_prompts.lock().unwrap().len(), 1);
+        assert_eq!(model.chats.lock().unwrap().len(), 5);
     }
 
     /// A conversation's agent runs on the model it was handed and carries

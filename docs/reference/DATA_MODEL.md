@@ -2631,6 +2631,8 @@ So by default a conversation is summarized at 100,000 tokens on a model with a w
 
 The same goes for what came before a long pause. When a conversation has been quiet for an hour or more, the next turn is sent the older messages without their `<runtime-context>` blocks, except the time line that dates them (sent as `Time then:`), and carries the current context once, with a line that says how long the pause was. The pause is read from the saved times of the messages, so later turns leave out the same blocks. The session file keeps them.
 
+A summary is made beside the turn, which goes on with the long conversation until it is ready. Only the turn that ends such a pause waits for it, up to 30 seconds, before its first request: the provider's cache is gone by then, so that request would pay for the whole conversation. A stop ends the wait and the turn. The context that was left out does not count toward the size.
+
 Settings, with their defaults, in the `[compaction]` table of `config.toml` in the config folder (`~/.peko/config.toml`):
 
 ```toml

@@ -817,6 +817,15 @@ const LONG_PAUSE_MINUTES: i64 = 60;
 /// at hand has a "current" time.
 const PAST_TIME_HEAD: &str = "Time then: ";
 
+/// The long pause a run ends ([`drop_context_before_last_pause`]).
+#[derive(Debug, PartialEq, Eq)]
+pub struct LongPause {
+    pub minutes: i64,
+    /// About how many tokens of context were left out that the last request
+    /// before the pause still carried.
+    pub freed_tokens: usize,
+}
+
 /// Takes the runtime's own context out of the part of `messages`, the
 /// history a run starts from, that came before its last long pause. Each
 /// turn left its copy of the memory, skills and the rest there, and they
@@ -828,9 +837,11 @@ const PAST_TIME_HEAD: &str = "Time then: ";
 /// follow make the same cut and keep the provider's cache. What is saved
 /// does not change.
 ///
-/// Returns the length of the pause in minutes when it is the one this run
-/// ends: nothing but its own new messages came after.
-pub fn drop_context_before_last_pause(messages: &mut Vec<peko_message::LlmMessage>) -> Option<i64> {
+/// Returns the pause when it is the one this run ends: nothing but its own
+/// new messages came after.
+pub fn drop_context_before_last_pause(
+    messages: &mut Vec<peko_message::LlmMessage>,
+) -> Option<LongPause> {
     use peko_message::{ContentBlock, MessageRole};
     // Not the system prompt, a summary or a tool's result: those can be
     // made while loading, and carry the time of that.
@@ -840,11 +851,15 @@ pub fn drop_context_before_last_pause(messages: &mut Vec<peko_message::LlmMessag
         .filter(|(_, m)| matches!(m.role, MessageRole::User | MessageRole::Assistant))
         .map(|(at, m)| (at, m.timestamp))
         .collect();
-    let (resumed, minutes) = times
+    let mut pauses = times
         .windows(2)
         .rev()
         .map(|pair| (pair[1].0, (pair[1].1 - pair[0].1).num_minutes()))
-        .find(|(_, minutes)| *minutes >= LONG_PAUSE_MINUTES)?;
+        .filter(|(_, minutes)| *minutes >= LONG_PAUSE_MINUTES);
+    let (resumed, minutes) = pauses.next()?;
+    // The turns since the pause before went without the context before it.
+    let sent_from = pauses.next().map_or(0, |(at, _)| at);
+    let mut freed = 0;
     let ends_now = !messages[resumed..]
         .iter()
         .any(|m| matches!(m.role, MessageRole::Assistant));
@@ -872,12 +887,19 @@ pub fn drop_context_before_last_pause(messages: &mut Vec<peko_message::LlmMessag
                     format!("{RUNTIME_CONTEXT_OPEN}{PAST_TIME_HEAD}{time}{RUNTIME_CONTEXT_CLOSE}")
                 });
             let dated = clock.is_some();
-            *text = clock.unwrap_or_default();
+            let left = clock.unwrap_or_default();
+            if at > sent_from {
+                freed += text.len().saturating_sub(left.len());
+            }
+            *text = left;
             dated
         });
         !message.content.is_empty()
     });
-    ends_now.then_some(minutes)
+    ends_now.then_some(LongPause {
+        minutes,
+        freed_tokens: freed / 4,
+    })
 }
 
 /// The cell value a section starts from when the run's history already
@@ -2607,7 +2629,10 @@ mod tests {
         let mut resumed = before.clone();
         resumed.push((61, LlmMessage::user("two")));
         let mut resumed = told_at(resumed);
-        assert_eq!(drop_context_before_last_pause(&mut resumed), Some(60));
+        let pause = drop_context_before_last_pause(&mut resumed).unwrap();
+        assert_eq!(pause.minutes, 60);
+        let dropped = full.len() + tail("Iteration 2.").len() - tail("Time then: 1").len();
+        assert_eq!(pause.freed_tokens, dropped / 4);
         assert_eq!(texts(&resumed)[..3], kept);
         assert_eq!(texts(&resumed)[3..], ["two"]);
         let state = RuntimeContextState::from_history(&resumed);
@@ -2625,6 +2650,19 @@ mod tests {
         assert_eq!(drop_context_before_last_pause(&mut next), None);
         assert_eq!(texts(&next)[..4], texts(&resumed)[..]);
         assert_eq!(texts(&next)[4..], [full.as_str(), "ok", "three"]);
+
+        // Another pause frees only what the turns since the first one sent.
+        let mut again = before.clone();
+        again.extend([
+            (61, LlmMessage::user("two")),
+            (61, LlmMessage::user(full.clone())),
+            (62, LlmMessage::assistant("ok")),
+            (200, LlmMessage::user("three")),
+        ]);
+        let pause = drop_context_before_last_pause(&mut told_at(again)).unwrap();
+        assert_eq!(pause.minutes, 138);
+        let dropped = full.len() - tail("Time then: 1").len();
+        assert_eq!(pause.freed_tokens, dropped / 4);
 
         // Without a long pause nothing changes.
         let mut quick = before;

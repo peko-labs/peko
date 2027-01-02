@@ -21,6 +21,7 @@ use peko_session::compaction::{
     CompactionResponse, CompactionResult, Compactor, CompactorBackend,
 };
 use std::time::Duration;
+use tokio_util::sync::CancellationToken;
 use tracing::{debug, info, warn};
 
 /// The least room for the messages, in tokens, that a summary and the recent
@@ -31,6 +32,14 @@ const LEAST_ROOM: usize = 4_000;
 /// after its final answer. A summary of 400,000 tokens takes about 40
 /// seconds, and one that is dropped has to be paid for again.
 const SUMMARY_WAIT: Duration = Duration::from_secs(120);
+
+/// The longest a turn that resumes a conversation after a long pause waits
+/// for a summary before its first request. Somebody may be waiting for the
+/// answer, so it then goes on with the long history, as any turn does.
+const RESUME_WAIT: Duration = Duration::from_secs(30);
+
+/// How long a check waits for a summary made beside the turn.
+const POLL_WAIT: Duration = Duration::from_millis(100);
 
 /// Drives one compaction cycle within the agentic loop.
 ///
@@ -78,6 +87,12 @@ pub struct CompactionDriver {
     /// flag (plan D2) — the continuation run IS the "next run", so no
     /// persisted state is needed.
     force_compact_once: bool,
+    /// Set when this run resumes a conversation after a long pause, until
+    /// its first check: about how many tokens of old context were left out
+    /// of the history since the provider last counted it.
+    resumed: Option<usize>,
+    /// The run's stop signal. It ends the wait for a summary.
+    cancel: Option<CancellationToken>,
 }
 
 /// A summary that was not ready when the run had its answer
@@ -137,7 +152,21 @@ impl CompactionDriver {
             last_compaction_usage: None,
             limits_state_hydrated: false,
             force_compact_once: false,
+            resumed: None,
+            cancel: None,
         }
+    }
+
+    /// The run resumes a conversation after a long pause, with about `freed`
+    /// tokens of old context left out of its history. The provider's cache
+    /// is gone, so the first request pays for the whole history. If that is
+    /// over the limit, the first `check_and_compact` waits for the summary
+    /// instead of letting the turn go on beside it. `cancel` ends the wait.
+    #[must_use]
+    pub fn with_resumed(mut self, freed: usize, cancel: Option<CancellationToken>) -> Self {
+        self.resumed = Some(freed);
+        self.cancel = cancel;
+        self
     }
 
     /// Arm the run-scoped forced compaction (Agent tool
@@ -174,6 +203,16 @@ impl CompactionDriver {
     where
         S: SessionView + ?Sized,
     {
+        // What the provider last counted still holds the context that was
+        // left out since.
+        let resumed = self.resumed.take();
+        let freed = resumed.unwrap_or(0);
+        if freed > 0 {
+            if let Some(usage) = messages.iter_mut().rev().find_map(|m| m.usage.as_mut()) {
+                usage.input = usage.input.saturating_sub(freed as _);
+            }
+        }
+
         // F21: hybrid estimator. Anchors on the last assistant message
         // with provider-reported usage and char/4-estimates only the
         // trailing slice since that anchor. Falls back to chars/4 across
@@ -191,6 +230,7 @@ impl CompactionDriver {
         // `last_total_tokens` is anchored by every persisted
         // assistant message's `usage.total_tokens`.
         let (_, _, last_total) = session.token_usage().await;
+        let last_total = last_total.saturating_sub(freed);
         let effective_tokens = estimated_tokens.max(last_total);
 
         // Compaction audit fix #4: hydrate the backend's quota state
@@ -209,6 +249,8 @@ impl CompactionDriver {
         // records into the persisted limits state like any
         // compaction.
         let forced = std::mem::take(&mut self.force_compact_once);
+
+        let mut wait = POLL_WAIT;
 
         // Start background compaction if needed and not already running
         if self.pending_compaction.is_none()
@@ -248,10 +290,14 @@ impl CompactionDriver {
             }
 
             self.start_compaction(messages, session, phase).await;
+            if resumed.is_some() {
+                wait = RESUME_WAIT;
+            }
         }
 
         // Check if background compaction has completed
-        self.poll_background_compaction(messages, session).await;
+        self.poll_background_compaction(messages, session, wait)
+            .await;
 
         // Post-compaction hook and cleanup
         let applied = self.compaction_performed;
@@ -369,7 +415,8 @@ impl CompactionDriver {
         // poll, but loop here until the receiver resolves.
         let deadline = std::time::Instant::now() + SUMMARY_WAIT;
         loop {
-            self.poll_background_compaction(messages, session).await;
+            self.poll_background_compaction(messages, session, POLL_WAIT)
+                .await;
             if self.compaction_performed || self.pending_compaction.is_none() {
                 break;
             }
@@ -605,22 +652,42 @@ impl CompactionDriver {
         }
     }
 
-    async fn poll_background_compaction<S>(&mut self, messages: &mut Vec<LlmMessage>, session: &S)
-    where
+    /// Takes the summary if it is ready within `wait`. If not, the turn goes
+    /// on beside it. A stop ends the wait.
+    async fn poll_background_compaction<S>(
+        &mut self,
+        messages: &mut Vec<LlmMessage>,
+        session: &S,
+        wait: Duration,
+    ) where
         S: SessionView + ?Sized,
     {
-        if let Some(ref mut receiver) = self.pending_compaction {
-            match tokio::time::timeout(Duration::from_millis(100), receiver).await {
-                Ok(Ok(response)) => {
-                    self.apply_response(response, messages, session).await;
-                    self.pending_compaction = None;
-                }
-                Ok(Err(_)) => {
-                    warn!("Background compaction channel closed");
-                    self.pending_compaction = None;
-                }
-                Err(_) => {
-                    // Timeout - compaction still in progress, continue with LLM call
+        let Some(receiver) = self.pending_compaction.as_mut() else {
+            return;
+        };
+        let stopped = async {
+            match &self.cancel {
+                Some(cancel) => cancel.cancelled().await,
+                None => std::future::pending().await,
+            }
+        };
+        let answer = tokio::select! {
+            biased;
+            answer = tokio::time::timeout(wait, receiver) => answer,
+            () = stopped => return,
+        };
+        match answer {
+            Ok(Ok(response)) => {
+                self.apply_response(response, messages, session).await;
+                self.pending_compaction = None;
+            }
+            Ok(Err(_)) => {
+                warn!("Background compaction channel closed");
+                self.pending_compaction = None;
+            }
+            Err(_) => {
+                if wait > POLL_WAIT {
+                    warn!("Summary not ready {wait:?} after a pause; going on without it");
                 }
             }
         }
@@ -1436,6 +1503,73 @@ mod tests {
             assert_eq!(f.session.stored_states.lock().unwrap().len(), 1);
             assert!(f.driver.last_compaction_usage().is_some(), "counted");
         }
+    }
+
+    /// Runs the first check of a turn that resumes a conversation, with a
+    /// summary that takes `seconds`, or a stop after that long.
+    async fn resume(seconds: u64, stop: bool) -> (Fixture, bool, u64) {
+        let mut f = fixture(false, true);
+        let cancel = CancellationToken::new();
+        f.driver = f.driver.with_resumed(0, Some(cancel.clone()));
+        let backend = Arc::clone(&f.backend);
+        let later = tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_secs(seconds)).await;
+            if stop {
+                cancel.cancel();
+                return;
+            }
+            let tx = backend.senders.lock().unwrap().pop().unwrap();
+            let summary = LlmMessage::system("[Conversation Summary]: summary");
+            let _ = tx.send(completed_response(vec![summary], 2));
+        });
+        let started = tokio::time::Instant::now();
+        let on_event = event_sink(&f.events);
+        let applied = f
+            .driver
+            .check_and_compact(&mut small_messages(), &f.session, &on_event, "run-1")
+            .await
+            .unwrap();
+        drop(on_event);
+        later.abort();
+        (f, applied, started.elapsed().as_secs())
+    }
+
+    /// The first request after a long pause is made with the summary, not
+    /// beside it.
+    #[tokio::test(start_paused = true)]
+    async fn a_resumed_conversation_waits_for_its_summary() {
+        let (f, applied, waited) = resume(12, false).await;
+        assert!(applied);
+        assert_eq!(waited, 12);
+        assert_eq!(f.session.recorded.lock().unwrap().len(), 1);
+        assert_eq!(f.events.lock().unwrap().len(), 1, "the wait is told");
+
+        // One too slow, or stopped, is left to be made beside the turn.
+        for (seconds, stop, expected) in [(300, false, RESUME_WAIT.as_secs()), (5, true, 5)] {
+            let (f, applied, waited) = resume(seconds, stop).await;
+            assert!(!applied);
+            assert_eq!(waited, expected);
+            assert!(f.driver.pending_compaction.is_some());
+        }
+    }
+
+    /// The context left out since the provider last counted is not part of
+    /// the size any more.
+    #[tokio::test(start_paused = true)]
+    async fn a_resumed_conversation_is_measured_without_its_old_context() {
+        let mut f = fixture(false, false);
+        f.driver = f.driver.with_resumed(30_000, None);
+        let on_event = event_sink(&f.events);
+        let mut messages = small_messages();
+        messages[1].usage = Some(peko_message::TokenUsage {
+            input: 105_000,
+            ..Default::default()
+        });
+        f.driver
+            .check_and_compact(&mut messages, &f.session, &on_event, "run-1")
+            .await
+            .unwrap();
+        assert_eq!(*f.backend.estimates.lock().unwrap(), [75_000]);
     }
 
     #[tokio::test]
