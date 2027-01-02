@@ -564,11 +564,17 @@ describe("PrincipalSidebar", () => {
     );
     expect(personDmOpenMock).not.toHaveBeenCalled();
 
+    hubPersonMock.mockResolvedValueOnce({ id: "", handle: "maya", displayName: "Maya" });
+    fireEvent.change(screen.getByTestId("person-dm-account"), { target: { value: "@maya" } });
+    fireEvent.click(screen.getByRole("button", { name: "Message" }));
+    await waitFor(() => expect(screen.getByTestId("person-dm-error")).toHaveTextContent("Ask them for their account ID."));
+    expect(personDmOpenMock).not.toHaveBeenCalled();
+
     hubPersonMock.mockResolvedValueOnce({ id: "acct-maya", handle: "maya", displayName: "Maya" });
     fireEvent.change(screen.getByTestId("person-dm-account"), { target: { value: "@maya" } });
     fireEvent.click(screen.getByRole("button", { name: "Message" }));
     await waitFor(() => expect(personDmOpenMock).toHaveBeenCalledWith("acct-maya", "Maya"));
-    expect(hubPersonMock.mock.calls[1][1]).toBe("maya");
+    expect(hubPersonMock.mock.calls[2][1]).toBe("maya");
   });
 
   it("takes the whole message an account ID was shared in", async () => {

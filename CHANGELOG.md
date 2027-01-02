@@ -43,6 +43,9 @@ All notable changes to Peko.
 
 ### Fixed
 
+- **Adding a person by their @handle works.** "Message a person" and the Message
+  button beside someone PekoHub's search found answered that it expected an
+  account ID. You have to be signed in to PekoHub.
 - **The first messages of a new chat are not lost.** When someone asked to
   message you and you wrote back from their name instead of pressing Accept, or
   when you both wrote at the same time, what each had said before never reached

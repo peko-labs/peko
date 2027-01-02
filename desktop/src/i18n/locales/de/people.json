@@ -34,5 +34,6 @@
   "message": "Schreiben",
   "requestHint": "Die Person erhält eine Nachrichtenanfrage. Was du schreibst, kommt an, sobald sie annimmt. Mit der Anfrage gibst du sie als Freund an; nimmt sie an, seid ihr Freunde.",
   "noSuchHandle": "Auf PekoHub heißt niemand @{{handle}}.",
+  "noAccountId": "PekoHub hat nicht gesagt, welches Konto zu @{{handle}} gehört. Bitte die Person um ihre Konto-ID.",
   "signInFirst": "Melde dich bei PekoHub an, um mit anderen Personen zu chatten."
 }

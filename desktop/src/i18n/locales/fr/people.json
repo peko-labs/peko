@@ -34,5 +34,6 @@
   "message": "Écrire",
   "requestHint": "Cette personne reçoit une demande de message. Ce que vous écrivez lui parviendra une fois la demande acceptée. Demander, c’est dire qu’elle est votre amie ; si elle accepte, vous l’êtes tous les deux.",
   "noSuchHandle": "Personne sur PekoHub n'utilise @{{handle}}.",
+  "noAccountId": "PekoHub n’a pas indiqué le compte de @{{handle}}. Demandez-lui son ID de compte.",
   "signInFirst": "Connectez-vous à PekoHub pour discuter avec d'autres personnes."
 }

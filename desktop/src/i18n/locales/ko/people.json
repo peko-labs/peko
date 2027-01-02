@@ -34,5 +34,6 @@
   "message": "메시지",
   "requestHint": "상대에게 메시지 요청이 전달됩니다. 쓴 내용은 수락하면 상대에게 전달됩니다. 요청하면 상대를 친구로 알리는 것이고, 수락하면 서로 친구가 됩니다.",
   "noSuchHandle": "PekoHub에 @{{handle}} 사용자가 없습니다.",
+  "noAccountId": "PekoHub에서 @{{handle}}의 계정을 확인하지 못했습니다. 상대에게 계정 ID를 물어보세요.",
   "signInFirst": "다른 사람과 채팅하려면 PekoHub에 로그인하세요."
 }

@@ -2310,7 +2310,7 @@ export async function hubAccountBioSet(hub: string, bio: string): Promise<void> 
 
 /** A person's face (and, from `hubPerson`, bio) as PekoHub has it. */
 export interface HubPersonFace {
-  /** Their PekoHub account ID. */
+  /** Their PekoHub account ID; empty when PekoHub did not say it. */
   id: string;
   handle: string;
   displayName: string | null;
