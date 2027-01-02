@@ -112,6 +112,14 @@ impl ChannelHandler {
         Self { host }
     }
 
+    /// A person just met reads by name at once (ADR-124). Best effort, and
+    /// never long.
+    async fn names_at_once(&self) {
+        if let Some(refresh) = self.host.refresh_people_names() {
+            let _ = tokio::time::timeout(std::time::Duration::from_secs(5), refresh).await;
+        }
+    }
+
     /// Build the thin CLI router that wraps the host's port. PR-2
     /// delegates to `ChannelCliRouter` (PR-1's pure-port handler
     /// surface) — no logic duplication.
@@ -1229,12 +1237,7 @@ impl ChannelHandler {
             match request {
                 RequestPacket::ChannelOpenPersonDm { account, name, .. } => {
                     let dm = port.open_person_dm(&account, name.as_deref()).await?;
-                    // ADR-124: the person reads by name at once. Best
-                    // effort, and never long.
-                    if let Some(refresh) = self.host.refresh_people_names() {
-                        let _ =
-                            tokio::time::timeout(std::time::Duration::from_secs(5), refresh).await;
-                    }
+                    self.names_at_once().await;
                     Ok(opened(dm))
                 }
                 RequestPacket::ChannelDmRequests { .. } => {
@@ -2615,6 +2618,10 @@ impl RequestHandler for ChannelHandler {
                     .await
                 {
                     Ok(resp) => {
+                        if matches!(&resp.invitee, ActorRef::User(_)) && resp.invitee.is_hub_route()
+                        {
+                            self.names_at_once().await;
+                        }
                         let response = ResponsePacket::ChannelInvited {
                             request_id,
                             channel: resp.channel.clone(),
@@ -3799,6 +3806,8 @@ mod tests {
         /// response still surfaces success.
         kickoff_log: Mutex<Vec<(PrincipalId, ChannelId)>>,
         kickoff_should_panic: bool,
+        /// How often names were asked for.
+        names_asked: std::sync::atomic::AtomicUsize,
     }
 
     impl ChannelHost for TestChannelHost {
@@ -3807,6 +3816,12 @@ mod tests {
         }
         // Default `principal_manager` returns None — happy paths
         // don't need it.
+
+        fn refresh_people_names(&self) -> Option<tokio::task::JoinHandle<()>> {
+            self.names_asked
+                .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            Some(tokio::spawn(async {}))
+        }
 
         fn ensure_invitee_subscriber(&self, invitee: &PrincipalId, channel: &ChannelId) {
             // PR-4c tests: configurable panic simulates a misbehaving
@@ -3858,6 +3873,7 @@ mod tests {
             port,
             kickoff_log: Mutex::new(Vec::new()),
             kickoff_should_panic: false,
+            names_asked: Default::default(),
         });
         (tmp, host)
     }
@@ -3970,6 +3986,15 @@ mod tests {
                 "{invited:?}"
             );
             assert_eq!(host.port.list_members(&channel).await.unwrap().len(), 2);
+            let asked = || host.names_asked.load(std::sync::atomic::Ordering::SeqCst);
+            let before = asked();
+            ask(
+                &host,
+                &caller,
+                invite_without_inviter(&channel, "user:hub:ana"),
+            )
+            .await;
+            assert_eq!(asked(), before + 1, "someone elsewhere reads by name");
         }
         assert!(
             host.kickoff_log.lock().unwrap().is_empty(),
@@ -5538,6 +5563,7 @@ mod tests {
             port,
             kickoff_log: Mutex::new(Vec::new()),
             kickoff_should_panic: false,
+            names_asked: Default::default(),
         });
         (tmp, host)
     }
