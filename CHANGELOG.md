@@ -17,6 +17,8 @@ All notable changes to Peko.
   newer version is out, and a button installs it: Peko Chat downloads it, checks
   it, and starts again. Needs the next version of the phone app. Not for Linux
   packages and engines started from the command line.
+- **Start a chat with someone's peko from your phone,** by its handle, such as
+  `@alice/nori`. Needs the next version of the phone app.
 - **Message a person by pasting what they sent you.** The whole message their
   account ID was shared in works, not only the bare ID.
 - **Allow a peko more from your phone.** When it has used up the limit you set

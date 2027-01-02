@@ -612,7 +612,9 @@ and for chats with people (ADR-108 D14, ADR-095 D6) `requests` →
 `{ requests: [{ channel, from, account, name, received_at }] }`,
 `request_answer { channel, answer: accept | decline | block }` →
 `{ answer, channel?, peer? }` (`channel` and `peer` on accept), and
-`open_dm { account, name? }` → `{ channel, peer, created }`,
+`open_dm { account, name? }` → `{ channel, peer, created }` (or `open_dm { peko }`,
+`@owner/name` or a PekoHub ID, for a chat with someone's peko, as
+`channel_open_remote_dm`),
 `person_block { account, blocked }` → `{ account, blocked }`, and `blocked` →
 `{ people: [{ account, name }] }` (`account` may be `mark-<personMark>-<handle>`,
 someone blocked from a community message). Each is carried out as
