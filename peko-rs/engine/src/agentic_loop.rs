@@ -974,7 +974,7 @@ impl AgenticLoop {
 
         // After a long pause the provider's cache is gone, so the whole
         // history is paid for again: leave the old context out of it.
-        let paused_minutes = crate::prompt::renderer::drop_context_before_last_pause(&mut messages);
+        let pause = crate::prompt::renderer::drop_context_before_last_pause(&mut messages);
 
         // ADR-159 D2c: the message carries the channel as it stands now. The
         // stored turns may hold words that were deleted since.
@@ -1033,6 +1033,10 @@ impl AgenticLoop {
             context_window,
         )
         .with_force_compact(self.force_compact);
+        if let Some(pause) = &pause {
+            compaction_driver =
+                compaction_driver.with_resumed(pause.freed_tokens, self.cancel.clone());
+        }
 
         // Propagate the resolved model max into the session so the
         // `Session` tool and IPC layer can surface it (used by the
@@ -1198,6 +1202,15 @@ impl AgenticLoop {
                 runtime_ctx_state = crate::RuntimeContextState::default();
             }
 
+            // The check can wait for a summary after a long pause, and a
+            // stop ends that wait: do not start the request it was for.
+            if self.cancel.as_ref().is_some_and(|c| c.is_cancelled()) {
+                info!("AgenticLoop: stopped while summarizing; exiting cleanly");
+                return Ok(self
+                    .interrupted(&run_id, iteration, total_usage, &on_event)
+                    .await);
+            }
+
             // Frozen system prompt + tail runtime-context injection
             // (2026-09-10 prompt-caching fix). Both Anthropic explicit
             // `cache_control` breakpoints and OpenAI/DeepSeek automatic
@@ -1246,7 +1259,7 @@ impl AgenticLoop {
                     &session_id,
                     focus_dir.as_deref(),
                 );
-                ctx.paused_minutes = paused_minutes.filter(|_| iteration == 1);
+                ctx.paused_minutes = pause.as_ref().filter(|_| iteration == 1).map(|p| p.minutes);
                 ctx.unheard = !heard
                     && !self.agent.final_text_unposted(&session_id)
                     && ctx.answers_a_person();
