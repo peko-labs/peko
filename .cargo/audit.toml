@@ -10,4 +10,9 @@ ignore = [
     "RUSTSEC-2026-0724",
     "RUSTSEC-2026-0740",
     "RUSTSEC-2026-0741",
+    # zbus 4: a D-Bus service can lock itself up while it answers calls. Only
+    # services are affected, and the keyring is used as a client: neither
+    # keyring 3 nor secret-service 4 serves objects. zbus 4 gets no fix; drop
+    # this line with the three above.
+    "RUSTSEC-2026-0752",
 ]
