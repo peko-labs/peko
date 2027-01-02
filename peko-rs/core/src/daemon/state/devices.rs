@@ -378,6 +378,7 @@ impl AppState {
             "models" | "model_use" | "model_key" | "model_sign_in" => {
                 self.verb_models(device, verb, args).await
             }
+            "peko_create" => self.verb_peko_create(device, args).await,
             "limits" => self.verb_limits().await,
             "limit_set" => self.verb_limit_set(device, args).await,
             "update" => self.verb_update(device, false).await,
@@ -7021,6 +7022,76 @@ mod tests {
                 .starts_with("Declined"),
             "{declined}"
         );
+    }
+
+    #[tokio::test]
+    async fn a_phone_makes_a_new_peko() {
+        let mut rig = Rig::new().await;
+        mochi(&rig).await;
+        rig.app
+            .as_local_user(RequestPacket::ModelAdd {
+                request_id: 1,
+                args: serde_json::from_value(json!({
+                    "name": "first",
+                    "api_format": "openai_completions",
+                    "base_url": "http://127.0.0.1:9/v1",
+                    "model": ["m"],
+                    "key": "a-key",
+                }))
+                .unwrap(),
+            })
+            .await
+            .unwrap();
+
+        for (args, code) in [
+            (json!({ "model": "first" }), "[bad_request]"),
+            (json!({ "name": "  ", "model": "first" }), "[bad_request]"),
+            (json!({ "name": "Kit" }), "[bad_request]"),
+            (json!({ "name": "Kit", "model": "gone" }), "[not_found]"),
+        ] {
+            let error = rig.ask("peko_create", args.clone()).await.unwrap_err();
+            assert!(error.starts_with(code), "{args}: {error}");
+        }
+
+        let made = rig
+            .ask(
+                "peko_create",
+                json!({ "name": "Trip Planner", "model": "first" }),
+            )
+            .await
+            .unwrap();
+        assert_eq!(
+            made,
+            json!({ "peko": "trip-planner", "name": "Trip Planner" })
+        );
+        let peko = rig
+            .app
+            .principal_manager()
+            .get_by_name("trip-planner")
+            .await
+            .unwrap();
+        {
+            let config = peko.config.read().await;
+            assert_eq!(config.preferred_model_id.as_deref(), Some("first"));
+            assert_eq!(
+                config.identity.display_name.as_deref(),
+                Some("Trip Planner")
+            );
+        }
+        // The person's own: every other verb for their pekos reaches it.
+        let listed = rig.ask("models", json!({})).await.unwrap();
+        assert!(listed["pekos"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|p| p["peko"] == "trip-planner"));
+
+        // A taken name gets a handle of its own, and replaces nobody.
+        let second = rig
+            .ask("peko_create", json!({ "name": "Mochi", "model": "first" }))
+            .await
+            .unwrap();
+        assert_eq!(second["peko"], "mochi-2");
     }
 
     #[tokio::test]
