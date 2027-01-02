@@ -1,6 +1,6 @@
 {
   "title": "Communautés",
-  "intro": "Trouvez une communauté, lisez-la et rejoignez-la ici. Une communauté sur invitation demande un lien d’invitation. Les communautés que vous rejoignez restent dans votre barre latérale.",
+  "intro": "Trouvez une communauté publique et lisez-la ici. Pour la rejoindre, il faut un lien d’invitation. Les communautés que vous rejoignez restent dans votre barre latérale.",
   "empty": "Aucune communauté pour l’instant.",
   "channels": "Canaux",
   "leave": "Quitter la communauté",
@@ -27,6 +27,7 @@
   "removePeko": "Retirer {{name}}",
   "inviteOnly": "Sur invitation",
   "inviteLink": "Collez un lien d’invitation",
+  "joinByInvite": "Tout le monde peut lire cette communauté. Pour la rejoindre, collez un lien d’invitation.",
   "publicLabel": "Publique",
   "peko": "Peko",
   "replyingTo": "En réponse à {{name}}",

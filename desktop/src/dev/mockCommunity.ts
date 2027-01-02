@@ -135,8 +135,8 @@ export function mockCommunity(op: CommunityOperation) {
       if (owns && op.community === "pilot") return ok({ role: "owner" });
       return ok({ role: joined.has(op.community) ? "member" : "visitor" });
     case "join":
-      if (space(op.community).access === "invite_only" && !op.invite) {
-        return refused("This community is invite-only. Join with an invite link.");
+      if (!op.invite) {
+        return refused("You join a community with an invite link. Ask someone in it for one.");
       }
       joined.add(op.community);
       return empty;

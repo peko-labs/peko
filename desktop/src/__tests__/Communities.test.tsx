@@ -34,6 +34,16 @@ const message = {
 };
 const answer = (data: unknown, status = 200) => ({ status, body: JSON.stringify(data) });
 
+/** An invite link is the only way in, into a public community too (ADR-159 D2e). */
+async function joinByLink() {
+  const join = await screen.findByRole("button", { name: "Join" });
+  expect(join).toBeDisabled();
+  fireEvent.change(screen.getByRole("textbox", { name: "Paste an invite link" }), {
+    target: { value: "https://pekohub.ai/c/peko?invite=AbCdEfGhIjKlMnOpQrStUv" },
+  });
+  fireEvent.click(join);
+}
+
 function open(
   signedIn: boolean,
   offline = false,
@@ -89,7 +99,7 @@ function open(
           ],
         });
       case "join":
-        if (opts.inviteOnly && !operation.invite) return answer({ error: "Join with an invite link" }, 403);
+        if (!operation.invite) return answer({ error: "Join with an invite link" }, 403);
         joined = true;
         return answer(null, 204);
       case "leave":
@@ -265,7 +275,7 @@ describe("Hosted community channels", () => {
   it("keeps what was typed when a send is refused because the person was timed out", async () => {
     open(true, false, { timeoutOnPost: true });
     fireEvent.click(await screen.findByRole("link", { name: /Peko Community/ }));
-    fireEvent.click(await screen.findByRole("button", { name: "Join" }));
+    await joinByLink();
     const input = await screen.findByRole("textbox", { name: "Write a public message" });
     fireEvent.change(input, { target: { value: "Still here" } });
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
@@ -331,7 +341,7 @@ describe("Hosted community channels", () => {
   it("brings a local peko only on an explicit choice and can remove it again", async () => {
     const { hosting } = open(true);
     fireEvent.click(await screen.findByRole("link", { name: /Peko Community/ }));
-    fireEvent.click(await screen.findByRole("button", { name: "Join" }));
+    await joinByLink();
     expect(hosting).toEqual([]);
     fireEvent.click(await screen.findByRole("button", { name: "Your pekos" }));
     const bring = await screen.findByRole("button", { name: "Bring Ada" });
@@ -341,7 +351,7 @@ describe("Hosted community channels", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Remove Ada" }));
     expect(await screen.findByRole("button", { name: "Bring Ada" })).toBeVisible();
     expect(hosting.filter(Boolean)).toEqual([
-      { pekoId: "ada-id", enabled: true },
+      { pekoId: "ada-id", enabled: true, invite: "AbCdEfGhIjKlMnOpQrStUv" },
       { pekoId: "ada-id", enabled: false },
     ]);
   });
@@ -349,7 +359,7 @@ describe("Hosted community channels", () => {
   it("keeps the owner's note on what a peko does here", async () => {
     const { hosting } = open(true);
     fireEvent.click(await screen.findByRole("link", { name: /Peko Community/ }));
-    fireEvent.click(await screen.findByRole("button", { name: "Join" }));
+    await joinByLink();
     fireEvent.click(await screen.findByRole("button", { name: "Your pekos" }));
     expect(await screen.findByRole("button", { name: "Bring Ada" })).toBeVisible();
     expect(screen.queryByLabelText("What should Ada do here?")).toBeNull();
@@ -392,7 +402,7 @@ describe("Hosted community channels", () => {
     fireEvent.click(await screen.findByRole("link", { name: /Peko Community/ }));
     // Only members see "Your pekos".
     expect(screen.queryByRole("button", { name: "Your pekos" })).toBeNull();
-    fireEvent.click(await screen.findByRole("button", { name: "Join" }));
+    await joinByLink();
     fireEvent.click(await screen.findByRole("button", { name: "Your pekos" }));
     fireEvent.click(await screen.findByRole("button", { name: "Remove Ada" }));
     expect(await screen.findByRole("button", { name: "Bring Ada" })).toBeDisabled();
@@ -405,7 +415,7 @@ describe("Hosted community channels", () => {
     // Only members report: a visitor reads without the button.
     expect(await screen.findByText("Welcome")).toBeVisible();
     expect(screen.queryByRole("button", { name: "Report message" })).toBeNull();
-    fireEvent.click(await screen.findByRole("button", { name: "Join" }));
+    await joinByLink();
     const input = await screen.findByRole("textbox", { name: "Write a public message" });
     await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("1"));
     await waitFor(() =>
@@ -448,6 +458,7 @@ describe("Hosted community channels", () => {
       });
     });
     expect(await screen.findByText("Release")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Leave community" }));
     fireEvent.click(screen.getByRole("button", { name: "Leave community" }));
     expect(await screen.findByRole("button", { name: "Join" })).toBeVisible();
     await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("0"));

@@ -1,6 +1,6 @@
 {
   "title": "社群",
-  "intro": "在這裡找到社群、閱讀並加入。僅限邀請的社群需要邀請連結。你加入的社群會留在側邊欄。",
+  "intro": "在這裡找到公開社群並閱讀。加入需要邀請連結。你加入的社群會留在側邊欄。",
   "empty": "還沒有社群。",
   "channels": "頻道",
   "leave": "退出社群",
@@ -27,6 +27,7 @@
   "removePeko": "移出 {{name}}",
   "inviteOnly": "僅限邀請",
   "inviteLink": "貼上邀請連結",
+  "joinByInvite": "任何人都可以閱讀這個社群。要加入，請貼上邀請連結。",
   "publicLabel": "公開",
   "peko": "peko",
   "replyingTo": "回覆 {{name}}",

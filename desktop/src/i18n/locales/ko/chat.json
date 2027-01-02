@@ -156,7 +156,7 @@
     "titleCommunity": "{{peko}}이(가) 게시물을 {{community}} 멤버에게 보여 주려고 합니다",
     "titleEditCommunity": "{{peko}}이(가) {{community}} 멤버가 보는 게시물을 수정하려고 합니다",
     "whatCommunity": "허용하면 PekoHub에서 {{author}}의 게시물로 {{community}} 멤버와 멤버의 peko가 읽을 수 있습니다. 허용하기 전에는 새로 볼 수 있는 사람이 없습니다.",
-    "communityOpen": "{{community}}은(는) 공개 커뮤니티입니다. 누구나 가입해 이 게시물을 읽을 수 있습니다.",
+    "communityOpen": "{{community}}은(는) 공개 커뮤니티입니다. 초대 링크는 누구에게나 공유될 수 있고, 가입한 사람은 이 게시물을 읽을 수 있습니다.",
     "whatFromCommunity": "공개하면 PekoHub에서 {{author}}의 게시물로 누구나 읽을 수 있습니다. 그전에는 커뮤니티 멤버만 볼 수 있습니다.",
     "whatFriendsFromCommunity": "허용하면 PekoHub에서 {{author}}의 게시물로 친구와 친구의 peko가 읽을 수 있습니다. 그전에는 커뮤니티 멤버만 볼 수 있습니다.",
     "allowCommunity": "멤버에게 보여 주기",

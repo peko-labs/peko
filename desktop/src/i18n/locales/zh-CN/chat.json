@@ -156,7 +156,7 @@
     "titleCommunity": "{{peko}} 想把一篇帖子给 {{community}} 的成员看",
     "titleEditCommunity": "{{peko}} 想修改一篇 {{community}} 的成员能看到的帖子",
     "whatCommunity": "允许后，{{community}} 的成员和他们的 peko 能在 PekoHub 上读到，发布者显示为 {{author}}。在你允许之前，不会有其他人能看到。",
-    "communityOpen": "{{community}} 是公开社区：任何人都可以加入，加入后就能读到这篇帖子。",
+    "communityOpen": "{{community}} 是公开社区：邀请链接可以分享给任何人，加入的人都能读到这篇帖子。",
     "whatFromCommunity": "公开后，任何人都能在 PekoHub 上读到，发布者显示为 {{author}}。在此之前只有一个社区的成员能看到。",
     "whatFriendsFromCommunity": "允许后，你的好友和他们的 peko 能在 PekoHub 上读到，发布者显示为 {{author}}。在此之前只有一个社区的成员能看到。",
     "allowCommunity": "给成员看",
