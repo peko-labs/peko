@@ -4,6 +4,8 @@ All notable changes to Peko.
 
 ## [Unreleased]
 
+## [0.22.4] - 2027-01-02
+
 ### Added
 
 - **Peko Chat opens when you log in to your computer,** without a window, so

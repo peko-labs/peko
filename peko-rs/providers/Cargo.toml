@@ -1,6 +1,6 @@
 [package]
 name = "peko-providers"
-version = "0.22.3"
+version = "0.22.4"
 edition = "2021"
 authors = ["Peko <peko@peko.ai>"]
 description = "LLM provider adapters, HTTP transport, the model catalog and the model resolver"

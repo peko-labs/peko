@@ -1,6 +1,6 @@
 [package]
 name = "peko-protocol"
-version = "0.22.3"
+version = "0.22.4"
 edition = "2021"
 authors = ["Peko <peko@coneko.ai"]
 description = "IPC and tunnel wire types"
