@@ -85,6 +85,19 @@ fn routes_b64u(routes: &[DmRoute]) -> String {
     URL_SAFE_NO_PAD.encode(serde_json::to_vec(routes).unwrap_or_default())
 }
 
+/// Who signed the latest link that adds `me` to the group.
+fn added_by(roster: &crate::tunnel::roster_chain::Roster, me: &str) -> Option<String> {
+    use crate::tunnel::roster_chain::RosterOp;
+    roster
+        .payloads()
+        .iter()
+        .rev()
+        .find_map(|link| match &link.op {
+            RosterOp::Add { member, .. } if member.address == me => Some(link.by.clone()),
+            _ => None,
+        })
+}
+
 impl TunnelChannelPort {
     /// This runtime's person's Hub account, when it is registered.
     pub(super) async fn my_account(&self) -> Option<String> {
@@ -167,7 +180,7 @@ impl TunnelChannelPort {
     /// and shows once they are unblocked. A blocked person who is only one
     /// of the members does not hide it.
     pub(crate) async fn invited_by_blocked(&self, invitation: &GroupInvitation) -> bool {
-        use crate::tunnel::roster_chain::{Roster, RosterOp};
+        use crate::tunnel::roster_chain::Roster;
         if self.blocks(&invitation.inviter).await {
             return true;
         }
@@ -175,16 +188,8 @@ impl TunnelChannelPort {
         let Ok(roster) = Roster::replay(invitation.channel.as_str(), &invitation.roster) else {
             return false;
         };
-        let me = person(&invitation.account);
-        let added_by = roster
-            .payloads()
-            .iter()
-            .rev()
-            .find_map(|link| match &link.op {
-                RosterOp::Add { member, .. } if member.address == me => Some(link.by.as_str()),
-                _ => None,
-            });
-        for by in roster.owner().into_iter().chain(added_by) {
+        let added_by = added_by(&roster, &person(&invitation.account));
+        for by in roster.owner().into_iter().chain(added_by.as_deref()) {
             if self.blocks(by).await {
                 return true;
             }
@@ -197,6 +202,70 @@ impl TunnelChannelPort {
             }
         }
         false
+    }
+
+    /// Whether whoever added this runtime's person to a group may do so
+    /// without asking (ADR-169 D1): a friend, a peko of theirs or of a
+    /// friend, or a peko the person already chats with, which is how an
+    /// introduction adds someone. Anyone else's add waits for a yes.
+    ///
+    /// # Errors
+    ///
+    /// PekoHub did not say who the person's friends are.
+    pub(crate) async fn added_by_known(
+        &self,
+        door: &dyn crate::tools::builtin::hub::HubDoor,
+        invitation: &GroupInvitation,
+    ) -> anyhow::Result<bool> {
+        if self.invited_by_blocked(invitation).await {
+            return Ok(false);
+        }
+        let me = person(&invitation.account);
+        let roster = crate::tunnel::roster_chain::Roster::replay(
+            invitation.channel.as_str(),
+            &invitation.roster,
+        )
+        .map_err(|e| anyhow::anyhow!("{e:?}"))?;
+        let Some(by) = added_by(&roster, &me) else {
+            return Ok(false);
+        };
+        if person_account(&by).is_some() {
+            return Ok(by == me || self.is_friend_through(door, &by).await?);
+        }
+        let named = roster.members().find(|m| m.address == by);
+        let Some(hub_id) = named.and_then(|m| m.hub_id.clone()) else {
+            return Ok(false);
+        };
+        if self.chats_with_peko(&me, &by).await {
+            return Ok(true);
+        }
+        let ctx = self.ctx.read().await.clone();
+        let ctx = ctx.ok_or_else(|| anyhow::anyhow!("no PekoHub connection"))?;
+        let peko = ctx
+            .directory
+            .resolve_by_hub_id_for_user(&hub_id, None)
+            .await?;
+        // The ID is the chain's word; the key is what signed.
+        if peko.hub_id != hub_id || peko.agent_did != by {
+            return Ok(false);
+        }
+        let owner =
+            crate::tunnel::hub_directory::hub_owner(&peko.owner_principal).canonical_address();
+        Ok(owner == me || self.is_friend_through(door, &owner).await?)
+    }
+
+    /// Whether `me`, this runtime's person, has a chat with the peko whose
+    /// signing key is `did`.
+    async fn chats_with_peko(&self, me: &str, did: &str) -> bool {
+        let Ok(peko) = self.local.resolve_actor(did).await else {
+            return false;
+        };
+        let dm = peko_channel::dm_channel_id(me, &peko.dm_key());
+        let dm = self.local.forwarded(&dm).await;
+        matches!(
+            self.local.conversation_kind(&dm).await,
+            Ok(peko_channel::ConversationKind::Dm)
+        )
     }
 
     /// The people this runtime's person blocked, with the name each is

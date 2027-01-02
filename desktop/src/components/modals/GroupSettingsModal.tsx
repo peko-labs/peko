@@ -1,8 +1,7 @@
 import { useEffect, useState } from "react";
-import { AlertTriangle, LogOut, Share2, SlidersHorizontal, UserPlus } from "lucide-react";
+import { AlertTriangle, LogOut, SlidersHorizontal, UserPlus } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import GroupSharePanel from "../GroupSharePanel";
 import SettingsShell, { type ShellGroup } from "../SettingsShell";
 import { useChannel, useChannelInfo, useRenameGroup } from "../../hooks/useChannels";
 import { mayRename } from "../../lib/channelPeople";
@@ -70,7 +69,7 @@ export default function GroupSettingsModal({
     {
       items: [
         { id: "overview", label: t("channel.settings.overview"), icon: SlidersHorizontal },
-        ...(share ? [{ id: "sharing" as const, label: t("channel.header.share"), icon: Share2 }] : []),
+        ...(share ? [{ id: "sharing" as const, label: t("channel.header.invite"), icon: UserPlus }] : []),
       ],
     },
     ...(onLeave
@@ -165,11 +164,6 @@ export default function GroupSettingsModal({
                   <UserPlus className="h-3.5 w-3.5" />
                   {t("channel.header.invite")}
                 </button>
-              </div>
-            )}
-            {share && (
-              <div className="overflow-hidden rounded-xl border border-line [&>div]:border-t-0">
-                <GroupSharePanel channelId={channelId} group={share} />
               </div>
             )}
           </>

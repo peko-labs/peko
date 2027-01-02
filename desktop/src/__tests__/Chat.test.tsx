@@ -621,7 +621,7 @@ describe("Chat ToS gate", () => {
 
   // Runtime ADR-165 D6: someone the peko wants to introduce to you.
   it.each([
-    ["group", "Lena gets a link to a new group, \u201cLessons\u201d", "Anyone who has the link can join."],
+    ["group", "A new group, “Lessons”, with Lena, you and", "in it."],
     ["chat", "Lena gets your PekoHub address", "can write to you"],
   ] as const)("shows a whole introduction in a %s, and decides it once", async (meet, what, who) => {
     approvalsState.data = [

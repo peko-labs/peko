@@ -371,7 +371,7 @@ pub enum ChannelCommands {
         json: bool,
     },
 
-    /// Register a group on PekoHub to issue invite links.
+    /// Register a group on PekoHub, so that it follows you to your other computers.
     Register {
         /// The group's channel id.
         channel: String,
@@ -380,16 +380,10 @@ pub enum ChannelCommands {
         json: bool,
     },
 
-    /// Make an invite link to a registered group, or stop them all.
-    Link {
+    /// Stop every invite link to a group, made with an older Peko.
+    StopLinks {
         /// The group's channel id.
         channel: String,
-        /// How long the link works (1–30 days).
-        #[arg(long, default_value_t = 7)]
-        days: u32,
-        /// Stop every link to the group from working instead.
-        #[arg(long)]
-        revoke: bool,
         /// Output as JSON.
         #[arg(long)]
         json: bool,
@@ -531,7 +525,7 @@ impl ChannelCommands {
             | ChannelCommands::Unblock { json, .. }
             | ChannelCommands::Blocked { json }
             | ChannelCommands::Register { json, .. }
-            | ChannelCommands::Link { json, .. }
+            | ChannelCommands::StopLinks { json, .. }
             | ChannelCommands::Wakes { json, .. }
             | ChannelCommands::Board { json, .. } => *json,
         }
@@ -1304,42 +1298,28 @@ pub async fn handle_channel(cmd: ChannelCommands, paths: &GlobalPaths) -> Result
             }
             Ok(())
         }
-        ChannelCommands::Link {
-            channel,
-            days,
-            revoke,
-            ..
-        } => {
+        ChannelCommands::StopLinks { channel, .. } => {
             let resp = group_request(RequestPacket::ChannelGroupLink {
                 request_id: 0,
                 channel,
-                days: Some(days),
-                revoke,
+                days: None,
+                revoke: true,
             })
             .await?;
             let ResponsePacket::ChannelGroupLinkResult {
-                channel,
-                link,
-                expires,
-                revoked,
-                ..
+                channel, revoked, ..
             } = resp
             else {
                 anyhow::bail!("unexpected reply: {resp:?}");
             };
+            let revoked = revoked.unwrap_or_default();
             if json {
                 println!(
                     "{}",
-                    serde_json::json!({ "channel": channel, "link": link, "expires": expires, "revoked": revoked })
+                    serde_json::json!({ "channel": channel, "revoked": revoked })
                 );
-            } else if let Some(n) = revoked {
-                println!("Stopped {n} invite link(s) to {channel}.");
             } else {
-                println!(
-                    "{}\nWorks until {}.",
-                    link.unwrap_or_default(),
-                    expires.unwrap_or_default()
-                );
+                println!("Stopped {revoked} invite link(s) to {channel}.");
             }
             Ok(())
         }

@@ -1124,8 +1124,8 @@ Commands:
   block        Block a person: their requests, messages, and history requests are refused on every computer of your account
   unblock      Unblock a person
   blocked      The people you blocked
-  register     Register a group on PekoHub to issue invite links
-  link         Make an invite link to a registered group, or stop them all
+  register     Register a group on PekoHub, so that it follows you to your other computers
+  stop-links   Stop every invite link to a group, made with an older Peko
   wakes        Show or change how often other pekos may wake one of yours in a group
   board        Show a group's board of work, or change it (ADR-101)
   help         Print this message or the help of the given subcommand(s)
@@ -1490,7 +1490,7 @@ Usage: peko channel blocked [OPTIONS]
 ### `peko channel register`
 
 ```text
-Register a group on PekoHub to issue invite links
+Register a group on PekoHub, so that it follows you to your other computers
 
 Usage: peko channel register [OPTIONS] <CHANNEL>
 
@@ -1499,19 +1499,16 @@ Arguments:
 
 ```
 
-### `peko channel link`
+### `peko channel stop-links`
 
 ```text
-Make an invite link to a registered group, or stop them all
+Stop every invite link to a group, made with an older Peko
 
-Usage: peko channel link [OPTIONS] <CHANNEL>
+Usage: peko channel stop-links [OPTIONS] <CHANNEL>
 
 Arguments:
   <CHANNEL>  The group's channel id
 
-Options:
-      --days <DAYS>              How long the link works (1–30 days) [default: 7]
-      --revoke                   Stop every link to the group from working instead
 ```
 
 ### `peko channel wakes`

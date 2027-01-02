@@ -27,7 +27,7 @@
     "copyAccountId": "アカウントIDをコピー",
     "blockTitle": "{{name}}をブロックしますか？",
     "blockBody": "{{name}}はあなたにメッセージを送れなくなります。ブロックは設定から解除できます。",
-    "invite": "メンバーを招待",
+    "invite": "メンバーを追加",
     "groupProfile": "グループのプロフィール"
   },
   "menu": {

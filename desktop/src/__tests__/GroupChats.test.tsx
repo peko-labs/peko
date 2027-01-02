@@ -34,10 +34,8 @@ vi.mock("../hooks/useChannels", () => ({
 const groupInvitationsMock = vi.fn();
 const personGroupsMock = vi.fn();
 const groupInvitationAnswerMock = vi.fn();
-const groupJoinMock = vi.fn();
 vi.mock("../lib/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../lib/api")>()),
-  groupJoin: (link: string) => groupJoinMock(link),
   groupInvitations: () => groupInvitationsMock(),
   personGroups: () => personGroupsMock(),
   groupInvitationAnswer: (id: string, accept: boolean) => groupInvitationAnswerMock(id, accept),
@@ -106,7 +104,7 @@ describe("Group chats", () => {
     renderSidebar();
     expect(screen.queryByTestId(/^channel-row-/)).toBeNull();
     openNewChat();
-    expect(screen.getByTestId("group-join-open")).toBeInTheDocument();
+    expect(screen.queryByTestId("group-join-open")).toBeNull();
   });
 
   it("stands for a group by up to two letters of its name", () => {
@@ -153,11 +151,11 @@ describe("Group chats", () => {
       await screen.findByText("Owner group");
       await screen.findByText("Member group");
       fireEvent.contextMenu(screen.getByTestId("channel-row-chan_alpha"));
-      expect(screen.getByRole("menuitem", { name: "Invite people" })).toBeVisible();
+      expect(screen.getByRole("menuitem", { name: "Add people" })).toBeVisible();
       fireEvent.contextMenu(screen.getByTestId("channel-row-chan_bravo"));
       const memberMenu = screen.getByTestId("group-menu-chan_bravo");
       expect(memberMenu).toBeVisible();
-      expect(within(memberMenu).queryByRole("menuitem", { name: "Invite people" })).toBeNull();
+      expect(within(memberMenu).queryByRole("menuitem", { name: "Add people" })).toBeNull();
     } finally {
       delete groupNames.chan_alpha;
       delete groupNames.chan_bravo;
@@ -323,79 +321,5 @@ describe("Group chats — groups on other computers", () => {
     expect(navigateMock).toHaveBeenCalledWith(
       expect.objectContaining({ to: "/channels/$channelId", params: { channelId: "chan_book" } }),
     );
-  });
-
-  // Runtime ADR-092 D5: joining by invite link.
-  it("offers to sign in, signed out, where joining needs PekoHub", () => {
-    groupInvitationsMock.mockResolvedValue([]);
-    personGroupsMock.mockResolvedValue([]);
-    bundleState.data = null;
-    const asked = vi.fn();
-    window.addEventListener("peko:pekohub-sign-in", asked);
-    try {
-      renderSidebar();
-      openNewChat();
-      fireEvent.click(screen.getByTestId("group-join-open"));
-      expect(screen.queryByTestId("group-join-input")).toBeNull();
-      expect(screen.getByTestId("group-join-sign-in")).toHaveTextContent(
-        "Sign in to PekoHub to join a group from another computer.",
-      );
-      fireEvent.click(screen.getByRole("button", { name: "Sign in with PekoHub" }));
-      expect(asked).toHaveBeenCalledTimes(1);
-    } finally {
-      bundleState.data = { access_token: "t" };
-      window.removeEventListener("peko:pekohub-sign-in", asked);
-    }
-  });
-
-  it("joins a group by its invite link", async () => {
-    groupInvitationsMock.mockResolvedValue([]);
-    personGroupsMock.mockResolvedValue([]);
-    groupJoinMock.mockReset().mockResolvedValue({ channelId: "chan_book", name: "book club" });
-    renderSidebar();
-    openNewChat();
-    fireEvent.click(screen.getByTestId("group-join-open"));
-    fireEvent.change(screen.getByTestId("group-join-input"), {
-      target: { value: " https://pekohub.ai/g/123?invite=tok " },
-    });
-    fireEvent.click(screen.getByRole("button", { name: "Join" }));
-    await waitFor(() => expect(groupJoinMock).toHaveBeenCalledWith("https://pekohub.ai/g/123?invite=tok"));
-    expect(await screen.findByTestId("group-join-asked")).toHaveTextContent("book club");
-  });
-
-  // Found live: the group arrives a moment after the home lets you in;
-  // the list picks it up then and opens it, with no navigating away.
-  it("opens a joined group as soon as admission succeeds", async () => {
-    groupInvitationsMock.mockResolvedValue([]);
-    personGroupsMock.mockReset().mockResolvedValue([]);
-    groupJoinMock.mockReset().mockResolvedValue({ channelId: "chan_book", name: "book club" });
-    navigateMock.mockReset();
-    renderSidebar();
-    openNewChat();
-    fireEvent.click(screen.getByTestId("group-join-open"));
-    fireEvent.change(screen.getByTestId("group-join-input"), { target: { value: "123" } });
-    fireEvent.click(screen.getByRole("button", { name: "Join" }));
-    expect(await screen.findByTestId("group-join-asked")).toBeInTheDocument();
-    personGroupsMock.mockResolvedValue([{ channelId: "chan_book", name: "book club", home: null }]);
-    await waitFor(
-      () =>
-        expect(navigateMock).toHaveBeenCalledWith(
-          expect.objectContaining({ to: "/channels/$channelId", params: { channelId: "chan_book" } }),
-        ),
-      { timeout: 4000 },
-    );
-    expect(screen.queryByTestId("group-join")).toBeNull();
-  });
-
-  it("says why a group can't be joined", async () => {
-    groupInvitationsMock.mockResolvedValue([]);
-    personGroupsMock.mockResolvedValue([]);
-    groupJoinMock.mockReset().mockRejectedValue(new Error("No group 123 is open to you"));
-    renderSidebar();
-    openNewChat();
-    fireEvent.click(screen.getByTestId("group-join-open"));
-    fireEvent.change(screen.getByTestId("group-join-input"), { target: { value: "123" } });
-    fireEvent.click(screen.getByRole("button", { name: "Join" }));
-    expect(await screen.findByText("No group 123 is open to you")).toBeInTheDocument();
   });
 });

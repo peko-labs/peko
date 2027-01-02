@@ -27,7 +27,7 @@
     "copyAccountId": "複製帳號 ID",
     "blockTitle": "封鎖 {{name}}？",
     "blockBody": "{{name}} 將無法再傳訊息給你。你可以在設定中解除封鎖。",
-    "invite": "邀請成員",
+    "invite": "新增成員",
     "groupProfile": "群組資料"
   },
   "menu": {

@@ -83,6 +83,7 @@ vi.mock("../lib/api", () => ({
   channelLeave: (...args: unknown[]) => channelLeaveMock(...args),
   personGroups: () => personGroupsMock(),
   personDms: () => personDmsMock(),
+  friends: async () => null,
   channelUndelivered: (channel: string) => channelUndeliveredMock(channel),
   groupHistoryOlder: (...args: unknown[]) => groupHistoryOlderMock(...args),
   messagesExport: (name: string, content: unknown) => messagesExportMock(name, content),

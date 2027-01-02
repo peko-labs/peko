@@ -9,12 +9,7 @@
     "invitationSummary_one": "{{count}} membre · de la part de {{inviter}}",
     "invitationSummary_many": "{{count}} membres · de la part de {{inviter}}",
     "invitationSummary_other": "{{count}} membres · de la part de {{inviter}}",
-    "joining": "Adhésion en cours…",
-    "joinGroup": "Rejoindre un groupe",
-    "joinHint": "Collez un lien d’invitation.",
-    "joinAsked": "Demande envoyée pour rejoindre {{name}}. Il apparaîtra ici quand l'ordinateur de son propriétaire vous aura laissé entrer.",
-    "asking": "Demande en cours…",
-    "joinSignIn": "Connectez-vous à PekoHub pour rejoindre un groupe d'un autre ordinateur."
+    "joining": "Adhésion en cours…"
   },
   "titleBar": {
     "minimize": "Réduire",

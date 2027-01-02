@@ -14,7 +14,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
-vi.mock("../lib/api", () => ({ personDms: async () => [], channelInvite: vi.fn() }));
+vi.mock("../lib/api", () => ({ friends: async () => null, channelInvite: vi.fn() }));
 const useChannelCreateMock = vi.fn();
 const usePrincipalsMock = vi.fn();
 

@@ -136,7 +136,7 @@
   },
   "introduction": {
     "title": "{{peko}} quiere presentarte a {{name}}",
-    "group": "{{name}} recibe un enlace a un grupo nuevo, «{{group}}», contigo y con {{peko}}. Cualquiera que tenga el enlace puede unirse.",
+    "group": "Un grupo nuevo, «{{group}}», con {{name}}, contigo y con {{peko}}.",
     "chat": "{{name}} recibe tu dirección de PekoHub y puede escribirte.",
     "writes": "{{peko}} le escribe:",
     "allow": "Presentar",

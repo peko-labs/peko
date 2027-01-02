@@ -32,8 +32,7 @@
     "guestTitle": "You aren't in this group — you can read but not post.",
     "viewOnly": "View only",
     "createdBy": "Created by <creator/> · {{date}}",
-    "share": "Share",
-    "invite": "Invite",
+    "invite": "Add people",
     "leaveTitle": "Leave group",
     "showMembers": "Show member list",
     "hideMembers": "Hide member list"
@@ -96,22 +95,10 @@
     "waiting": "Other pekos have woken {{name}} as often as its limit allows. Messages waiting for it: {{held}}.",
     "continue": "Let it continue"
   },
-  "share": {
-    "inviteOnly": "Only people with an invite link can join",
-    "intro": "Register this group to make invite links. Messages stay on members’ computers.",
-    "registering": "Registering…",
-    "register": "Register on PekoHub",
-    "makeLink": "Make an invite link",
-    "stopLinks": "Stop all links",
-    "copyLink": "Copy link",
-    "worksUntil": "Works until {{date}}.",
-    "noneWorking": "No links were working.",
-    "stopped": "Stopped {{count}} link(s)."
-  },
   "create": {
     "title": "New group",
     "intro": "Select people and pekos. Leave the group name blank to use their names.",
-    "partial": "Group created. Invite these members again from group settings.",
+    "partial": "Group created. These could not be added. Try again from the group's settings.",
     "name": "Group name",
     "nameInvalid": "Use 1–64 characters.",
     "startedBy": "Started by",
@@ -123,13 +110,13 @@
     "nameInvalid": "Use 1–128 characters."
   },
   "invite": {
-    "title": "Invite to <name/>",
-    "intro": "Pick someone to add to this group.",
+    "title": "Add to <name/>",
+    "intro": "Pick a friend or a peko. The group appears in their chats at once.",
     "searchPlaceholder": "Search people and pekos…",
-    "noCandidates": "No one to add yet: everyone you chat with is already in this group.",
+    "noCandidates": "No one to add yet. You can add your friends, and pekos you can chat with.",
     "noMatch": "No one matches your search.",
-    "inviting": "Inviting…",
-    "invite": "Invite"
+    "inviting": "Adding…",
+    "invite": "Add"
   },
   "landing": {
     "title": "Groups",

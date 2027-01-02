@@ -2245,13 +2245,13 @@ pub async fn close_edited_draft(
     decide_request_via(manager, principal, id, Decision::Deny, via).await
 }
 
-/// A new group for `intro`, with the owner and the peko in it, and a link
-/// that lets the other person in.
-async fn introduction_link(
+/// A new group for `intro`, with the owner, the peko and the other person
+/// in it (ADR-169 D4).
+async fn introduction_group(
     manager: &Arc<PrincipalManager>,
     principal: &Arc<Principal>,
     intro: super::introductions::Introduction,
-) -> Result<String> {
+) -> Result<()> {
     let port = manager.channel_port().context("no conversations here")?;
     let channel = port
         .create(
@@ -2267,6 +2267,8 @@ async fn introduction_link(
     port.invite(&channel, &principal.id, &owner)
         .await
         .map_err(|e| anyhow::anyhow!("you could not be added to the new group: {e}"))?;
+    // First PekoHub, which also says that this computer can reach them: a
+    // person added here alone would hear nothing of it.
     port.register_group(
         &channel,
         &principal.id,
@@ -2274,11 +2276,11 @@ async fn introduction_link(
     )
     .await
     .map_err(|e| anyhow::anyhow!("the group was made, but PekoHub did not take it: {e}"))?;
-    let (link, _) = port
-        .group_invite_link(&channel, &principal.id, peko_channel::INVITE_LINK_DAYS)
+    let person: ActorRef = intro.with.parse().context("it names no person")?;
+    port.invite(&channel, &principal.id, &person)
         .await
-        .map_err(|e| anyhow::anyhow!("the group was made, but not its link: {e}"))?;
-    Ok(link)
+        .map_err(|e| anyhow::anyhow!("they could not be added to the new group: {e}"))?;
+    Ok(())
 }
 
 /// What a service holding an HTTP key reads when [`owner_in_person`].
@@ -2389,7 +2391,7 @@ pub async fn decide_request_via(
             } else {
                 let port = manager.channel_port().context("no conversations here")?;
                 super::introductions::carry_out(&dir, port.as_ref(), &principal.id, id, |intro| {
-                    introduction_link(manager, principal, intro)
+                    introduction_group(manager, principal, intro)
                 })
                 .await?
             };

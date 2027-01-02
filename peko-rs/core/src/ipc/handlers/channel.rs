@@ -1559,6 +1559,19 @@ impl ChannelHandler {
         }
     }
 
+    /// Whether this computer's person may add `invitee`: a person on
+    /// another computer has to be a friend (ADR-169 D1).
+    async fn may_add(&self, invitee: &ActorRef) -> Result<(), String> {
+        if !matches!(invitee, ActorRef::User(_)) || !invitee.is_hub_route() {
+            return Ok(());
+        }
+        let Some(port) = self.host.tunnel_channel_port() else {
+            return Ok(());
+        };
+        let peer = invitee.canonical_address();
+        port.may_add_person(&peer).await.map_err(|e| e.to_string())
+    }
+
     /// Only the owner may invite.
     async fn person_manages(&self, channel: &ChannelId, person: &ActorRef) -> Result<(), String> {
         let port = self.host.channel_port();
@@ -2612,6 +2625,10 @@ impl RequestHandler for ChannelHandler {
                         return error_reply(sink, request_id, message).await;
                     }
                 }
+                // ADR-169 D1: a person elsewhere is added by a friend.
+                if let Err(message) = self.may_add(&invitee).await {
+                    return error_reply(sink, request_id, message).await;
+                }
                 match self
                     .router()
                     .handle_invite_as(&ch, &inviter, &invitee)
@@ -2621,6 +2638,11 @@ impl RequestHandler for ChannelHandler {
                         if matches!(&resp.invitee, ActorRef::User(_)) && resp.invitee.is_hub_route()
                         {
                             self.names_at_once().await;
+                            // ADR-169 D2: it follows them to their other
+                            // computers, which ask PekoHub for it.
+                            if let Some(port) = self.host.tunnel_channel_port() {
+                                port.register_soon(&ch);
+                            }
                         }
                         let response = ResponsePacket::ChannelInvited {
                             request_id,

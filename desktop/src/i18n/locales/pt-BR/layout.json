@@ -9,12 +9,7 @@
     "invitationSummary_one": "{{count}} membro · de {{inviter}}",
     "invitationSummary_many": "{{count}} membros · de {{inviter}}",
     "invitationSummary_other": "{{count}} membros · de {{inviter}}",
-    "joining": "Entrando…",
-    "joinGroup": "Entrar em um grupo",
-    "joinHint": "Cole um link de convite.",
-    "joinAsked": "Pedido para entrar em {{name}} enviado. Ele aparece aqui quando o computador do dono liberar sua entrada.",
-    "asking": "Pedindo…",
-    "joinSignIn": "Entre no PekoHub para participar de um grupo de outro computador."
+    "joining": "Entrando…"
   },
   "titleBar": {
     "minimize": "Minimizar",

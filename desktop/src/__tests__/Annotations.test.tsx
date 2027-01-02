@@ -57,6 +57,7 @@ vi.mock("../lib/api", () => ({
   channelMembers: (...args: unknown[]) => channelMembersMock(...args),
   personGroups: async () => [],
   personDms: () => personDmsMock(),
+  friends: async () => null,
   channelUndelivered: async () => [],
   channelAnnotations: (channel: string) => channelAnnotationsMock(channel),
   channelAnnotate: (channel: string, on: string, text: string, label?: string | null) =>

@@ -51,6 +51,10 @@ const ENDED_WAIT: Duration = Duration::from_secs(3);
 pub(crate) const CLOSED: &str =
     "This chat is closed, because you are no longer friends. Ask to be friends again to write here";
 
+/// Said to a person who adds someone to a group who is not their friend.
+pub(crate) const NOT_FRIENDS: &str =
+    "[not_friends] You can add only friends to a group. Ask them to be friends first";
+
 /// Said to a person who writes to a blocked person's peko, whose answer
 /// would not reach them (ADR-095 D6).
 pub(crate) const BLOCKED: &str =
@@ -420,6 +424,52 @@ impl TunnelChannelPort {
             }
         }
         Ok(list)
+    }
+
+    /// Whether `peer` (`user:hub:<account>`) and this runtime's person are
+    /// friends, as PekoHub has it.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::friends`].
+    pub(crate) async fn is_friend_through(
+        &self,
+        door: &dyn HubDoor,
+        peer: &str,
+    ) -> anyhow::Result<bool> {
+        let friends = self.friends_through(door).await?.friends;
+        Ok(friends.iter().any(|row| address(&row.account) == peer))
+    }
+
+    /// A person is added to a group by their friends only (ADR-169 D1).
+    ///
+    /// # Errors
+    ///
+    /// What to tell this runtime's person when `peer` is not one, or
+    /// PekoHub does not say.
+    pub(crate) async fn may_add_person(&self, peer: &str) -> anyhow::Result<()> {
+        // Without a connection nobody elsewhere is added at all.
+        let Some(door) = hub_call::caller() else {
+            return Ok(());
+        };
+        self.may_add_person_through(door.as_ref(), peer).await
+    }
+
+    pub(crate) async fn may_add_person_through(
+        &self,
+        door: &dyn HubDoor,
+        peer: &str,
+    ) -> anyhow::Result<()> {
+        let me = self.my_account().await.map(|account| address(&account));
+        if me.as_deref() == Some(peer) {
+            return Ok(());
+        }
+        let friends = self
+            .is_friend_through(door, peer)
+            .await
+            .context("[unavailable] PekoHub did not say who your friends are. Try again")?;
+        anyhow::ensure!(friends, "{NOT_FRIENDS}");
+        Ok(())
     }
 
     /// Make `peer_account` a friend, or end it.

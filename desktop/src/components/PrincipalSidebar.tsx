@@ -48,7 +48,7 @@ import { requestGroupAction } from "../lib/groupActions";
 import { usePekoBeside } from "../hooks/usePekoBeside";
 import ConfirmModal from "./modals/ConfirmModal";
 import { copyText } from "./chat/copy";
-import { GroupInvitations, GroupRow, JoinGroup, useGroupDirectory } from "./GroupChats";
+import { GroupInvitations, GroupRow, useGroupDirectory } from "./GroupChats";
 import ChatLabel from "./ChatLabel";
 import { useNameplate } from "./cards/Nameplate";
 import { useCardFrame } from "./cards/ProfileCard";
@@ -92,7 +92,6 @@ function NewChatMenu({
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
-  const [joining, setJoining] = useState(false);
 
   useEffect(() => {
     if (!open) return;
@@ -117,7 +116,6 @@ function NewChatMenu({
     { label: t("sidebar.menu.discover"), icon: Compass, run: onDiscover },
     { label: t("sidebar.menu.messagePerson"), icon: MessageCircle, run: onMessagePerson },
     { label: t("layout.rail.newGroup"), icon: Users, run: onCreateGroup, testId: "channel-new" },
-    { label: t("layout.rail.joinGroup"), icon: LinkIcon, run: () => setJoining(true), testId: "group-join-open" },
   ].filter((item) => item.run);
 
   return (
@@ -128,15 +126,11 @@ function NewChatMenu({
         aria-expanded={open}
         aria-label={t("sidebar.newChat")}
         title={t("sidebar.newChat")}
-        onClick={() => {
-          setJoining(false);
-          setOpen((v) => !v);
-        }}
+        onClick={() => setOpen((v) => !v)}
         className={["btn-icon border border-line bg-surface-card", open ? "bg-surface-sunken text-fg" : ""].join(" ")}
       >
         <SquarePen className="h-4 w-4" />
       </button>
-      {joining && <JoinGroup anchor={ref.current} onClose={() => setJoining(false)} />}
       {open && (
         <div
           role="menu"

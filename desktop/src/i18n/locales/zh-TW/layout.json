@@ -7,12 +7,7 @@
     "invitationLabel": "邀請：{{name}}",
     "invitation": "邀請",
     "invitationSummary_other": "{{count}} 位成員 · 來自 {{inviter}}",
-    "joining": "正在加入…",
-    "joinGroup": "加入群組",
-    "joinHint": "貼上邀請連結。",
-    "joinAsked": "已申請加入 {{name}}。群組擁有者的電腦放行後，它會出現在這裡。",
-    "asking": "正在申請…",
-    "joinSignIn": "登入 PekoHub 後才能加入其他電腦上的群組。"
+    "joining": "正在加入…"
   },
   "titleBar": {
     "minimize": "最小化",

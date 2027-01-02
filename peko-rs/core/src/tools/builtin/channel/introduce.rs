@@ -67,7 +67,6 @@ mod tests {
     use std::path::PathBuf;
 
     const LENA: &str = "user:hub:lena";
-    const LINK: &str = "https://hub.example/g/1?invite=x";
 
     fn peko() -> PrincipalId {
         PrincipalId(PRINCIPAL.into())
@@ -126,10 +125,10 @@ mod tests {
     }
 
     /// ADR-165 §6.7, §6.9: nothing happens before the yes; two yeses send
-    /// one message, to that person, from the peko, with the link in it;
-    /// and nobody is said to have joined.
+    /// one message, to that person, from the peko, once they are in the
+    /// group.
     #[tokio::test]
-    async fn a_yes_sends_the_link_to_the_person_once() {
+    async fn a_yes_adds_the_person_and_tells_them_once() {
         let (h, dir, dm) = with_lena().await;
         let id = filed(&h).await;
         assert!(posts(&h, &dm).await.is_empty());
@@ -142,19 +141,18 @@ mod tests {
 
         let port = h.channels.as_ref();
         let me = peko();
-        let yes =
-            || introductions::carry_out(&dir, port, &me, &id, |_| async { Ok(LINK.to_string()) });
+        let yes = || introductions::carry_out(&dir, port, &me, &id, |_| async { Ok(()) });
         let (one, two) = tokio::join!(yes(), yes());
         assert!(one.is_ok() != two.is_ok(), "the second yes is refused");
         let sent = posts(&h, &dm).await;
         assert_eq!(sent.len(), 1, "{sent:?}");
         assert!(sent[0].0.contains(PRINCIPAL), "{sent:?}");
-        assert_eq!(sent[0].1, format!("Kai says yes.\n\n{LINK}"));
+        assert_eq!(sent[0].1, "Kai says yes.");
         let said = introductions::outcome(&one.or(two).unwrap()).unwrap();
-        assert!(said.contains("not in it until"), "{said}");
+        assert!(said.contains("was added to the group"), "{said}");
     }
 
-    /// A group or link that could not be made sends nothing, is told as
+    /// A group that could not be made sends nothing, is told as
     /// not finished, and is not tried again.
     #[tokio::test]
     async fn a_failed_introduction_is_told_and_not_repeated() {
@@ -172,7 +170,7 @@ mod tests {
             "{said}"
         );
         assert!(posts(&h, &dm).await.is_empty());
-        introductions::carry_out(&dir, port, &peko(), &id, |_| async { Ok(LINK.to_string()) })
+        introductions::carry_out(&dir, port, &peko(), &id, |_| async { Ok(()) })
             .await
             .unwrap_err();
         assert!(posts(&h, &dm).await.is_empty());

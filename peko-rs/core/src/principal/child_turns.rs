@@ -1003,15 +1003,7 @@ impl PeerChildTurns {
             .await;
         self.note_budget_park(session_id, &stamp).await;
         self.note_activity(&stamp).await;
-        // An invite link the model retyped goes out as the one this
-        // session made (`invite_links`).
-        outcome.map(|mut outcome| {
-            outcome.final_text = crate::tools::builtin::channel::invite_links::repair(
-                session_id,
-                &outcome.final_text,
-            );
-            outcome
-        })
+        outcome
     }
 
     /// [`Self::drive_turn_streaming_with_media`] for a turn whose reply is

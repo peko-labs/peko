@@ -79,7 +79,7 @@ impl ChannelTool {
                         "description":"Optional id slug: the group becomes group:<slug>."},
                     "members": members,
                     "text":{"type":"string", "minLength":1,
-                        "description":"Your message to the person. create: needed with one other person, sent with the group's link; introduce: sent with your owner's address."}
+                        "description":"Your message to the person. create: needed with one other person, sent once they are in the group; introduce: sent with your owner's address."}
                 }, "required":["name"], "additionalProperties":false}),
             ),
             (
@@ -144,22 +144,6 @@ impl ChannelTool {
                     "check_at":{"type":"string", "minLength":1,
                         "description":"add (takes the item yourself), claim, update: when to bring the item back to you, once: a date and time (2026-01-31T09:00) or a length (90m, 2d), 10 minutes to 30 days ahead. blocked without one gets 24 hours."}
                 }, "required":["channel", "op"], "additionalProperties":false}),
-            ),
-            (
-                "register",
-                json!({"type":"object", "properties":{
-                    "channel": channel,
-                }, "required":["channel"], "additionalProperties":false}),
-            ),
-            (
-                "link",
-                json!({"type":"object", "properties":{
-                    "channel": channel,
-                    "days":{"type":"integer", "minimum":1, "maximum":30,
-                        "description":"How long the link works; default 7."},
-                    "revoke":{"type":"boolean",
-                        "description":"true stops every link to the group from working instead of making one."}
-                }, "required":["channel"], "additionalProperties":false}),
             ),
             (
                 "join",
@@ -254,8 +238,8 @@ impl ChannelTool {
         anyhow::ensure!(
             matches!(subject, ActorRef::Principal(_)),
             "a peko can add only its owner among people; {reference} can be added by your owner. \
-             `create` with that person in `members` makes a new group and sends them a link to \
-             it, on your owner's yes, if you already talk with them"
+             `create` with that person in `members` makes a new group with them in it, on your \
+             owner's yes, if you already talk with them"
         );
         let runtime = self.manager()?.runtime_did().to_string();
         let learned = crate::principal::contacts::ContactBook::of(principal)
@@ -271,8 +255,8 @@ impl ChannelTool {
     }
 
     /// A group for the owner and one other person: the owner allows it
-    /// first, as an introduction, which makes the group and sends that
-    /// person its link (ADR-165 D6). `None` is any other group.
+    /// first, as an introduction, which makes the group with that person in
+    /// it (ADR-165 D6, ADR-169 D4). `None` is any other group.
     async fn create_with_person(
         &self,
         principal: &Principal,
@@ -303,7 +287,7 @@ impl ChannelTool {
         anyhow::ensure!(
             !text.is_empty(),
             "Channel: create: nothing was created. `text` is missing: your message to {person}, \
-             which goes with the group's link once your owner allows it"
+             which they get once your owner allows it and they are in the group"
         );
         let wanted = Wanted {
             with: &person.to_string(),
@@ -318,7 +302,8 @@ impl ChannelTool {
         asked["created"] = json!(false);
         asked["note"] = json!(
             "No group exists yet, and nothing was sent to the person. If your owner allows it, \
-             Peko makes the group and sends them its link; you are told what came of it."
+             Peko makes the group with them in it and sends them your message; you are told what \
+             came of it."
         );
         Ok(Some(asked))
     }
@@ -723,11 +708,12 @@ impl Tool for ChannelTool {
 
     fn description(&self) -> String {
         "Manage your group channels. DMs are opened by `ChannelSend`, keep their two members and \
-         have no board. The `peko` skill's `groups` page says how wake policies, the board, \
-         PekoHub IDs and invite links work.\n\
-         - `create`: starts a group with you in it (and your owner, when made for them). Groups \
-         are invite-only. With one other person you talk with, it waits for your owner, who \
-         allows the group and the link that person is sent. `invite`: adds your owner or a peko from Contacts (a group you own). \
+         have no board. The `peko` skill's `groups` page says how wake policies, and \
+         the board work.\n\
+         - `create`: starts a group with you in it (and your owner, when made for them). Nobody \
+         finds or joins a group by themselves: its members add people and pekos, and it appears \
+         in their chats. With one other person you talk with, it waits for your owner, who \
+         allows the group and your message to that person. `invite`: adds your owner or a peko from Contacts (a group you own). \
          `leave`: takes you out. `remove`: takes a member out (a group you own; it does not \
          stop them, see `Access`).\n\
          - `introduce`: puts a person you already have a direct conversation with in touch with \
@@ -742,9 +728,8 @@ impl Tool for ChannelTool {
          - `wake`: sets what starts a turn for you in a group.\n\
          - `role`: the role your turns run in a DM or group.\n\
          - `board`: changes a group's board of work.\n\
-         - `register`: gives a group you own an ID on PekoHub, which `link` needs. `link`: makes \
-         an invite link to a group you own, or with `revoke` stops all links. `join`: joins by \
-         invite link.\n\
+         - `join`: joins a group by an invite link made with an older Peko. Groups have no new \
+         links.\n\
          - `info`: a channel's kind, members, owner and board, and your wake policy, \
          role and how many wakes by other pekos are spent.\n\
          - `conversations`: your owner's conversations on this computer (their direct messages \
@@ -757,8 +742,8 @@ impl Tool for ChannelTool {
          is posted there, and the people in it are told nothing. `brief` keeps your owner's \
          words for those turns. One peko sits in on a conversation at a time; `on: off` ends \
          it. Only in a turn acting for your owner. Each message costs one turn of your budget.\n\
-         In a turn that does not act for your owner, create, invite, join, role, register, \
-         link and wake `human` are refused, or wait for your owner where your access rules say \
+         In a turn that does not act for your owner, create, invite, join, role and \
+         wake `human` are refused, or wait for your owner where your access rules say \
          to ask; remove and introduce are always refused."
             .into()
     }
@@ -941,51 +926,6 @@ impl Tool for ChannelTool {
                 );
                 self.require_member(&channel, &id).await?;
                 self.board(&id, &channel, &params, ctx).await
-            }
-            Some("register") => {
-                let channel = self.channel_arg(&params, &stamp).await?;
-                self.require_group(&channel).await?;
-                self.require_member(&channel, &id).await?;
-                let visibility = peko_channel::GroupVisibility::InviteOnly;
-                let hub = self
-                    .port
-                    .register_group(&channel, &id, visibility)
-                    .await
-                    .map_err(|e| anyhow::anyhow!("Channel: register: {e}"))?;
-                Ok(json!({
-                    "channel": channel.as_str(),
-                    "id": hub.id,
-                    "page": hub.page,
-                }))
-            }
-            Some("link") => {
-                let channel = self.channel_arg(&params, &stamp).await?;
-                self.require_group(&channel).await?;
-                self.require_member(&channel, &id).await?;
-                if params["revoke"].as_bool() == Some(true) {
-                    let revoked = self
-                        .port
-                        .revoke_group_links(&channel, &id)
-                        .await
-                        .map_err(|e| anyhow::anyhow!("Channel: link: {e}"))?;
-                    return Ok(json!({"channel": channel.as_str(), "revoked": revoked}));
-                }
-                let days = params["days"]
-                    .as_u64()
-                    .and_then(|d| u32::try_from(d).ok())
-                    .unwrap_or(crate::tunnel::tunnel_channel_port::INVITE_LINK_DAYS);
-                let (link, expires) = self
-                    .port
-                    .group_invite_link(&channel, &id, days)
-                    .await
-                    .map_err(|e| anyhow::anyhow!("Channel: link: {e}"))?;
-                if let Some(session) = ctx.session_id.as_deref() {
-                    super::invite_links::remember(session, &link);
-                }
-                let expires = chrono::DateTime::from_timestamp(expires, 0)
-                    .map(|t| t.to_rfc3339())
-                    .unwrap_or_default();
-                Ok(json!({"channel": channel.as_str(), "link": link, "expires": expires}))
             }
             Some("join") => {
                 // ADR-098 D2: the peko joins, for itself; the admitting

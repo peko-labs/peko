@@ -1,6 +1,4 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import SignInOffer from "./SignInOffer";
-import { usePekohubBundle } from "../hooks/useRuntimes";
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { Loader2, Mail, Users } from "lucide-react";
@@ -13,7 +11,6 @@ import { usePrincipals } from "../hooks/usePrincipals";
 import {
   groupInvitationAnswer,
   groupInvitations,
-  groupJoin,
   personGroups,
   type GroupInvitation,
 } from "../lib/api";
@@ -256,95 +253,5 @@ function InvitationRow({ invitation: i }: { invitation: GroupInvitation }) {
         </RailPopover>
       )}
     </div>
-  );
-}
-
-/** Opened from the Chats menu. Keep polling until admission or dismissal. */
-export function JoinGroup({ anchor, onClose }: { anchor: HTMLElement | null; onClose: () => void }) {
-  const { t } = useTranslation();
-  const qc = useQueryClient();
-  const navigate = useNavigate();
-  const [link, setLink] = useState("");
-  const join = useMutation({
-    mutationFn: (value: string) => groupJoin(value.trim()),
-    onSuccess: () => {
-      setLink("");
-      void qc.invalidateQueries({ queryKey: ["person-groups"] });
-    },
-  });
-  // Admission can take a moment. Look for
-  // the group often until it arrives, then open it.
-  const waitingFor = join.data?.channelId ?? null;
-  const { data: joined } = useQuery({
-    queryKey: ["person-groups"],
-    queryFn: personGroups,
-    enabled: !!waitingFor,
-    refetchInterval: waitingFor ? JOIN_POLL_MS : false,
-  });
-  const arrived = !!waitingFor && (joined ?? []).some((g) => g.channelId === waitingFor);
-  useEffect(() => {
-    if (!arrived || !waitingFor) return;
-    onClose();
-    join.reset();
-    void qc.invalidateQueries({ queryKey: ["channel-info", waitingFor] });
-    navigate({
-      to: "/channels/$channelId",
-      params: { channelId: waitingFor },
-      search: { runtimeId: "local" },
-    });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [arrived, waitingFor]);
-
-  // A group on another computer is joined through PekoHub.
-  const { data: bundle, isPending: bundlePending } = usePekohubBundle();
-  const signedOut = !bundlePending && !bundle;
-
-  return (
-    <RailPopover anchor={anchor} onClose={onClose} className="w-80">
-      {signedOut ? (
-        <div data-testid="group-join-sign-in">
-          <div className="mb-2 text-sm font-semibold text-fg">{t("layout.rail.joinGroup")}</div>
-          <SignInOffer why={t("layout.rail.joinSignIn")} onAsked={onClose} />
-        </div>
-      ) : (
-        <form
-          data-testid="group-join"
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (link.trim()) join.mutate(link);
-          }}
-        >
-          <div className="text-sm font-semibold text-fg">{t("layout.rail.joinGroup")}</div>
-          <p className="field-hint mt-0.5">{t("layout.rail.joinHint")}</p>
-          <input
-            type="text"
-            value={link}
-            autoFocus
-            onChange={(e) => setLink(e.target.value)}
-            placeholder="https://pekohub.ai/g/…"
-            className="input mt-3"
-            data-testid="group-join-input"
-          />
-          {join.data && (
-            <div className="note-info mt-3 text-xs" data-testid="group-join-asked">
-              {t("layout.rail.joinAsked", { name: join.data.name })}
-            </div>
-          )}
-          {join.error && (
-            <div className="note-danger mt-3 text-xs">
-              {String(join.error instanceof Error ? join.error.message : join.error)}
-            </div>
-          )}
-          <div className="mt-3 flex justify-end gap-2">
-            <button type="button" onClick={onClose} className="btn-ghost btn-sm">
-              {t("common.cancel")}
-            </button>
-            <button type="submit" disabled={!link.trim() || join.isPending} className="btn-primary btn-sm">
-              {join.isPending ? t("layout.rail.asking") : t("common.join")}
-            </button>
-          </div>
-        </form>
-      )}
-    </RailPopover>
   );
 }

@@ -32,7 +32,6 @@ vi.mock("../hooks/usePrincipals", () => ({
   useYou: () => ({ name: "maya", handle: null }),
   usePrincipals: () => ({ data: [{ name: "alice", localId: "prin_alice", runtimeId: "local" }] }),
 }));
-vi.mock("../components/GroupSharePanel", () => ({ default: () => <div data-testid="group-share" /> }));
 
 import GroupProfileModal from "../components/modals/GroupProfileModal";
 import GroupSettingsModal from "../components/modals/GroupSettingsModal";
@@ -119,13 +118,12 @@ describe("GroupSettingsModal", () => {
     expect(screen.getByRole("alert")).toHaveTextContent("only the group's owner renames the group");
   });
 
-  it("has inviting and sharing on one page, and leaving in the danger zone", () => {
+  it("has adding people on its own page, and leaving in the danger zone", () => {
     const onInvite = vi.fn();
     const onLeave = vi.fn();
     renderSettings({ onInvite, onLeave });
     expect(screen.queryByTestId("channel-invite-button")).toBeNull();
     fireEvent.click(screen.getByTestId("settings-tab-sharing"));
-    expect(screen.getByTestId("group-share")).toBeInTheDocument();
     fireEvent.click(screen.getByTestId("channel-invite-button"));
     expect(onInvite).toHaveBeenCalled();
     fireEvent.click(screen.getByTestId("settings-tab-danger"));

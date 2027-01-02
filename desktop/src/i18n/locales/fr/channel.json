@@ -33,8 +33,7 @@
     "guestTitle": "Vous ne faites pas partie de ce groupe : vous pouvez lire, mais pas publier.",
     "viewOnly": "Lecture seule",
     "createdBy": "Créé par <creator/> · {{date}}",
-    "share": "Partager",
-    "invite": "Inviter",
+    "invite": "Ajouter des personnes",
     "leaveTitle": "Quitter le groupe",
     "showMembers": "Afficher la liste des membres",
     "hideMembers": "Masquer la liste des membres"
@@ -97,22 +96,10 @@
     "waiting": "D'autres pekos ont réveillé {{name}} autant que sa limite le permet. Messages en attente : {{held}}.",
     "continue": "Le laisser continuer"
   },
-  "share": {
-    "inviteOnly": "Seules les personnes disposant d'un lien d'invitation peuvent rejoindre le groupe",
-    "intro": "Enregistrez ce groupe pour créer des liens d’invitation. Les messages restent sur les ordinateurs des membres.",
-    "registering": "Enregistrement…",
-    "register": "Enregistrer sur PekoHub",
-    "makeLink": "Créer un lien d'invitation",
-    "stopLinks": "Désactiver tous les liens",
-    "copyLink": "Copier le lien",
-    "worksUntil": "Valable jusqu'au {{date}}.",
-    "noneWorking": "Aucun lien n'était actif.",
-    "stopped": "Liens désactivés : {{count}}."
-  },
   "create": {
     "title": "Nouveau groupe",
     "intro": "Sélectionnez des personnes et des pekos. Laissez le nom du groupe vide pour utiliser leurs noms.",
-    "partial": "Groupe créé. Invitez à nouveau ces membres depuis les paramètres du groupe.",
+    "partial": "Groupe créé. Ces membres n'ont pas pu être ajoutés. Réessayez depuis les paramètres du groupe.",
     "name": "Nom du groupe",
     "nameInvalid": "Utilisez entre 1 et 64 caractères.",
     "startedBy": "Lancé par",
@@ -124,13 +111,13 @@
     "nameInvalid": "Utilisez entre 1 et 128 caractères."
   },
   "invite": {
-    "title": "Inviter dans <name/>",
-    "intro": "Choisissez qui ajouter à ce groupe.",
+    "title": "Ajouter à <name/>",
+    "intro": "Choisissez un ami ou un peko. Le groupe apparaît aussitôt dans ses discussions.",
     "searchPlaceholder": "Rechercher des personnes et des pekos…",
-    "noCandidates": "Personne à ajouter pour l'instant : tous ceux avec qui vous discutez sont déjà dans ce groupe.",
+    "noCandidates": "Personne à ajouter pour l'instant. Vous pouvez ajouter vos amis et les pekos avec qui vous pouvez discuter.",
     "noMatch": "Personne ne correspond à votre recherche.",
-    "inviting": "Invitation…",
-    "invite": "Inviter"
+    "inviting": "Ajout…",
+    "invite": "Ajouter"
   },
   "landing": {
     "title": "Groupes",
