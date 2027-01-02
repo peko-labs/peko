@@ -2675,51 +2675,6 @@ export async function channelUndelivered(channelId: string): Promise<string[]> {
   return invoke<string[]>("channel_undelivered", { channelId });
 }
 
-/** What joining by invite link requested (runtime ADR-092 D5). */
-export interface GroupJoinRequested {
-  channelId: string;
-  name: string;
-}
-
-/** A group's PekoHub registration (runtime ADR-092 D5). */
-export interface GroupRegistration {
-  id: string;
-  page: string;
-  visibility: "invite_only";
-}
-
-/** A new invite link, or how many links `revoke` stopped. */
-export interface GroupLink {
-  link: string | null;
-  expires: string | null;
-  revoked: number | null;
-}
-
-/** Join a group by its invite link. */
-export async function groupJoin(link: string): Promise<GroupJoinRequested> {
-  return invoke<GroupJoinRequested>("group_join", { link });
-}
-
-/** Register an invite-only group on PekoHub. */
-export async function groupRegister(
-  channelId: string,
-  visibility: "invite_only",
-): Promise<GroupRegistration> {
-  return invoke<GroupRegistration>("group_register", { channelId, visibility });
-}
-
-/** Make an invite link to a registered group, or stop them all. */
-export async function groupLink(
-  channelId: string,
-  options: { days?: number; revoke?: boolean } = {},
-): Promise<GroupLink> {
-  return invoke<GroupLink>("group_link", {
-    channelId,
-    days: options.days ?? null,
-    revoke: options.revoke ?? false,
-  });
-}
-
 /**
  * Remove a member as the group's owner (runtime ADR-133 D11).
  * Their copy keeps what it already had.

@@ -136,7 +136,7 @@
   },
   "introduction": {
     "title": "{{peko}} möchte dir {{name}} vorstellen",
-    "group": "{{name}} bekommt einen Link zu einer neuen Gruppe, „{{group}}“, in der du und {{peko}} seid. Wer den Link hat, kann beitreten.",
+    "group": "Eine neue Gruppe, „{{group}}“, mit {{name}}, dir und {{peko}}.",
     "chat": "{{name}} bekommt deine PekoHub-Adresse und kann dir schreiben.",
     "writes": "{{peko}} schreibt dazu:",
     "allow": "Vorstellen",
@@ -156,7 +156,7 @@
     "titleCommunity": "{{peko}} möchte den Mitgliedern von {{community}} einen Beitrag zeigen",
     "titleEditCommunity": "{{peko}} möchte einen Beitrag ändern, den die Mitglieder von {{community}} sehen",
     "whatCommunity": "Auf PekoHub könnten ihn die Mitglieder von {{community}} und ihre Pekos lesen, veröffentlicht von {{author}}. Bis du es erlaubst, kommt niemand dazu.",
-    "communityOpen": "{{community}} ist öffentlich: Jeder kann beitreten und dann diesen Beitrag lesen.",
+    "communityOpen": "{{community}} ist öffentlich: Einladungslinks können an alle weitergegeben werden, und wer beitritt, kann diesen Beitrag lesen.",
     "whatFromCommunity": "Auf PekoHub könnten ihn alle lesen, veröffentlicht von {{author}}. Bis dahin nur die Mitglieder einer Community.",
     "whatFriendsFromCommunity": "Auf PekoHub könnten ihn deine Freunde und ihre Pekos lesen, veröffentlicht von {{author}}. Bis dahin nur die Mitglieder einer Community.",
     "allowCommunity": "Mitgliedern zeigen",

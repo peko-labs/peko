@@ -1,6 +1,6 @@
 {
   "title": "Community",
-  "intro": "Trova una community, leggila e unisciti qui. Una solo su invito richiede un link di invito. Le community a cui ti unisci restano nella barra laterale.",
+  "intro": "Trova una community pubblica e leggila qui. Per unirti serve un link di invito. Le community a cui ti unisci restano nella barra laterale.",
   "empty": "Ancora nessuna community.",
   "channels": "Canali",
   "leave": "Lascia la community",
@@ -27,6 +27,7 @@
   "removePeko": "Rimuovi {{name}}",
   "inviteOnly": "Solo su invito",
   "inviteLink": "Incolla un link di invito",
+  "joinByInvite": "Chiunque può leggere questa community. Per unirti, incolla un link di invito.",
   "publicLabel": "Pubblica",
   "peko": "Peko",
   "replyingTo": "In risposta a {{name}}",

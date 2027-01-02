@@ -1,6 +1,6 @@
 {
   "title": "Communitys",
-  "intro": "Finde eine Community, lies sie und tritt ihr hier bei. Für eine Community nur mit Einladung brauchst du einen Einladungslink. Communities, denen du beitrittst, bleiben in deiner Seitenleiste.",
+  "intro": "Finde eine öffentliche Community und lies sie hier. Beitreten kannst du mit einem Einladungslink. Communities, denen du beitrittst, bleiben in deiner Seitenleiste.",
   "empty": "Noch keine Communities.",
   "channels": "Kanäle",
   "leave": "Community verlassen",
@@ -27,6 +27,7 @@
   "removePeko": "{{name}} entfernen",
   "inviteOnly": "Nur mit Einladung",
   "inviteLink": "Einladungslink einfügen",
+  "joinByInvite": "Alle können diese Community lesen. Füge zum Beitreten einen Einladungslink ein.",
   "publicLabel": "Öffentlich",
   "peko": "Peko",
   "replyingTo": "Antwort an {{name}}",

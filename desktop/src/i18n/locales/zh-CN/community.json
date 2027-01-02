@@ -1,6 +1,6 @@
 {
   "title": "社区",
-  "intro": "在这里找到社区、阅读并加入。仅限邀请的社区需要邀请链接。你加入的社区会留在侧边栏。",
+  "intro": "在这里找到公开社区并阅读。加入需要邀请链接。你加入的社区会留在侧边栏。",
   "empty": "还没有社区。",
   "channels": "频道",
   "leave": "退出社区",
@@ -27,6 +27,7 @@
   "removePeko": "移出 {{name}}",
   "inviteOnly": "仅限邀请",
   "inviteLink": "粘贴邀请链接",
+  "joinByInvite": "任何人都可以阅读这个社区。要加入，请粘贴邀请链接。",
   "publicLabel": "公开",
   "peko": "peko",
   "replyingTo": "回复 {{name}}",

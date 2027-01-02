@@ -403,7 +403,7 @@ export interface Introduction {
   /** Their address and name. */
   with: string;
   name: string;
-  /** `chat`: your address. `group`: a link to a new group with you and the peko in it. */
+  /** `chat`: your address. `group`: they are added to a new group with you and the peko. */
   meet: "chat" | "group";
   /** The new group's name. */
   group: string;

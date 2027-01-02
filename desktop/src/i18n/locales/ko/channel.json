@@ -31,8 +31,7 @@
     "guestTitle": "이 그룹의 멤버가 아닙니다. 읽을 수는 있지만 글을 올릴 수는 없습니다.",
     "viewOnly": "보기 전용",
     "createdBy": "만든 사람: <creator/> · {{date}}",
-    "share": "공유",
-    "invite": "초대",
+    "invite": "사람 추가",
     "leaveTitle": "그룹 나가기",
     "showMembers": "멤버 목록 표시",
     "hideMembers": "멤버 목록 숨기기"
@@ -95,22 +94,10 @@
     "waiting": "다른 페코가 {{name}}을(를) 한도만큼 깨웠습니다. 대기 중인 메시지: {{held}}.",
     "continue": "계속하게 하기"
   },
-  "share": {
-    "inviteOnly": "초대 링크가 있는 사람만 참여할 수 있습니다",
-    "intro": "그룹을 등록하면 초대 링크를 만들 수 있습니다. 메시지는 멤버의 컴퓨터에 저장됩니다.",
-    "registering": "등록 중…",
-    "register": "PekoHub에 등록",
-    "makeLink": "초대 링크 만들기",
-    "stopLinks": "모든 링크 중지",
-    "copyLink": "링크 복사",
-    "worksUntil": "{{date}}까지 유효합니다.",
-    "noneWorking": "사용 중인 링크가 없었습니다.",
-    "stopped": "링크 {{count}}개를 중지했습니다."
-  },
   "create": {
     "title": "새 그룹",
     "intro": "사람과 peko를 선택하세요. 그룹 이름을 비워 두면 멤버 이름을 사용합니다.",
-    "partial": "그룹을 만들었습니다. 그룹 설정에서 다음 멤버를 다시 초대하세요.",
+    "partial": "그룹을 만들었습니다. 다음 상대를 추가하지 못했습니다. 그룹 설정에서 다시 시도하세요.",
     "name": "그룹 이름",
     "nameInvalid": "1~64자로 입력하세요.",
     "startedBy": "시작하는 peko",
@@ -122,13 +109,13 @@
     "nameInvalid": "1~128자로 입력하세요."
   },
   "invite": {
-    "title": "<name/>에 초대",
-    "intro": "이 그룹에 추가할 상대를 선택하세요.",
+    "title": "<name/>에 추가",
+    "intro": "친구나 peko를 선택하세요. 그룹이 상대의 채팅에 바로 나타납니다.",
     "searchPlaceholder": "사람과 peko 검색…",
-    "noCandidates": "아직 추가할 상대가 없습니다. 채팅 상대가 모두 이미 이 그룹에 있습니다.",
+    "noCandidates": "아직 추가할 상대가 없습니다. 친구와, 채팅할 수 있는 peko를 추가할 수 있습니다.",
     "noMatch": "검색과 일치하는 상대가 없습니다.",
-    "inviting": "초대하는 중…",
-    "invite": "초대"
+    "inviting": "추가하는 중…",
+    "invite": "추가"
   },
   "landing": {
     "title": "그룹",

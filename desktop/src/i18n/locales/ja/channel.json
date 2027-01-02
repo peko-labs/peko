@@ -31,8 +31,7 @@
     "guestTitle": "あなたはこのグループのメンバーではありません。閲覧はできますが投稿はできません。",
     "viewOnly": "閲覧のみ",
     "createdBy": "作成者: <creator/> · {{date}}",
-    "share": "共有",
-    "invite": "招待",
+    "invite": "メンバーを追加",
     "leaveTitle": "グループから退出",
     "showMembers": "メンバーリストを表示",
     "hideMembers": "メンバーリストを隠す"
@@ -95,22 +94,10 @@
     "waiting": "他のペコが {{name}} を上限まで起こしました。待機中のメッセージ: {{held}}。",
     "continue": "続行させる"
   },
-  "share": {
-    "inviteOnly": "招待リンクを持っている人だけが参加できます",
-    "intro": "グループを登録すると招待リンクを作成できます。メッセージはメンバーの端末に保存されます。",
-    "registering": "登録中…",
-    "register": "PekoHub に登録",
-    "makeLink": "招待リンクを作成",
-    "stopLinks": "すべてのリンクを無効にする",
-    "copyLink": "リンクをコピー",
-    "worksUntil": "{{date}} まで有効です。",
-    "noneWorking": "有効なリンクはありませんでした。",
-    "stopped": "{{count}} 件のリンクを無効にしました。"
-  },
   "create": {
     "title": "新しいグループ",
     "intro": "人とpekoを選択してください。グループ名を空欄にすると、選択したメンバーの名前が使われます。",
-    "partial": "グループを作成しました。次のメンバーをグループ設定から再度招待してください。",
+    "partial": "グループを作成しました。次の相手を追加できませんでした。グループ設定からもう一度お試しください。",
     "name": "グループ名",
     "nameInvalid": "1〜64 文字で入力してください。",
     "startedBy": "開始する peko",
@@ -122,13 +109,13 @@
     "nameInvalid": "1〜128 文字で入力してください。"
   },
   "invite": {
-    "title": "<name/> に招待",
-    "intro": "このグループに追加する相手を選んでください。",
+    "title": "<name/> に追加",
+    "intro": "友だちか peko を選んでください。グループは相手のチャットにすぐ表示されます。",
     "searchPlaceholder": "ユーザーや peko を検索…",
-    "noCandidates": "追加できる相手がまだいません。チャット相手は全員このグループに参加しています。",
+    "noCandidates": "追加できる相手がまだいません。友だちと、チャットできる peko を追加できます。",
     "noMatch": "検索に一致する相手がいません。",
-    "inviting": "招待中…",
-    "invite": "招待"
+    "inviting": "追加中…",
+    "invite": "追加"
   },
   "landing": {
     "title": "グループ",

@@ -27,7 +27,7 @@
     "copyAccountId": "Copiar ID de cuenta",
     "blockTitle": "¿Bloquear a {{name}}?",
     "blockBody": "{{name}} no podrá escribirte. Puedes desbloquearlo en Ajustes.",
-    "invite": "Invitar personas",
+    "invite": "Añadir personas",
     "groupProfile": "Perfil del grupo"
   },
   "menu": {

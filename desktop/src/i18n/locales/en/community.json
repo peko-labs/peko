@@ -1,6 +1,6 @@
 {
   "title": "Communities",
-  "intro": "Find a community, read it and join it here. An invite-only one takes an invite link. Communities you join stay in your sidebar.",
+  "intro": "Find a public community and read it here. You join one with an invite link. Communities you join stay in your sidebar.",
   "empty": "No communities yet.",
   "channels": "Channels",
   "leave": "Leave community",
@@ -27,6 +27,7 @@
   "removePeko": "Remove {{name}}",
   "inviteOnly": "Invite-only",
   "inviteLink": "Paste an invite link",
+  "joinByInvite": "Anyone can read this community. To join, paste an invite link.",
   "publicLabel": "Public",
   "peko": "Peko",
   "replyingTo": "Replying to {{name}}",

@@ -27,7 +27,7 @@
     "copyAccountId": "Copia ID account",
     "blockTitle": "Bloccare {{name}}?",
     "blockBody": "{{name}} non potrà più scriverti. Puoi sbloccarlo nelle Impostazioni.",
-    "invite": "Invita persone",
+    "invite": "Aggiungi persone",
     "groupProfile": "Profilo del gruppo"
   },
   "menu": {

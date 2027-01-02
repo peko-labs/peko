@@ -621,7 +621,7 @@ describe("Chat ToS gate", () => {
 
   // Runtime ADR-165 D6: someone the peko wants to introduce to you.
   it.each([
-    ["group", "Lena gets a link to a new group, \u201cLessons\u201d", "Anyone who has the link can join."],
+    ["group", "A new group, “Lessons”, with Lena, you and", "in it."],
     ["chat", "Lena gets your PekoHub address", "can write to you"],
   ] as const)("shows a whole introduction in a %s, and decides it once", async (meet, what, who) => {
     approvalsState.data = [
@@ -740,7 +740,7 @@ describe("Chat ToS gate", () => {
     expect(screen.getByTestId("publish-what")).toHaveTextContent(what);
     // Who joins a public community reads it too, which the owner is told.
     if (audience === "community" && change === "publish") {
-      expect(screen.getByTestId("publish-open")).toHaveTextContent("Book club is public: anyone can join it");
+      expect(screen.getByTestId("publish-open")).toHaveTextContent("Book club is public: its invite links may be shared with anyone");
     } else {
       expect(screen.queryByTestId("publish-open")).toBeNull();
     }

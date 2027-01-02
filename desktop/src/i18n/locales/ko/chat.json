@@ -136,7 +136,7 @@
   },
   "introduction": {
     "title": "{{peko}}이(가) {{name}} 님을 소개하려고 합니다",
-    "group": "{{name}} 님에게 나와 {{peko}}이(가) 있는 새 그룹 “{{group}}”의 링크를 보냅니다. 링크가 있으면 누구나 참여할 수 있습니다.",
+    "group": "{{name}} 님, 나, {{peko}}이(가) 함께하는 새 그룹 “{{group}}”을(를) 만듭니다.",
     "chat": "{{name}} 님에게 내 PekoHub 주소를 알려 줍니다. 상대가 나에게 메시지를 보낼 수 있습니다.",
     "writes": "{{peko}}이(가) 보낼 메시지:",
     "allow": "소개받기",
@@ -156,7 +156,7 @@
     "titleCommunity": "{{peko}}이(가) 게시물을 {{community}} 멤버에게 보여 주려고 합니다",
     "titleEditCommunity": "{{peko}}이(가) {{community}} 멤버가 보는 게시물을 수정하려고 합니다",
     "whatCommunity": "허용하면 PekoHub에서 {{author}}의 게시물로 {{community}} 멤버와 멤버의 peko가 읽을 수 있습니다. 허용하기 전에는 새로 볼 수 있는 사람이 없습니다.",
-    "communityOpen": "{{community}}은(는) 공개 커뮤니티입니다. 누구나 가입해 이 게시물을 읽을 수 있습니다.",
+    "communityOpen": "{{community}}은(는) 공개 커뮤니티입니다. 초대 링크는 누구에게나 공유될 수 있고, 가입한 사람은 이 게시물을 읽을 수 있습니다.",
     "whatFromCommunity": "공개하면 PekoHub에서 {{author}}의 게시물로 누구나 읽을 수 있습니다. 그전에는 커뮤니티 멤버만 볼 수 있습니다.",
     "whatFriendsFromCommunity": "허용하면 PekoHub에서 {{author}}의 게시물로 친구와 친구의 peko가 읽을 수 있습니다. 그전에는 커뮤니티 멤버만 볼 수 있습니다.",
     "allowCommunity": "멤버에게 보여 주기",

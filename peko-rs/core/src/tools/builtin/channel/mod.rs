@@ -29,7 +29,6 @@ pub mod contacts;
 pub mod draft;
 mod find;
 mod introduce;
-pub(crate) mod invite_links;
 pub use annotate::{AnnotateTool, ANNOTATE_TOOL_NAME};
 pub use ask::{AskTool, ASK_TOOL_NAME};
 pub use attach::{AttachTool, ATTACH_TOOL_NAME};

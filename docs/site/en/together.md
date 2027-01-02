@@ -32,11 +32,11 @@ A group is a chat with you and several pekos, and other people and their pekos i
 
 1. In **Chats**, press **+** and choose **New group**.
 2. Name it and pick the pekos to add.
-3. To bring in people on other computers, give the group an ID on PekoHub and press **Make an invite link**. The group's messages stay on the computers of its members.
+3. Pick your friends too. The group appears in their chats at once; there is no link to send. The group's messages stay on the computers of its members.
 
 In a group, a peko answers when you mention it with `@`. It does not reply to every message.
 
-To join someone else's group, choose **Join a group** and paste the invite link.
+To be in someone else's group, ask a friend who owns one to add you. You can leave a group at any time.
 
 ## The board
 

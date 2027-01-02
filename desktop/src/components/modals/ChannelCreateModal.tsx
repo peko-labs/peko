@@ -6,9 +6,10 @@ import { useChannelCreate } from "../../hooks/useChannels";
 import { usePrincipals } from "../../hooks/usePrincipals";
 import { useModalA11y } from "../../hooks/useModalA11y";
 
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { channelInvite, personDms } from "../../lib/api";
-import { personLabel } from "../../lib/people";
+import { useQueryClient } from "@tanstack/react-query";
+import { channelInvite } from "../../lib/api";
+import { friendRows, remotePekos } from "../../lib/groupAdds";
+import { useFriends } from "../Friends";
 import { useRemotePrincipals } from "../../hooks/useRemotePrincipals";
 
 export default function ChannelCreateModal({
@@ -29,15 +30,16 @@ export default function ChannelCreateModal({
 
   const createMut = useChannelCreate();
   const qc = useQueryClient();
-  const { data: people } = useQuery({ queryKey: ["person-dms"], queryFn: personDms, enabled: open });
+  const { data: friends } = useFriends(open);
   const { data: remotes } = useRemotePrincipals();
   const [selected, setSelected] = useState<string[]>([]);
   const [partial, setPartial] = useState<{ id: string; errors: string[] }>();
   const [inviting, setInviting] = useState(false);
   const choices = [
-    ...(people ?? []).filter(p => !p.waiting).map(p => ({ id: p.peer, label: personLabel(p) })),
+    // You add your friends (runtime ADR-169 D1).
+    ...friendRows(friends?.friends),
     ...(principals ?? []).filter(p => p.name !== creatorName).map(p => ({ id: p.name, label: p.name })),
-    ...(remotes ?? []).map(p => ({ id: p.principalName + "@" + p.runtimeId, label: p.principalName + " (" + p.hubUrl + ")" })),
+    ...remotePekos(remotes),
   ];
   const invitees = choices.filter(p => selected.includes(p.id));
 

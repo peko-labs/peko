@@ -131,6 +131,23 @@ impl TunnelChannelPort {
 
     // ── Registering, and invite links ───────────────────────────────────
 
+    /// Register `channel` with PekoHub when it is not yet, without making
+    /// whoever added someone wait for it (ADR-169 D2).
+    pub(crate) fn register_soon(&self, channel: &ChannelId) {
+        let (port, channel) = (self.clone(), channel.clone());
+        tokio::spawn(async move {
+            if let Ok(Some(_)) = port.local.hub_group(&channel).await {
+                return;
+            }
+            if let Err(e) = port
+                .register_on_hub(&channel, GroupVisibility::InviteOnly)
+                .await
+            {
+                debug!(%channel, "a group is not registered with PekoHub yet: {e:#}");
+            }
+        });
+    }
+
     /// Register `channel` with PekoHub, or change its visibility (ADR-092
     /// D5). The caller already checked that the asker may manage it.
     ///

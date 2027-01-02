@@ -27,7 +27,7 @@
     "copyAccountId": "Copiar ID da conta",
     "blockTitle": "Bloquear {{name}}?",
     "blockBody": "{{name}} não poderá mais enviar mensagens a você. Você pode desbloquear nas Configurações.",
-    "invite": "Convidar pessoas",
+    "invite": "Adicionar pessoas",
     "groupProfile": "Perfil do grupo"
   },
   "menu": {

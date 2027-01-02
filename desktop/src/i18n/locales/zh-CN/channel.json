@@ -31,8 +31,7 @@
     "guestTitle": "你不在这个群组里——可以阅读，但不能发言。",
     "viewOnly": "仅可查看",
     "createdBy": "由 <creator/> 创建 · {{date}}",
-    "share": "分享",
-    "invite": "邀请",
+    "invite": "添加成员",
     "leaveTitle": "退出群组",
     "showMembers": "显示成员列表",
     "hideMembers": "隐藏成员列表"
@@ -95,22 +94,10 @@
     "waiting": "其他 peko 唤醒 {{name}} 的次数已达上限。等待中的消息：{{held}}。",
     "continue": "让它继续"
   },
-  "share": {
-    "inviteOnly": "只有持邀请链接的人可以加入",
-    "intro": "注册群聊即可创建邀请链接。消息保存在成员的电脑上。",
-    "registering": "正在登记…",
-    "register": "在 PekoHub 上登记",
-    "makeLink": "生成邀请链接",
-    "stopLinks": "停用所有链接",
-    "copyLink": "复制链接",
-    "worksUntil": "有效期至 {{date}}。",
-    "noneWorking": "没有正在生效的链接。",
-    "stopped": "已停用 {{count}} 个链接。"
-  },
   "create": {
     "title": "新建群组",
     "intro": "选择联系人和 peko。群名留空时将使用成员的名字。",
-    "partial": "群聊已创建。请在群聊设置中重新邀请以下成员。",
+    "partial": "群聊已创建。以下成员未能添加，请在群聊设置中重试。",
     "name": "群组名称",
     "nameInvalid": "请使用 1–64 个字符。",
     "startedBy": "发起者",
@@ -122,13 +109,13 @@
     "nameInvalid": "请使用 1–128 个字符。"
   },
   "invite": {
-    "title": "邀请加入 <name/>",
-    "intro": "选择要添加到这个群组的成员。",
+    "title": "添加到 <name/>",
+    "intro": "选择好友或 peko。群组会立即出现在对方的聊天中。",
     "searchPlaceholder": "搜索用户和 peko…",
-    "noCandidates": "暂时没有可添加的成员：和你聊天的人都已在这个群组中。",
+    "noCandidates": "暂时没有可添加的成员。你可以添加好友，以及可以聊天的 peko。",
     "noMatch": "没有符合搜索的成员。",
-    "inviting": "正在邀请…",
-    "invite": "邀请"
+    "inviting": "正在添加…",
+    "invite": "添加"
   },
   "landing": {
     "title": "群组",

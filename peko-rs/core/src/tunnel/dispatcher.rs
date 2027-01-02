@@ -1423,6 +1423,8 @@ impl TunnelDispatcher {
                     // which friendships ended meanwhile.
                     port.send_friends().await;
                     let _ = port.friends().await;
+                    // ADR-169 D1: a friend's group needs no yes.
+                    port.join_waiting_groups().await;
                     // ADR-095 D6: ask again where nobody answered yet.
                     port.resend_person_dm_invites().await;
                     // ADR-094: files that did not arrive yet.
@@ -14198,6 +14200,190 @@ mod tests {
             ["welcome", "glad to be here"],
             "nothing new reaches a removed member's computer"
         );
+    }
+
+    /// PekoHub where `friends` are the person's friends.
+    fn friends_hub(friends: &[&str]) -> FriendsHub {
+        let friends: Vec<_> = friends
+            .iter()
+            .map(|id| serde_json::json!({"id": id, "handle": "ann", "displayName": "Ann"}))
+            .collect();
+        FriendsHub {
+            list: std::sync::Mutex::new(serde_json::json!({"friends": friends, "waiting": [],
+                "openToMessages": false, "contactsAsked": true, "ended": []})),
+            calls: std::sync::Mutex::default(),
+            down: std::sync::atomic::AtomicBool::new(false),
+            full: std::sync::atomic::AtomicBool::new(false),
+        }
+    }
+
+    /// Whether `rt` joins `channel` by itself within a second or so.
+    async fn joins_by_itself(rt: &DmRuntime, channel: &peko_channel::ChannelId) -> bool {
+        use peko_channel::ChannelPort;
+        let port = rt.app.tunnel_channel_port();
+        for _ in 0..40 {
+            if port.conversation_kind(channel).await.is_ok() {
+                return true;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+        }
+        false
+    }
+
+    /// ADR-169 D1: a group a friend adds the person to is there without an
+    /// answer. One from anybody else, or while PekoHub does not say who is
+    /// a friend, waits for a yes.
+    #[tokio::test]
+    async fn a_friends_group_appears_by_itself_and_a_strangers_waits() {
+        let account_a = uuid::Uuid::new_v4().to_string();
+        let account_b = uuid::Uuid::new_v4().to_string();
+        let mut a = person_runtime(&account_a).await;
+        let mut b = person_runtime(&account_b).await;
+        holds_device_list(&a, &account_a, &[&a]);
+        holds_device_list(&b, &account_a, &[&a]);
+        holds_device_list(&a, &account_b, &[&b]);
+        let b_port = b.app.tunnel_channel_port();
+
+        let channel = create_as_person(&a, "book club").await;
+        let invited = invite_as_person(&a, &channel, &format!("user:hub:{account_b}")).await;
+        assert!(
+            matches!(invited, ResponsePacket::ChannelInvited { .. }),
+            "{invited:?}"
+        );
+        relay(&mut a, &mut b).await;
+        let waiting = b_port.group_invitations().await.unwrap();
+        assert_eq!(waiting.len(), 1);
+
+        let stranger = friends_hub(&[&uuid::Uuid::new_v4().to_string()]);
+        b_port
+            .take_invitation_through(&stranger, waiting[0].clone())
+            .await;
+        assert!(
+            !joins_by_itself(&b, &channel).await,
+            "a stranger pulls nobody in"
+        );
+        let down = friends_hub(&[&account_a]);
+        down.down.store(true, std::sync::atomic::Ordering::Relaxed);
+        b_port
+            .take_invitation_through(&down, waiting[0].clone())
+            .await;
+        assert!(!joins_by_itself(&b, &channel).await, "not known is not yes");
+        assert_eq!(b_port.group_invitations().await.unwrap().len(), 1);
+
+        b_port
+            .take_invitation_through(&friends_hub(&[&account_a]), waiting[0].clone())
+            .await;
+        assert!(joins_by_itself(&b, &channel).await);
+        relay(&mut a, &mut b).await;
+        assert!(b_port.group_invitations().await.unwrap().is_empty());
+        post_as_person(&b, &channel, "nobody asked me").await;
+        relay(&mut a, &mut b).await;
+        assert_eq!(texts(&a, &channel).await, ["nobody asked me"]);
+    }
+
+    /// ADR-169 D1, D4: a peko this person chats with adds them to a group
+    /// without an answer, which is how an introduction does it; one they
+    /// never talked to waits, whatever the group's chain says of it.
+    #[tokio::test]
+    async fn a_peko_one_chats_with_adds_by_itself_and_an_unknown_one_waits() {
+        use peko_channel::ChannelPort;
+        let directory = Arc::new(crate::tunnel::hub_directory::FakeAgentDirectory::new());
+        let mut host = DmRuntime::new(Arc::clone(&directory)).await;
+        let (peko, hub_id) = hub_peko(&host, &directory, "kai", peko_auth::Exposure::Public).await;
+        let accounts = [(); 2].map(|()| uuid::Uuid::new_v4().to_string());
+        let mut people = Vec::new();
+        for account in &accounts {
+            let rt = DmRuntime::new(Arc::clone(&directory)).await;
+            rt.app
+                .tunnel_channel_port()
+                .local()
+                .link_local_user(&rt.app.runtime_did(), account)
+                .await
+                .unwrap();
+            people.push(rt);
+        }
+        for (rt, account) in people.iter().zip(&accounts) {
+            holds_device_list(&host, account, &[rt]);
+            holds_device_list(rt, account, &[rt]);
+        }
+        let opened = people[0]
+            .ipc(RequestPacket::ChannelOpenRemoteDm {
+                request_id: 1,
+                hub_id,
+                token: None,
+            })
+            .await;
+        assert!(
+            matches!(opened, ResponsePacket::ChannelRemoteDmOpened { .. }),
+            "{opened:?}"
+        );
+        relay(&mut people[0], &mut host).await;
+
+        for (rt, (account, chats)) in people.iter_mut().zip(accounts.iter().zip([true, false])) {
+            let host_port = host.app.tunnel_channel_port();
+            let channel = host_port
+                .create(&peko.id, peko_channel::CreateOpts::runtime("lessons"))
+                .await
+                .unwrap();
+            let person = ActorRef::User(peko_subject::Route::hub(account.clone()));
+            host_port.invite(&channel, &peko.id, &person).await.unwrap();
+            relay(&mut host, rt).await;
+            let port = rt.app.tunnel_channel_port();
+            let waiting = port.group_invitations().await.unwrap();
+            assert_eq!(waiting.len(), 1);
+            port.take_invitation_through(&friends_hub(&[]), waiting[0].clone())
+                .await;
+            assert_eq!(joins_by_itself(rt, &channel).await, chats);
+        }
+    }
+
+    /// ADR-169 D1: a blocked person's group is not joined even when PekoHub
+    /// still lists them as a friend.
+    #[tokio::test]
+    async fn a_blocked_persons_group_is_never_joined_by_itself() {
+        let account_a = uuid::Uuid::new_v4().to_string();
+        let account_b = uuid::Uuid::new_v4().to_string();
+        let mut a = person_runtime(&account_a).await;
+        let mut b = person_runtime(&account_b).await;
+        holds_device_list(&a, &account_a, &[&a]);
+        holds_device_list(&b, &account_a, &[&a]);
+        holds_device_list(&a, &account_b, &[&b]);
+        let b_port = b.app.tunnel_channel_port();
+        let channel = create_as_person(&a, "book club").await;
+        invite_as_person(&a, &channel, &format!("user:hub:{account_b}")).await;
+        relay(&mut a, &mut b).await;
+        let waiting = b_port.group_invitations().await.unwrap();
+        b_port
+            .block_person(&account_b, &format!("user:hub:{account_a}"), true)
+            .await
+            .unwrap();
+        b_port
+            .take_invitation_through(&friends_hub(&[&account_a]), waiting[0].clone())
+            .await;
+        assert!(!joins_by_itself(&b, &channel).await);
+    }
+
+    /// ADR-169 D1: only a friend is added; the person themself always may be.
+    #[tokio::test]
+    async fn a_person_adds_only_their_friends() {
+        let [me, ann, eve] = [1, 2, 3].map(|n| uuid::Uuid::from_u128(n).to_string());
+        let rt = person_runtime(&me).await;
+        let port = rt.app.tunnel_channel_port();
+        let hub = friends_hub(&[&ann]);
+        let may = |account: String| {
+            let (port, hub) = (port.clone(), &hub);
+            async move {
+                port.may_add_person_through(hub, &format!("user:hub:{account}"))
+                    .await
+            }
+        };
+        may(ann.clone()).await.unwrap();
+        may(me).await.unwrap();
+        let refused = may(eve).await.unwrap_err().to_string();
+        assert!(refused.starts_with("[not_friends]"), "{refused}");
+        hub.down.store(true, std::sync::atomic::Ordering::Relaxed);
+        let unsure = may(ann).await.unwrap_err().to_string();
+        assert!(unsure.starts_with("[unavailable]"), "{unsure}");
     }
 
     /// ADR-150 D1, §4.4: a person invites a peko hosted on another

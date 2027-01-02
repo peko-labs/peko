@@ -47,7 +47,7 @@ pub(crate) const MAX_TEXT_CHARS: usize = 2_000;
 pub enum Meet {
     /// They get the owner's address and write to them directly.
     Chat,
-    /// They get a link to a new group with the owner and the peko in it.
+    /// They are added to a new group with the owner and the peko in it.
     Group,
 }
 
@@ -67,7 +67,7 @@ pub struct Introduction {
     /// The owner's address, which [`Meet::Chat`] gives away.
     #[serde(default)]
     pub owner: String,
-    /// The peko's words to them. The link or the address follows it.
+    /// The peko's words to them. For [`Meet::Chat`] the address follows.
     pub text: String,
 }
 
@@ -100,8 +100,7 @@ pub(crate) fn summary(intro: &Introduction) -> String {
             intro.name, intro.with, intro.owner
         ),
         Meet::Group => format!(
-            "Make the group “{}” with you and your peko in it, and send {} ({}) a link to join. \
-             The link lets in whoever has it",
+            "Make the group “{}” with you, your peko and {} ({}) in it",
             intro.group, intro.name, intro.with
         ),
     };
@@ -234,17 +233,17 @@ pub(crate) fn notice(record: &ApprovalRecord, intro: &Introduction) -> String {
     )
 }
 
-/// The owner's yes to `id`. `link` makes the group and its link, for an
-/// introduction in one; the message then goes to the person from `peko`.
+/// The owner's yes to `id`. `gather` makes the group with the person in it,
+/// for an introduction in one; the message then goes to them from `peko`.
 pub(crate) async fn carry_out<F>(
     dir: &Path,
     port: &dyn ChannelPort,
     peko: &PrincipalId,
     id: &str,
-    link: impl FnOnce(Introduction) -> F,
+    gather: impl FnOnce(Introduction) -> F,
 ) -> Result<ApprovalRecord>
 where
-    F: Future<Output = Result<String>>,
+    F: Future<Output = Result<()>>,
 {
     // One at a time: the phone and the computer may both say yes.
     static MAKING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
@@ -265,7 +264,7 @@ where
     // computer would take a second one back.
     record.status = ApprovalStatus::Approved;
     save_record(dir, &record)?;
-    let came = match send(port, peko, &intro, link).await {
+    let came = match send(port, peko, &intro, gather).await {
         Ok(()) => Came::Sent,
         Err(e) => Came::Failed(format!("{e:#}")),
     };
@@ -278,24 +277,23 @@ async fn send<F>(
     port: &dyn ChannelPort,
     peko: &PrincipalId,
     intro: &Introduction,
-    link: impl FnOnce(Introduction) -> F,
+    gather: impl FnOnce(Introduction) -> F,
 ) -> Result<()>
 where
-    F: Future<Output = Result<String>>,
+    F: Future<Output = Result<()>>,
 {
     let channel = ChannelId::parse(&intro.channel).context("it names no conversation")?;
     let channel = port.forwarded(&channel).await;
-    let add = match intro.meet {
-        Meet::Chat => intro.owner.clone(),
-        Meet::Group => link(intro.clone()).await?,
+    let text = match intro.meet {
+        Meet::Chat => format!("{}\n\n{}", intro.text, intro.owner),
+        Meet::Group => {
+            gather(intro.clone()).await?;
+            intro.text.clone()
+        }
     };
-    port.post(
-        &channel,
-        &ActorRef::from(peko),
-        PostMsg::root(format!("{}\n\n{add}", intro.text)),
-    )
-    .await
-    .map_err(|e| anyhow::anyhow!("the message to them could not be sent: {e}"))?;
+    port.post(&channel, &ActorRef::from(peko), PostMsg::root(text))
+        .await
+        .map_err(|e| anyhow::anyhow!("the message to them could not be sent: {e}"))?;
     Ok(())
 }
 
@@ -320,8 +318,8 @@ pub(crate) fn outcome(record: &ApprovalRecord) -> Option<String> {
         .and_then(|came| serde_json::from_value(came.clone()).ok());
     Some(match (came, intro.meet) {
         (Some(Came::Sent), Meet::Group) => format!(
-            "✅ {who} was sent the link to the group “{group}”. They are not in it until they \
-             open the link."
+            "✅ {who} was added to the group “{group}” and told so. It appears in their Peko by \
+             itself; an older version asks them first."
         ),
         (Some(Came::Sent), Meet::Chat) => format!(
             "✅ {who} was given your address. They have not written to you until their message \

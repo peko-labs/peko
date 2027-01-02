@@ -27,8 +27,8 @@ vi.mock("../hooks/useRemotePrincipals", () => ({
   useRemotePrincipals: (...args: unknown[]) => useRemotePrincipalsMock(...args),
 }));
 
-const personDmsMock = vi.fn(async (): Promise<unknown[]> => []);
-vi.mock("../lib/api", () => ({ personDms: () => personDmsMock() }));
+const friendsMock = vi.fn(async (): Promise<unknown> => null);
+vi.mock("../lib/api", () => ({ friends: () => friendsMock() }));
 
 import ChannelInviteModal from "../components/modals/ChannelInviteModal";
 
@@ -87,7 +87,7 @@ describe("ChannelInviteModal", () => {
     });
     useRemotePrincipalsMock.mockReturnValue({
       data: [
-        { principalName: "dave", runtimeId: "peer-1", hubUrl: "https://peer1.example.com" },
+        { principalName: "dave", owner: "rin", hubId: "dave-id", runtimeId: "peer-1", hubUrl: "https://peer1.example.com" },
       ],
     });
     useChannelInviteMock.mockReturnValue({ ...idleMut, mutate: vi.fn() });
@@ -119,10 +119,10 @@ describe("ChannelInviteModal", () => {
     expect(screen.queryByTestId("channel-invite-row-bob")).toBeNull();
   });
 
-  it("includes remote principals with the @<runtime-id> DID form", () => {
+  it("includes remote principals by PekoHub ID", () => {
     renderModal();
     expect(
-      screen.getByTestId("channel-invite-row-dave@peer-1"),
+      screen.getByTestId("channel-invite-row-peko:hub:dave-id"),
     ).toBeInTheDocument();
   });
 
@@ -131,7 +131,7 @@ describe("ChannelInviteModal", () => {
     const search = screen.getByTestId("channel-invite-search") as HTMLInputElement;
     fireEvent.change(search, { target: { value: "car" } });
     expect(screen.getByTestId("channel-invite-row-carol")).toBeInTheDocument();
-    expect(screen.queryByTestId("channel-invite-row-dave@peer-1")).toBeNull();
+    expect(screen.queryByTestId("channel-invite-row-peko:hub:dave-id")).toBeNull();
   });
 
   it("calls mutate with the right inviter + invitee on submit", async () => {
@@ -157,21 +157,22 @@ describe("ChannelInviteModal", () => {
   });
 
   // Runtime ADR-150 D1: with no peko of yours in the group, you invite,
-  // as its owner; and the people you chat with can be added.
+  // as its owner; and your friends can be added.
   it("invites a person as you when no peko of yours is in the group", async () => {
     usePrincipalsMock.mockReturnValue({ data: [{ name: "eve" }] });
-    personDmsMock.mockResolvedValue([
-      { channelId: "dm_rin", peer: "user:hub:rin-id", account: "rin-id", name: "Rin", waiting: false },
-      { channelId: "dm_sam", peer: "user:hub:sam-id", account: "sam-id", name: "Sam", waiting: true },
-      { channelId: "dm_kai", peer: "user:hub:kai-id", account: "kai-id", name: "Kai", waiting: false },
-    ]);
+    friendsMock.mockResolvedValue({
+      friends: [{ account: "rin-id", name: "Rin" }, { account: "kai-id", handle: "kai" }],
+      waiting: [{ account: "sam-id", name: "Sam" }],
+      openToMessages: false,
+      askAbout: [],
+    });
     const mutateMock = vi.fn();
     useChannelInviteMock.mockReturnValue({ ...idleMut, mutate: mutateMock });
     renderModal({
       members: { channelId: "chan_alpha", runtimeId: "local", members: ["user:local", "user:hub:kai-id"] },
     });
     fireEvent.click(await screen.findByTestId("channel-invite-row-user:hub:rin-id"));
-    // Someone who has not accepted your chat yet, and someone already in, are not offered.
+    // Someone who is not your friend yet, and someone already in, are not offered.
     expect(screen.queryByTestId("channel-invite-row-user:hub:sam-id")).toBeNull();
     expect(screen.queryByTestId("channel-invite-row-user:hub:kai-id")).toBeNull();
     fireEvent.click(screen.getByTestId("channel-invite-submit"));

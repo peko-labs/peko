@@ -6,8 +6,9 @@
 //!   ([`TunnelChannelPort::invite_person`]): their `add` link is signed,
 //!   and PekoHub delivers a `tunnel_group_invitation`, with the group's
 //!   roster chain, to each of their computers.
-//! - Each of those computers keeps it as a pending invitation until the
-//!   person answers ([`TunnelChannelPort::answer_group_invitation`]),
+//! - Each of those computers joins at once when a friend added the person
+//!   (ADR-169 D1, [`TunnelChannelPort::added_by_known`]); otherwise it keeps
+//!   a pending invitation until the person answers ([`TunnelChannelPort::answer_group_invitation`]),
 //!   which joins the group from its chain and tells the inviting
 //!   computer (`tunnel_group_join`).
 //! - That computer records the answering one as the person's route and
@@ -450,35 +451,90 @@ impl TunnelChannelPort {
             .unwrap_or_default()
             .iter()
             .any(|i| i.channel == invitation.channel && i.requested);
-        if let Err(e) = self.local.save_invitation(&invitation).await {
-            warn!("could not keep a group invitation: {e}");
+        if asked {
+            if self.keep_invitation(&invitation).await {
+                self.join_soon(invitation.channel);
+            }
             return;
         }
-        if asked {
-            let port = self.clone();
-            let channel = invitation.channel.clone();
-            tokio::spawn(async move {
-                // The chain's signers' device lists were asked for above
-                // and may still be on their way: the chain is checked
-                // again on each try, and nothing is joined until it
-                // checks out.
-                let mut tries = 0;
-                loop {
-                    match port.answer_group_invitation(&channel, true).await {
-                        Ok(()) => break,
-                        Err(e) if tries < 10 => {
-                            tries += 1;
-                            debug!(%channel, "a group this person asked to join is not joined yet: {e}");
-                            tokio::time::sleep(std::time::Duration::from_secs(3)).await;
-                        }
-                        Err(e) => {
-                            warn!(%channel, "a group this person asked to join was not joined: {e}");
-                            break;
-                        }
+        // ADR-169 D1: a friend's group is joined without a question. Who
+        // added them is looked at before the invitation is kept, so that
+        // nobody is told of an invitation that answers itself.
+        let Some(door) = crate::tunnel::hub_call::caller() else {
+            self.keep_invitation(&invitation).await;
+            return;
+        };
+        let port = self.clone();
+        tokio::spawn(async move {
+            port.take_invitation_through(door.as_ref(), invitation)
+                .await;
+        });
+    }
+
+    async fn keep_invitation(&self, invitation: &GroupInvitation) -> bool {
+        let kept = self.local.save_invitation(invitation).await;
+        if let Err(e) = &kept {
+            warn!("could not keep a group invitation: {e}");
+        }
+        kept.is_ok()
+    }
+
+    /// Keep `invitation`, and join its group at once when whoever added
+    /// this runtime's person needs no yes ([`Self::added_by_known`]).
+    pub(crate) async fn take_invitation_through(
+        &self,
+        door: &dyn crate::tools::builtin::hub::HubDoor,
+        invitation: GroupInvitation,
+    ) {
+        let known = match self.added_by_known(door, &invitation).await {
+            Ok(known) => known,
+            Err(e) => {
+                // It waits, and is looked at again on `tunnel_ready`.
+                debug!(channel = %invitation.channel, "who added this person is not known yet: {e:#}");
+                false
+            }
+        };
+        if self.keep_invitation(&invitation).await && known {
+            self.join_soon(invitation.channel);
+        }
+    }
+
+    /// Look again at the invitations that wait, on `tunnel_ready`: one from
+    /// before ADR-169, or from someone who is a friend by now, is joined.
+    pub(crate) async fn join_waiting_groups(&self) {
+        let Some(door) = crate::tunnel::hub_call::caller() else {
+            return;
+        };
+        for invitation in self.group_invitations().await.unwrap_or_default() {
+            if let Ok(true) = self.added_by_known(door.as_ref(), &invitation).await {
+                self.join_soon(invitation.channel);
+            }
+        }
+    }
+
+    /// Answer yes to the invitation to `channel`. The chain's signers'
+    /// device lists were asked for and may still be on their way: the chain
+    /// is checked again on each try, and nothing is joined until it checks
+    /// out.
+    fn join_soon(&self, channel: ChannelId) {
+        let port = self.clone();
+        tokio::spawn(async move {
+            let mut tries = 0;
+            loop {
+                match port.answer_group_invitation(&channel, true).await {
+                    Ok(()) => break,
+                    Err(e) if tries < 10 => {
+                        tries += 1;
+                        debug!(%channel, "a group this person is in is not joined yet: {e}");
+                        tokio::time::sleep(std::time::Duration::from_secs(3)).await;
+                    }
+                    Err(e) => {
+                        warn!(%channel, "a group this person is in was not joined: {e}");
+                        break;
                     }
                 }
-            });
-        }
+            }
+        });
     }
 
     /// The groups this runtime's person is in, with their names.

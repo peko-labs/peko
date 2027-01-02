@@ -7122,7 +7122,7 @@
         },
         "open": {
           "default": false,
-          "description": "Anyone can join it, and then read the post.",
+          "description": "It is public: its invite links may go to anyone, who can then join\nand read the post.",
           "type": "boolean"
         },
         "slug": {
@@ -7884,7 +7884,7 @@
           "type": "string"
         },
         "text": {
-          "description": "The peko's words to them. The link or the address follows it.",
+          "description": "The peko's words to them. For [`Meet::Chat`] the address follows.",
           "type": "string"
         },
         "with": {
@@ -7962,7 +7962,7 @@
         },
         {
           "const": "group",
-          "description": "They get a link to a new group with the owner and the peko in it.",
+          "description": "They are added to a new group with the owner and the peko in it.",
           "type": "string"
         }
       ]

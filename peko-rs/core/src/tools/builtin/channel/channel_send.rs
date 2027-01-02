@@ -1115,16 +1115,6 @@ impl ChannelSendTool {
         params: serde_json::Value,
         ctx: &peko_tools_core::exec::ToolContext,
     ) -> anyhow::Result<serde_json::Value> {
-        // An invite link the model retyped goes out as the one this
-        // session made (`invite_links`).
-        let mut params = params;
-        if let (Some(session), Some(text)) = (
-            ctx.session_id.as_deref(),
-            params.get("text").and_then(|v| v.as_str()),
-        ) {
-            let repaired = super::invite_links::repair(session, text);
-            params["text"] = serde_json::Value::String(repaired);
-        }
         let channel_str = match params.get("to").and_then(|v| v.as_str()) {
             Some(to) => to.to_string(),
             None => self.own_conversation(ctx).await?,

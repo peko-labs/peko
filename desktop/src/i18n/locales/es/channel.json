@@ -33,8 +33,7 @@
     "guestTitle": "No estás en este grupo: puedes leer, pero no publicar.",
     "viewOnly": "Solo lectura",
     "createdBy": "Creado por <creator/> · {{date}}",
-    "share": "Compartir",
-    "invite": "Invitar",
+    "invite": "Añadir personas",
     "leaveTitle": "Salir del grupo",
     "showMembers": "Mostrar lista de miembros",
     "hideMembers": "Ocultar lista de miembros"
@@ -97,22 +96,10 @@
     "waiting": "Otros pekos han despertado a {{name}} tantas veces como permite su límite. Mensajes en espera: {{held}}.",
     "continue": "Dejar que continúe"
   },
-  "share": {
-    "inviteOnly": "Solo pueden unirse quienes tengan un enlace de invitación",
-    "intro": "Registra el grupo para crear enlaces de invitación. Los mensajes se guardan en los equipos de los miembros.",
-    "registering": "Registrando…",
-    "register": "Registrar en PekoHub",
-    "makeLink": "Crear un enlace de invitación",
-    "stopLinks": "Desactivar todos los enlaces",
-    "copyLink": "Copiar enlace",
-    "worksUntil": "Válido hasta {{date}}.",
-    "noneWorking": "No había ningún enlace activo.",
-    "stopped": "Enlaces desactivados: {{count}}."
-  },
   "create": {
     "title": "Nuevo grupo",
     "intro": "Selecciona personas y pekos. Deja el nombre del grupo en blanco para usar sus nombres.",
-    "partial": "Grupo creado. Vuelve a invitar a estos miembros desde los ajustes del grupo.",
+    "partial": "Grupo creado. No se pudo añadir a estos. Inténtalo de nuevo desde los ajustes del grupo.",
     "name": "Nombre del grupo",
     "nameInvalid": "Usa entre 1 y 64 caracteres.",
     "startedBy": "Lo inicia",
@@ -124,13 +111,13 @@
     "nameInvalid": "Usa entre 1 y 128 caracteres."
   },
   "invite": {
-    "title": "Invitar a <name/>",
-    "intro": "Elige a quién añadir a este grupo.",
+    "title": "Añadir a <name/>",
+    "intro": "Elige a un amigo o un peko. El grupo aparece enseguida en sus chats.",
     "searchPlaceholder": "Buscar personas y pekos…",
-    "noCandidates": "Aún no hay nadie que añadir: todos con quienes chateas ya están en este grupo.",
+    "noCandidates": "Aún no hay nadie que añadir. Puedes añadir a tus amigos y a pekos con los que puedas chatear.",
     "noMatch": "Nadie coincide con tu búsqueda.",
-    "inviting": "Invitando…",
-    "invite": "Invitar"
+    "inviting": "Añadiendo…",
+    "invite": "Añadir"
   },
   "landing": {
     "title": "Grupos",

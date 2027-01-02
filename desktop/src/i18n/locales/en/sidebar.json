@@ -27,7 +27,7 @@
     "copyAccountId": "Copy account ID",
     "blockTitle": "Block {{name}}?",
     "blockBody": "{{name}} won't be able to message you. You can unblock them in Settings.",
-    "invite": "Invite people",
+    "invite": "Add people",
     "groupProfile": "Group profile"
   },
   "menu": {

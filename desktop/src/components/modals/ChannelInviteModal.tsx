@@ -1,14 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Check, Globe, Hash, Monitor, User, UserPlus, X } from "lucide-react";
-import { useQuery } from "@tanstack/react-query";
 import { Trans, useTranslation } from "react-i18next";
 
 import { useChannelInvite } from "../../hooks/useChannels";
 import { usePrincipals } from "../../hooks/usePrincipals";
 import { useRemotePrincipals } from "../../hooks/useRemotePrincipals";
 import { useModalA11y } from "../../hooks/useModalA11y";
-import { personDms } from "../../lib/api";
-import { personLabel } from "../../lib/people";
+import { friendRows, remotePekos } from "../../lib/groupAdds";
+import { useFriends } from "../Friends";
 import type { ChannelDetail, ChannelMembers } from "../../types";
 
 /**
@@ -47,7 +46,7 @@ export default function ChannelInviteModal({
   const { t } = useTranslation();
   const { data: principals } = usePrincipals();
   const { data: remotes } = useRemotePrincipals();
-  const { data: people } = useQuery({ queryKey: ["person-dms"], queryFn: personDms });
+  const { data: friends } = useFriends();
   const [search, setSearch] = useState("");
   const [selected, setSelected] = useState<string | null>(null);
 
@@ -77,22 +76,14 @@ export default function ChannelInviteModal({
         name: p.name,
         label: p.description ? `${p.name} — ${p.description}` : p.name,
       }));
-    const remoteRows = (remotes ?? []).map((r) => {
-      // Remote DID form: `<principal_name>@<hub_url>`. Matches the
-      // runtime's `@<runtime-id>` suffix convention.
-      const did = `${r.principalName}@${r.runtimeId}`;
-      return {
-        kind: "remote" as const,
-        name: did,
-        label: `${r.principalName} (${r.hubUrl})`,
-      };
-    });
-    // The people you chat with, by account (runtime ADR-150 D1).
-    const peopleRows = (people ?? [])
-      .filter((p) => !p.waiting)
-      .map((p) => ({ kind: "person" as const, name: p.peer, label: personLabel(p) }));
-    return [...peopleRows, ...locals, ...remoteRows].filter((c) => !memberSet.has(c.name));
-  }, [people, principals, remotes, memberSet, isLocalMember]);
+    const remoteRows = remotePekos(remotes).map((r) => ({ kind: "remote" as const, name: r.id, label: r.label }));
+    // You add your friends (runtime ADR-169 D1).
+    const peopleRows = friendRows(friends?.friends).map((f) => ({ kind: "person" as const, name: f.id, label: f.label }));
+    return [...peopleRows, ...locals, ...remoteRows].filter(
+      // A group lists a peko elsewhere as `principal:hub:<id>`.
+      (c) => !memberSet.has(c.name) && !memberSet.has(c.name.replace(/^peko:/, "principal:")),
+    );
+  }, [friends, principals, remotes, memberSet, isLocalMember]);
 
   const filtered = useMemo(() => {
     if (!search.trim()) return candidates;

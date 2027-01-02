@@ -36,9 +36,7 @@ pub const OWNER_ONLY_TOOLS: &[&str] = &[
 /// run gets them only as the owner's decision: refused unless its
 /// `ACCESS.toml` section sets `ask_owner`, and then each call waits for
 /// the owner ([`crate::security::judge::owner_decides`], ADR-113 D1).
-pub const CHANNEL_OWNER_ACTIONS: &[&str] = &[
-    "create", "invite", "role", "remove", "register", "link", "join",
-];
+pub const CHANNEL_OWNER_ACTIONS: &[&str] = &["create", "invite", "role", "remove", "join"];
 
 /// The `Channel` owner action `params` call, if any.
 #[must_use]

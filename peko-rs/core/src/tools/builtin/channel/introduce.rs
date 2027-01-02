@@ -49,9 +49,9 @@ impl Tool for IntroduceTool {
         format!(
             r#"Put a person who wrote to you in touch with your owner. Your owner sees who it is, what the person would get and your exact words, and allows or refuses it; also when they have just asked you for it.
 
-On their yes, Peko does all of it: for `group` it makes the group with your owner and you in it, makes the link and sends it to the person; for `chat` it sends them your owner's address, so they can write to your owner directly. Your `text` goes with it, in your direct conversation with that person.
+On their yes, Peko does all of it: for `group` it makes a group with your owner, the person and you in it, which appears in their chats by itself; for `chat` it sends them your owner's address, so they can write to your owner directly. Your `text` goes with it, in your direct conversation with that person.
 
-This call returns before your owner has decided: at that point no group exists and the person has been told nothing. You are told in your conversation with your owner what came of it. Someone who was sent a link is not in the group until they open it. A request lapses after 24 hours.
+This call returns before your owner has decided: at that point no group exists and the person has been told nothing. You are told in your conversation with your owner what came of it. A request lapses after 24 hours.
 
 Works only for a turn acting for your owner, and for a person you already have a direct conversation with. `text` has up to {} characters."#,
             introductions::MAX_TEXT_CHARS
@@ -77,7 +77,7 @@ Works only for a turn acting for your owner, and for a person you already have a
                 },
                 "text": {
                     "type": "string",
-                    "description": "Your message to that person. The link or the address is added below it."
+                    "description": "Your message to that person. For `chat` the address is added below it."
                 }
             },
             "required": ["with", "meet", "text"]
@@ -184,7 +184,6 @@ mod tests {
     use peko_tools_core::{ActingFor, Compartment, Origin, Trust};
 
     const LENA: &str = "user:hub:lena";
-    const LINK: &str = "https://hub.example/g/1?invite=x";
 
     fn peko() -> PrincipalId {
         PrincipalId(PRINCIPAL.into())
@@ -229,10 +228,10 @@ mod tests {
     }
 
     /// ADR-165 §6.7, §6.9: nothing happens before the yes; two yeses send
-    /// one message, to that person, from the peko, with the link in it;
-    /// and nobody is said to have joined.
+    /// one message, to that person, from the peko, once they are in the
+    /// group.
     #[tokio::test]
-    async fn a_yes_sends_the_link_to_the_person_once() {
+    async fn a_yes_adds_the_person_and_tells_them_once() {
         let (h, dir, dm) = with_lena().await;
         let id = filed(&h).await;
         assert!(posts(&h, &dm).await.is_empty());
@@ -245,19 +244,18 @@ mod tests {
 
         let port = h.channels.as_ref();
         let me = peko();
-        let yes =
-            || introductions::carry_out(&dir, port, &me, &id, |_| async { Ok(LINK.to_string()) });
+        let yes = || introductions::carry_out(&dir, port, &me, &id, |_| async { Ok(()) });
         let (one, two) = tokio::join!(yes(), yes());
         assert!(one.is_ok() != two.is_ok(), "the second yes is refused");
         let sent = posts(&h, &dm).await;
         assert_eq!(sent.len(), 1, "{sent:?}");
         assert!(sent[0].0.contains(PRINCIPAL), "{sent:?}");
-        assert_eq!(sent[0].1, format!("Kai says yes.\n\n{LINK}"));
+        assert_eq!(sent[0].1, "Kai says yes.");
         let said = introductions::outcome(&one.or(two).unwrap()).unwrap();
-        assert!(said.contains("not in it until"), "{said}");
+        assert!(said.contains("was added to the group"), "{said}");
     }
 
-    /// A group or link that could not be made sends nothing, is told as
+    /// A group that could not be made sends nothing, is told as
     /// not finished, and is not tried again.
     #[tokio::test]
     async fn a_failed_introduction_is_told_and_not_repeated() {
@@ -275,7 +273,7 @@ mod tests {
             "{said}"
         );
         assert!(posts(&h, &dm).await.is_empty());
-        introductions::carry_out(&dir, port, &peko(), &id, |_| async { Ok(LINK.to_string()) })
+        introductions::carry_out(&dir, port, &peko(), &id, |_| async { Ok(()) })
             .await
             .unwrap_err();
         assert!(posts(&h, &dm).await.is_empty());

@@ -83,7 +83,8 @@ pub struct Community {
     /// Its address: `book-club`.
     pub slug: String,
     pub name: String,
-    /// Anyone can join it, and then read the post.
+    /// It is public: its invite links may go to anyone, who can then join
+    /// and read the post.
     #[serde(default)]
     pub open: bool,
 }
@@ -438,7 +439,7 @@ pub(crate) fn summary(publication: &Publication) -> String {
             members(publication),
             publication.author,
             if publication.community.as_ref().is_some_and(|one| one.open) {
-                ", and so can anyone who joins: the community is public"
+                ", and so can whoever joins: the community is public, and its invite links may be shared with anyone"
             } else {
                 ""
             }
@@ -649,7 +650,7 @@ pub(crate) async fn carry_out(
 }
 
 /// Why a yes to showing a post to an invite-only community does not hold any
-/// more: anyone can join it now, or the owner is not in it.
+/// more: it is public now, or the owner is not in it.
 async fn opened(board: &dyn PostBoard, publication: &Publication) -> Result<Option<String>> {
     let shown = match &publication.community {
         Some(one) if publication.change == Change::Publish && !one.open => one,
@@ -657,8 +658,8 @@ async fn opened(board: &dyn PostBoard, publication: &Publication) -> Result<Opti
     };
     Ok(match board.community(&shown.slug).await? {
         Ok(now) if now.open => Some(
-            "the community became public after you were shown the post, so anyone can join it \
-             and read what is new there"
+            "the community became public after you were shown the post, so its invite \
+             links may go to anyone, and whoever joins reads what is new there"
                 .to_string(),
         ),
         Ok(_) => None,
