@@ -63,8 +63,8 @@
 //! persisted system" warning later if telemetry warrants it.
 
 use super::context::{
-    render_quota_tripped_section, render_unheard_section, IterationBudgetState, TurnPromptContext,
-    SPEAK_FIRST,
+    render_pause_section, render_quota_tripped_section, render_unheard_section,
+    IterationBudgetState, TurnPromptContext, SPEAK_FIRST,
 };
 use super::memory::{HotKb, KB_SCOPE_UNRESTRICTED};
 use super::placeholder::{replace_placeholders, Placeholder};
@@ -385,6 +385,10 @@ impl PromptRenderer {
             if let Some(section) = state.take_changed_custom(name, rendered) {
                 sections.push(section);
             }
+        }
+
+        if let Some(minutes) = ctx.paused_minutes {
+            sections.push(render_pause_section(minutes));
         }
 
         // Always-on section: the iteration budget is one line, so it
@@ -819,7 +823,10 @@ const LONG_PAUSE_MINUTES: i64 = 60;
 /// The pause is found in the saved times of the messages, so the turns that
 /// follow make the same cut and keep the provider's cache. What is saved
 /// does not change.
-pub fn drop_context_before_last_pause(messages: &mut Vec<peko_message::LlmMessage>) {
+///
+/// Returns the length of the pause in minutes when it is the one this run
+/// ends: nothing but its own new messages came after.
+pub fn drop_context_before_last_pause(messages: &mut Vec<peko_message::LlmMessage>) -> Option<i64> {
     use peko_message::{ContentBlock, MessageRole};
     // Not the system prompt, a summary or a tool's result: those can be
     // made while loading, and carry the time of that.
@@ -829,14 +836,14 @@ pub fn drop_context_before_last_pause(messages: &mut Vec<peko_message::LlmMessag
         .filter(|(_, m)| matches!(m.role, MessageRole::User | MessageRole::Assistant))
         .map(|(at, m)| (at, m.timestamp))
         .collect();
-    let Some(resumed) = times
+    let (resumed, minutes) = times
         .windows(2)
         .rev()
-        .find(|pair| (pair[1].1 - pair[0].1).num_minutes() >= LONG_PAUSE_MINUTES)
-        .map(|pair| pair[1].0)
-    else {
-        return;
-    };
+        .map(|pair| (pair[1].0, (pair[1].1 - pair[0].1).num_minutes()))
+        .find(|(_, minutes)| *minutes >= LONG_PAUSE_MINUTES)?;
+    let ends_now = !messages[resumed..]
+        .iter()
+        .any(|m| matches!(m.role, MessageRole::Assistant));
     let mut at = 0;
     messages.retain_mut(|message| {
         at += 1;
@@ -864,6 +871,7 @@ pub fn drop_context_before_last_pause(messages: &mut Vec<peko_message::LlmMessag
         });
         !message.content.is_empty()
     });
+    ends_now.then_some(minutes)
 }
 
 /// The cell value a section starts from when the run's history already
@@ -1665,6 +1673,7 @@ mod tests {
             acting_for: Some(peko_tools_core::ActingFor::runtime()),
             iteration_budget: None,
             unheard: false,
+            paused_minutes: None,
             quota_tripped: false,
             soft_cancel_pending: false,
             tool_definitions: vec![],
@@ -2534,6 +2543,26 @@ mod tests {
         assert_eq!(left, ["s", "hello", notes, notes, kept.as_str()]);
     }
 
+    /// A turn after a long pause is told how long it was.
+    #[tokio::test]
+    async fn a_long_pause_is_told() {
+        let mut ctx = empty_ctx();
+        for (minutes, told) in [
+            (None, None),
+            (Some(61), Some("from 1 hour ago")),
+            (Some(47 * 60), Some("from 47 hours ago")),
+            (Some(49 * 60), Some("from 2 days ago")),
+        ] {
+            ctx.paused_minutes = minutes;
+            let tail = PromptRenderer::new(Arc::new(EmptyToolingRuntime::default()))
+                .render_runtime_context(&ctx, &mut RuntimeContextState::default())
+                .await
+                .unwrap();
+            assert_eq!(tail.contains("message before this turn"), told.is_some());
+            assert!(tail.contains(told.unwrap_or("")), "{minutes:?}: {tail}");
+        }
+    }
+
     /// A history of `(minutes since the start, message)`.
     fn told_at(turns: Vec<(i64, peko_message::LlmMessage)>) -> Vec<peko_message::LlmMessage> {
         let start = chrono::Utc::now() - chrono::Duration::days(3);
@@ -2572,7 +2601,7 @@ mod tests {
         let mut resumed = before.clone();
         resumed.push((61, LlmMessage::user("two")));
         let mut resumed = told_at(resumed);
-        drop_context_before_last_pause(&mut resumed);
+        assert_eq!(drop_context_before_last_pause(&mut resumed), Some(60));
         assert_eq!(texts(&resumed)[..3], kept);
         assert_eq!(texts(&resumed)[3..], ["two"]);
         let state = RuntimeContextState::from_history(&resumed);
@@ -2587,7 +2616,7 @@ mod tests {
             (70, LlmMessage::user("three")),
         ]);
         let mut next = told_at(next);
-        drop_context_before_last_pause(&mut next);
+        assert_eq!(drop_context_before_last_pause(&mut next), None);
         assert_eq!(texts(&next)[..4], texts(&resumed)[..]);
         assert_eq!(texts(&next)[4..], [full.as_str(), "ok", "three"]);
 
@@ -2596,7 +2625,7 @@ mod tests {
         quick.push((60, LlmMessage::user("two")));
         let mut quick = told_at(quick);
         let unchanged = quick.clone();
-        drop_context_before_last_pause(&mut quick);
+        assert_eq!(drop_context_before_last_pause(&mut quick), None);
         assert_eq!(quick, unchanged);
     }
 
@@ -2615,7 +2644,7 @@ mod tests {
             (1, LlmMessage::user("go on")),
         ]);
         let unchanged = messages.clone();
-        drop_context_before_last_pause(&mut messages);
+        assert_eq!(drop_context_before_last_pause(&mut messages), None);
         assert_eq!(messages, unchanged);
     }
 

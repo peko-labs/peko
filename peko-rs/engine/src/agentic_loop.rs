@@ -974,7 +974,7 @@ impl AgenticLoop {
 
         // After a long pause the provider's cache is gone, so the whole
         // history is paid for again: leave the old context out of it.
-        crate::prompt::renderer::drop_context_before_last_pause(&mut messages);
+        let paused_minutes = crate::prompt::renderer::drop_context_before_last_pause(&mut messages);
 
         // ADR-159 D2c: the message carries the channel as it stands now. The
         // stored turns may hold words that were deleted since.
@@ -1246,6 +1246,7 @@ impl AgenticLoop {
                     &session_id,
                     focus_dir.as_deref(),
                 );
+                ctx.paused_minutes = paused_minutes.filter(|_| iteration == 1);
                 ctx.unheard = !heard
                     && !self.agent.final_text_unposted(&session_id)
                     && ctx.answers_a_person();
@@ -2487,6 +2488,7 @@ impl AgenticLoop {
             // Phase 3: control surfaces fully populated each iteration.
             iteration_budget,
             unheard: false,
+            paused_minutes: None,
             quota_tripped,
             soft_cancel_pending: self.cancel.as_ref().is_some_and(|t| t.is_cancelled()),
 
