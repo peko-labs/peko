@@ -41,7 +41,9 @@ pub use async_control::{AsyncRuntime, AsyncTool, SharedAsyncRuntime};
 pub use bash::BashTool;
 pub use browser::BrowserTool;
 pub use changes::ChangesTool;
-pub use channel::{AnnotateTool, AskTool, AttachTool, ChannelReadTool, ChannelSendTool, DraftTool};
+pub use channel::{
+    AnnotateTool, AskTool, AttachTool, ChannelReadTool, ChannelSendTool, DraftTool, IntroduceTool,
+};
 pub use computer::ComputerTool;
 pub use fetch::{FetchTool, FETCH_TOOL_NAME};
 pub use fs::{EditTool, GlobTool, GrepTool, ReadTool, WriteTool};

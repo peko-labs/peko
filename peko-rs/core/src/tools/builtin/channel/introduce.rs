@@ -1,20 +1,139 @@
-//! Putting someone who wrote to the peko in touch with its owner (ADR-165
-//! D6): `Channel`'s `introduce`, and its `create` with one person.
+//! `Introduce` — put someone who wrote to the peko in touch with its
+//! owner (ADR-165 D6).
 //!
-//! [`ask_owner`] files a request ([`crate::principal::introductions`]) and
+//! The tool files a request ([`crate::principal::introductions`]) and
 //! returns at once; the owner's yes carries it out. Only a run acting for
 //! the owner may file one.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
+use async_trait::async_trait;
 use peko_auth::ActorRef;
 use peko_channel::ChannelPort;
 use peko_subject::PrincipalId;
-use peko_tools_core::ToolContext;
+use peko_tools_core::{Tool, ToolContext};
 use serde_json::json;
 
-use crate::principal::introductions::{self as introductions, Wanted};
+use crate::principal::introductions::{self as introductions, Meet, Wanted};
 use crate::security::judge::GatedCall;
+
+/// Wire name registered with the ToolingRuntime.
+pub const INTRODUCE_TOOL_NAME: &str = introductions::INTRODUCE_TOOL_NAME;
+
+/// File introductions for the owner to allow.
+pub struct IntroduceTool {
+    port: Arc<dyn ChannelPort>,
+    /// The peko's approval requests.
+    requests: PathBuf,
+}
+
+impl IntroduceTool {
+    /// `local` is the peko's local folder, where its requests are kept.
+    #[must_use]
+    pub fn new(port: Arc<dyn ChannelPort>, local: &Path) -> Self {
+        Self {
+            port,
+            requests: local.join("approvals"),
+        }
+    }
+}
+
+#[async_trait]
+impl Tool for IntroduceTool {
+    fn name(&self) -> &'static str {
+        INTRODUCE_TOOL_NAME
+    }
+
+    fn description(&self) -> String {
+        format!(
+            r#"Put a person who wrote to you in touch with your owner. Your owner sees who it is, what the person would get and your exact words, and allows or refuses it; also when they have just asked you for it.
+
+On their yes, Peko does all of it: for `group` it makes the group with your owner and you in it, makes the link and sends it to the person; for `chat` it sends them your owner's address, so they can write to your owner directly. Your `text` goes with it, in your direct conversation with that person.
+
+This call returns before your owner has decided: at that point no group exists and the person has been told nothing. You are told in your conversation with your owner what came of it. Someone who was sent a link is not in the group until they open it. A request lapses after 24 hours.
+
+Works only for a turn acting for your owner, and for a person you already have a direct conversation with. `text` has up to {} characters."#,
+            introductions::MAX_TEXT_CHARS
+        )
+    }
+
+    fn parameters(&self) -> serde_json::Value {
+        json!({
+            "type": "object",
+            "properties": {
+                "with": {
+                    "type": "string",
+                    "description": "The person's address (`user:hub:<id>`)."
+                },
+                "meet": {
+                    "type": "string",
+                    "enum": ["chat", "group"],
+                    "description": "`chat`: just the two of them. `group`: the two of them and you."
+                },
+                "name": {
+                    "type": "string",
+                    "description": "The new group's name. Needed for `group`."
+                },
+                "text": {
+                    "type": "string",
+                    "description": "Your message to that person. The link or the address is added below it."
+                }
+            },
+            "required": ["with", "meet", "text"]
+        })
+    }
+
+    fn parallelizable(&self) -> bool {
+        // Read-modify-write of the waiting requests: calls apply in order.
+        false
+    }
+
+    async fn execute(&self, _params: serde_json::Value) -> anyhow::Result<serde_json::Value> {
+        Err(anyhow::anyhow!(
+            "Introduce requires a ToolContext (use execute_with_context)"
+        ))
+    }
+
+    async fn execute_with_context(
+        &self,
+        params: serde_json::Value,
+        ctx: &ToolContext,
+    ) -> anyhow::Result<serde_json::Value> {
+        let principal = ctx
+            .principal_id
+            .as_deref()
+            .filter(|p| !p.is_empty())
+            .ok_or_else(|| anyhow::anyhow!("Introduce requires a peko"))?;
+        let stamp = ctx.acting_for();
+        anyhow::ensure!(
+            stamp.is_owner(),
+            "Introduce: only a turn acting for your owner introduces someone to them; this turn \
+             acts for {}. A note to your owner tells them about this person",
+            crate::security::floor::shown_actor(&stamp.actor)
+        );
+        let owner = crate::security::owners::owner_of(principal)
+            .and_then(|owner| owner.parse::<ActorRef>().ok())
+            .ok_or_else(|| {
+                anyhow::anyhow!("Introduce: your owner is not known on this computer")
+            })?;
+        let word = |key: &str| params[key].as_str().unwrap_or_default();
+        let meet = match word("meet") {
+            "chat" => Meet::Chat,
+            "group" => Meet::Group,
+            _ => anyhow::bail!("Introduce: `meet` is `chat` or `group`"),
+        };
+        let wanted = Wanted {
+            with: word("with"),
+            meet,
+            group: word("name"),
+            text: word("text"),
+        };
+        ask_owner(self.port.as_ref(), &self.requests, &owner, wanted, ctx)
+            .await
+            .map_err(|e| anyhow::anyhow!("Introduce: {e:#}"))
+    }
+}
 
 /// File `wanted` for `owner` to allow, show it to them, and say what the
 /// peko reads: that nothing is made yet. `requests` is where the peko's
@@ -38,7 +157,7 @@ pub(super) async fn ask_owner(
             agent_id: ctx.agent_id.clone(),
             workspace: ctx.workspace.clone(),
             stamp: ctx.acting_for(),
-            tool_name: introductions::INTRODUCE_TOOL_NAME.into(),
+            tool_name: INTRODUCE_TOOL_NAME.into(),
             params: serde_json::to_value(&intro)?,
             call_id: ctx.call_id.clone(),
         },
@@ -57,14 +176,12 @@ pub(super) async fn ask_owner(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::principal::introductions::Meet;
     use crate::principal::policy_gate::{
         pending_records, request_kind, request_summary, ApprovalStatus,
     };
-    use crate::tools::builtin::test_harness::{ToolHarness, PRINCIPAL};
+    use crate::tools::builtin::test_harness::{Caller, ToolHarness, PRINCIPAL};
     use peko_channel::{ChannelEvent, ChannelId, Checkpoint};
-    use peko_tools_core::ActingFor;
-    use std::path::PathBuf;
+    use peko_tools_core::{ActingFor, Compartment, Origin, Trust};
 
     const LENA: &str = "user:hub:lena";
     const LINK: &str = "https://hub.example/g/1?invite=x";
@@ -76,6 +193,7 @@ mod tests {
     /// The harness peko, its requests, and its conversation with Lena.
     async fn with_lena() -> (ToolHarness, PathBuf, ChannelId) {
         let h = ToolHarness::new().await;
+        crate::security::owners::register(PRINCIPAL, &ActorRef::User("local".into()));
         let dm = h
             .channels
             .ensure_dm(&peko(), &LENA.parse().unwrap(), "/lena")
@@ -98,29 +216,14 @@ mod tests {
             .collect()
     }
 
-    /// What the owner's run asks for, as the `Channel` tool does.
-    async fn ask(
-        h: &ToolHarness,
-        with: &str,
-        meet: Meet,
-        group: &str,
-    ) -> anyhow::Result<serde_json::Value> {
-        let mut ctx =
-            ToolContext::default_for_tool("Channel").with_acting_for(ActingFor::runtime());
-        ctx.principal_id = Some(PRINCIPAL.into());
-        let wanted = Wanted {
-            with,
-            meet,
-            group,
-            text: "Kai says yes.",
-        };
-        let dir = h.workspace().parent().unwrap().join("approvals");
-        let owner = ActorRef::User("local".into());
-        ask_owner(h.channels.as_ref(), &dir, &owner, wanted, &ctx).await
-    }
-
     async fn filed(h: &ToolHarness) -> String {
-        let out = ask(h, LENA, Meet::Group, "Lessons").await.unwrap();
+        let out = h
+            .call(
+                "Introduce",
+                json!({"with": LENA, "meet": "group", "name": "Lessons", "text": "Kai says yes."}),
+            )
+            .await
+            .ok();
         assert_eq!(out["made"], false);
         out["introduction"].as_str().unwrap().to_string()
     }
@@ -213,20 +316,29 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(kai.address, "user:local:local");
-        ask(&h, LENA, Meet::Chat, "").await.unwrap();
+        h.call(
+            "Introduce",
+            json!({"with": LENA, "meet": "chat", "text": "Hello"}),
+        )
+        .await
+        .ok();
         let waiting = pending_records(&dir).remove(0);
         let intro = introductions::introduction_of(&waiting).unwrap();
         assert_eq!(intro.owner, "user:hub:kai");
     }
 
-    /// Only a person the peko talks with; asking again replaces the one
-    /// that waits.
+    /// Only the owner's turn, to a person the peko talks with; asking again
+    /// replaces the one that waits.
     #[tokio::test]
-    async fn who_may_be_introduced() {
-        let (h, dir, _) = with_lena().await;
+    async fn who_may_be_introduced_and_by_whom() {
+        let (h, dir, dm) = with_lena().await;
         filed(&h).await;
         filed(&h).await;
         assert_eq!(pending_records(&dir).len(), 1);
+        let ask = |with: &str, name: &str| json!({"with": with, "meet": "group", "name": name, "text": "Hello"});
+        h.call("Introduce", ask("user:hub:max", "Lessons"))
+            .await
+            .err("Unknown actor");
         // Known, from a group say, but without a conversation of their own.
         h.channels
             .register_actor(
@@ -239,31 +351,42 @@ mod tests {
             )
             .await
             .unwrap();
+        h.call("Introduce", ask("user:hub:mika", "Lessons"))
+            .await
+            .err("no direct conversation");
         h.channels
             .ensure_dm(&peko(), &ActorRef::User("local".into()), "/local-user")
             .await
             .unwrap();
-        for (with, meet, group, expected) in [
-            ("user:hub:max", Meet::Group, "Lessons", "Unknown actor"),
-            (
-                "user:hub:mika",
-                Meet::Group,
-                "Lessons",
-                "no direct conversation",
-            ),
-            (
-                "user:local:local",
-                Meet::Group,
-                "Lessons",
-                "that is your owner",
-            ),
-            (LENA, Meet::Group, " ", "needs `name`"),
-            // No PekoHub account in the harness: no address to give.
-            (LENA, Meet::Chat, "", "no PekoHub account"),
-        ] {
-            let err = format!("{:#}", ask(&h, with, meet, group).await.unwrap_err());
-            assert!(err.contains(expected), "{with}: {err}");
-        }
+        h.call("Introduce", ask("user:local:local", "Lessons"))
+            .await
+            .err("that is your owner");
+        h.call("Introduce", ask(LENA, " "))
+            .await
+            .err("needs `name`");
+        // No PekoHub account in the harness: no address to give.
+        h.call(
+            "Introduce",
+            json!({"with": LENA, "meet": "chat", "text": "Hello"}),
+        )
+        .await
+        .err("no PekoHub account");
+
+        h.write("ACCESS.toml", "[visitors]\ntools = [\"Introduce\"]\n");
+        let visitor = Caller::acting_for(ActingFor {
+            origin_actor: None,
+            actor: LENA.into(),
+            name: None,
+            trust: Trust::Untrusted,
+            compartment: Compartment::Conversation {
+                channel: dm.as_str().into(),
+            },
+            origin: Origin::Ingress { channel: None },
+            owner_request: false,
+        });
+        h.call_as(&visitor, "Introduce", ask(LENA, "Lessons"))
+            .await
+            .err("");
         assert_eq!(pending_records(&dir).len(), 1);
     }
 }
