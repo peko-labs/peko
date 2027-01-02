@@ -1089,8 +1089,27 @@ impl AppState {
     }
 
     /// Open, or find, the person's chat with another person, by that
-    /// person's PekoHub account ID.
+    /// person's PekoHub account ID, or with someone's peko, by
+    /// `@owner/name` or its PekoHub ID.
     async fn verb_open_dm(&self, args: &Value) -> Result<Value, String> {
+        if args.get("peko").is_some() {
+            return match self
+                .as_local_user(RequestPacket::ChannelOpenRemoteDm {
+                    request_id: 1,
+                    hub_id: arg_str(args, "peko")?.trim().to_string(),
+                    token: None,
+                })
+                .await?
+            {
+                ResponsePacket::ChannelRemoteDmOpened {
+                    channel,
+                    peer,
+                    created,
+                    ..
+                } => Ok(json!({ "channel": channel.as_str(), "peer": peer, "created": created })),
+                _ => Err("unexpected answer".into()),
+            };
+        }
         let account = arg_str(args, "account")?.trim();
         if uuid::Uuid::parse_str(account).is_err() {
             return Err("[bad_request] `account` is a person's PekoHub account ID".into());
@@ -5112,6 +5131,13 @@ mod tests {
         rig.ask("open_dm", json!({ "account": ACCOUNT }))
             .await
             .expect_err("nor is the person's own account");
+
+        // A peko is named by `@owner/name` or its PekoHub ID.
+        for peko in ["", "nori", "@kai"] {
+            rig.ask("open_dm", json!({ "peko": peko }))
+                .await
+                .expect_err("that names no peko");
+        }
 
         // ADR-150 D8: a group the phone creates is the person's own, on
         // their computer, with no peko in it.
