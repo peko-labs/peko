@@ -2201,14 +2201,6 @@ pub async fn group_history_older(
     })
 }
 
-fn str_of(value: &serde_json::Value, key: &str) -> String {
-    value
-        .get(key)
-        .and_then(|v| v.as_str())
-        .unwrap_or_default()
-        .to_string()
-}
-
 /// Take a member out of a group whose owner is one of your pekos, at its
 /// home (runtime ADR-133 D11). Their copy keeps what it had.
 #[tauri::command]
