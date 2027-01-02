@@ -1241,7 +1241,7 @@ registered to, while the computer is on their device list; the answer is
   themself. `channel_drafts {channel_id}` → `channel_drafts_result {drafts:
   [{peko, request}]}` lists those of one conversation (local callers only).
   `kind: "introduction"` (ADR-165 D6) introduces someone who wrote to the peko
-  to its owner (`Channel` `introduce` or `create`; tool name `Introduce`, id `apr_intro<12 hex>`): its `params` are `{with,
+  to its owner (`Introduce`, or `Channel` `create`; tool name `Introduce`, id `apr_intro<12 hex>`): its `params` are `{with,
   name, channel, meet: chat|group, group, owner, text}`, which the row carries
   as `introduction`, and once carried out `came` (`"sent"` or `{failed}`). It
   is marked approved before anything is made or sent, so it is done at most

@@ -1,7 +1,7 @@
 //! Introducing someone who wrote to a peko to its owner (ADR-165 D6).
 //!
-//! The peko files the introduction as an approval request with
-//! `Channel`'s `introduce` or `create`; the owner sees who it is, what they would get and
+//! The peko files the introduction as an approval request with the
+//! `Introduce` tool; the owner sees who it is, what they would get and
 //! the exact words. On the owner's yes the runtime carries it out: no
 //! model runs, so nothing is left for one to forget or to send to the
 //! wrong conversation.
@@ -29,8 +29,7 @@ use super::policy_gate::{
 };
 use crate::security::judge::GatedCall;
 
-/// The tool name an introduction is filed under, and its kind on the wire.
-/// Requests waiting from before `Channel` filed them carry the same name.
+/// The tool that files an introduction, and the request's kind on the wire.
 pub(crate) const INTRODUCE_TOOL_NAME: &str = "Introduce";
 pub(crate) const INTRODUCTION_KIND: &str = "introduction";
 

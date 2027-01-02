@@ -226,66 +226,6 @@ async fn a_group_with_a_person_waits_for_the_owner() {
     assert_eq!(pending_records(&dir).len(), 1);
 }
 
-/// `introduce` asks the owner before the person is told anything, and only
-/// from the owner's own turn.
-#[tokio::test]
-async fn an_introduction_waits_for_the_owner() {
-    use crate::principal::introductions::introduction_of;
-    use crate::principal::policy_gate::{approvals_dir, pending_records, request_kind};
-    let fx = Fixture::new().await;
-    let lena = "user:hub:lena";
-    let dir = approvals_dir(&fx.caller);
-    let ask = |who: &str| json!({"action": "introduce", "actor": who, "text": "Kai says yes."});
-
-    let err = fx.call(ask("nobody")).await.unwrap_err().to_string();
-    assert!(err.starts_with("Channel: introduce: "), "{err}");
-    fx.call(json!({"action": "introduce", "actor": lena}))
-        .await
-        .unwrap_err();
-    let dm = fx
-        .port
-        .ensure_dm(&fx.caller.id, &lena.parse().unwrap(), "/lena")
-        .await
-        .unwrap();
-    // The owner needs an address that works from another computer.
-    let err = fx.call(ask(lena)).await.unwrap_err().to_string();
-    assert!(err.contains("no PekoHub account"), "{err}");
-    let owner = fx.caller.config.read().await.owner.clone();
-    fx.port
-        .register_actor(
-            &owner,
-            Some("kai"),
-            None,
-            Some("local@did:key:zHere"),
-            None,
-            peko_channel::Registration::Registered,
-        )
-        .await
-        .unwrap();
-
-    // In someone else's turn nothing is asked for.
-    let err = fx
-        .tool
-        .execute_with_context(ask(lena), &fx.guest_ctx(&dm, Trust::Untrusted))
-        .await
-        .unwrap_err()
-        .to_string();
-    assert!(err.contains("only a turn acting for your owner"), "{err}");
-    assert!(pending_records(&dir).is_empty());
-
-    let asked = fx.call(ask(lena)).await.unwrap();
-    assert_eq!(asked["made"], false);
-    let waiting = pending_records(&dir);
-    assert_eq!(waiting.len(), 1);
-    assert_eq!(request_kind(&waiting[0]).as_deref(), Some("introduction"));
-    let intro = introduction_of(&waiting[0]).unwrap();
-    assert_eq!(
-        (intro.with.as_str(), intro.owner.as_str()),
-        (lena, "user:hub:kai")
-    );
-    assert_eq!(intro.text, "Kai says yes.");
-}
-
 #[tokio::test]
 async fn invitees_are_the_owner_and_learned_principals_only() {
     let fx = Fixture::new().await;
