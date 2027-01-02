@@ -1872,7 +1872,7 @@ mod tests {
             // What it asks; what the owner reads; what the yes sends; what is then said.
             (
                 ("POST", "/v1/posts", new),
-                "anyone who joins: the community is public",
+                "whoever joins: the community is public",
                 to("books"),
                 "there for the members of “Book club”",
             ),
@@ -1954,7 +1954,7 @@ mod tests {
         });
         send(&h, "POST", "/v1/posts", new).await;
         let waiting = pending_records(&dir);
-        assert!(!request_summary(&waiting[0]).contains("anyone who joins"));
+        assert!(!request_summary(&waiting[0]).contains("whoever joins"));
         hub.open.store(true, Relaxed);
         hub.writes();
         let record = publications::carry_out(&dir, &Posts(hub.clone()), &waiting[0].id)

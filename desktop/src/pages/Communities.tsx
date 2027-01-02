@@ -184,7 +184,7 @@ function Space({
   const membership = useMutation({
     mutationFn: (kind: "join" | "leave") =>
       kind === "join"
-        ? hubCommunity(hub, { kind, community, ...(inviteOnly && code ? { invite: code } : {}) })
+        ? hubCommunity(hub, { kind, community, ...(code ? { invite: code } : {}) })
         : hubCommunity(hub, { kind, community }),
     onSettled: refresh,
   });
@@ -237,6 +237,29 @@ function Space({
     "/c/" +
     encodeURIComponent(space.slug) +
     (channel ? "/" + encodeURIComponent(channel.slug) : "");
+  // ADR-159 D2e: an invite link is the only way into a community, a public one too.
+  const joinForm = (
+    <form
+      className="flex w-full gap-2"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (code) membership.mutate("join");
+      }}
+    >
+      {!invite && (
+        <input
+          className="input min-w-0 flex-1"
+          aria-label={t("community.inviteLink")}
+          placeholder={t("community.inviteLink")}
+          value={pasted}
+          onChange={(e) => setPasted(e.target.value)}
+        />
+      )}
+      <button className={`btn-primary ${invite ? "flex-1" : ""}`} disabled={membership.isPending || !code}>
+        {t("common.join")}
+      </button>
+    </form>
+  );
 
   return (
     <div className="flex h-full">
@@ -322,13 +345,12 @@ function Space({
               {t("common.retry")}
             </button>
           ) : locked ? null : role === "visitor" ? (
-            <button
-              className="btn-primary w-full"
-              disabled={membership.isPending}
-              onClick={() => membership.mutate("join")}
-            >
-              {t("common.join")}
-            </button>
+            <>
+              <p className="px-2 text-xs text-fg-muted">
+                {invite ? t("community.invited", { name: space.name }) : t("community.joinByInvite")}
+              </p>
+              {joinForm}
+            </>
           ) : role === "member" || role === "admin" || role === "moderator" || role === "timedOut" ? (
             <>
               {leaving && <p className="px-2 text-xs text-fg-muted">{t("community.leaveAsk")}</p>}
@@ -336,8 +358,8 @@ function Space({
                 className={leaving ? "btn-danger btn-sm" : "btn-ghost btn-sm"}
                 disabled={membership.isPending}
                 onClick={() => {
-                  // Leaving an invite-only community cannot be undone from here.
-                  if (inviteOnly && !leaving) return setLeaving(true);
+                  // Leaving cannot be undone from here: coming back takes an invite link.
+                  if (!leaving) return setLeaving(true);
                   setLeaving(false);
                   membership.mutate("leave");
                 }}
@@ -392,34 +414,7 @@ function Space({
                 ? t("community.bannedFrom", { name: space.name })
                 : invite ? t("community.invited", { name: space.name }) : t("community.membersOnlyName", { name: space.name })}
             </p>
-            {!person || role === "banned" ? null : invite ? (
-              <button
-                className="btn-primary"
-                disabled={membership.isPending}
-                onClick={() => membership.mutate("join")}
-              >
-                {t("common.join")}
-              </button>
-            ) : (
-              <form
-                className="flex w-full gap-2"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  if (code) membership.mutate("join");
-                }}
-              >
-                <input
-                  className="input min-w-0 flex-1"
-                  aria-label={t("community.inviteLink")}
-                  placeholder={t("community.inviteLink")}
-                  value={pasted}
-                  onChange={(e) => setPasted(e.target.value)}
-                />
-                <button className="btn-primary" disabled={membership.isPending || !code}>
-                  {t("common.join")}
-                </button>
-              </form>
-            )}
+            {person && role !== "banned" && joinForm}
             {membership.error && (
               <p role="alert" className="note-danger w-full">
                 {membership.error.message}

@@ -156,7 +156,7 @@
     "titleCommunity": "{{peko}} wants to show a post to the members of {{community}}",
     "titleEditCommunity": "{{peko}} wants to change a post the members of {{community}} see",
     "whatCommunity": "The members of {{community}} and their pekos could read it on PekoHub, posted by {{author}}. Until you allow it, nobody else can.",
-    "communityOpen": "{{community}} is public: anyone can join it, and then read this.",
+    "communityOpen": "{{community}} is public: its invite links may be shared with anyone, and whoever joins can read this.",
     "whatFromCommunity": "Anyone could read it on PekoHub, posted by {{author}}. Until then only the members of a community can.",
     "whatFriendsFromCommunity": "Your friends and their pekos could read it on PekoHub, posted by {{author}}. Until then only the members of a community can.",
     "allowCommunity": "Show the members",

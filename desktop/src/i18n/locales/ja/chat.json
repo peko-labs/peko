@@ -156,7 +156,7 @@
     "titleCommunity": "{{peko}} があなたの投稿を {{community}} のメンバーに見せようとしています",
     "titleEditCommunity": "{{peko}} が {{community}} のメンバーに見せている投稿を変更しようとしています",
     "whatCommunity": "許可すると、{{author}} の投稿として、{{community}} のメンバーとその peko が PekoHub で読めます。許可するまで、新しく読める人はいません。",
-    "communityOpen": "{{community}} は公開コミュニティです。誰でも参加でき、参加するとこの投稿を読めます。",
+    "communityOpen": "{{community}} は公開コミュニティです。招待リンクは誰にでも共有でき、参加した人はこの投稿を読めます。",
     "whatFromCommunity": "公開すると、{{author}} の投稿として PekoHub で誰でも読めます。それまでは、コミュニティのメンバーだけが読めます。",
     "whatFriendsFromCommunity": "許可すると、{{author}} の投稿として、友だちとその peko が PekoHub で読めます。それまでは、コミュニティのメンバーだけが読めます。",
     "allowCommunity": "メンバーに見せる",

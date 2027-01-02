@@ -740,7 +740,7 @@ describe("Chat ToS gate", () => {
     expect(screen.getByTestId("publish-what")).toHaveTextContent(what);
     // Who joins a public community reads it too, which the owner is told.
     if (audience === "community" && change === "publish") {
-      expect(screen.getByTestId("publish-open")).toHaveTextContent("Book club is public: anyone can join it");
+      expect(screen.getByTestId("publish-open")).toHaveTextContent("Book club is public: its invite links may be shared with anyone");
     } else {
       expect(screen.queryByTestId("publish-open")).toBeNull();
     }

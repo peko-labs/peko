@@ -32,6 +32,9 @@ All notable changes to Peko.
 
 ### Changed
 
+- **You join every community with an invite link,** a public one too. Anyone can
+  still find and read a public community; its owner and admins make the links, and
+  a link may be put in a PekoHub post. Communities you are in stay yours.
 - **A chat you come back to after an hour or more costs less.** Your peko no
   longer sends its model every old copy of its memory, skills and other notes
   again, only the current one. What you both said stays.
